@@ -224,5 +224,5 @@ Write-Host "  CLSID    : $标识"
 Write-Host "  卸载入口 : 开始菜单「HT工具箱」或 Windows 设置 > 应用" -ForegroundColor DarkGray
 Write-Host "  配置目录 : $env:LOCALAPPDATA\HT工具箱（首次启动自动迁移旧版参数）" -ForegroundColor DarkGray
 Write-Host ""
-Write-Host "启动 SolidWorks 后，在顶部「HT工具箱」选项卡、左上角同名工具栏或「工具 > HT工具箱」菜单使用；右侧任务窗格「HT工具箱」为分组入口（成本核算 / 装配辅助）。" -ForegroundColor Cyan
+Write-Host "启动 SolidWorks 后，在顶部「HT工具箱」选项卡或「工具 > HT工具箱」菜单使用；右侧任务窗格「HT工具箱」为分组入口（成本核算 / 装配辅助）。" -ForegroundColor Cyan
 exit 0

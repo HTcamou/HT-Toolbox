@@ -50,7 +50,8 @@ namespace DpCostSw
                 }
 
                 o组.HasMenu = true;
-                o组.HasToolbar = true;
+                // 不创建旧式 CommandGroup 浮动工具栏：只保留顶部功能区选项卡、工具菜单与右侧任务窗格。
+                o组.HasToolbar = false;
                 bool b多图标 = false;
                 try
                 {
@@ -114,11 +115,12 @@ namespace DpCostSw
 
                 try
                 {
-                    o组.SetToolbarVisibility(true, 1);
-                    o组.SetToolbarVisibility(true, 2);
-                    o组.SetToolbarVisibility(true, 3);
+                    // 关掉旧版可能残留在 SW 界面布局里的浮动工具栏显示状态。
+                    o组.SetToolbarVisibility(false, 1);
+                    o组.SetToolbarVisibility(false, 2);
+                    o组.SetToolbarVisibility(false, 3);
                 }
-                catch (Exception ex) { DpCostLog.写("显示工具栏失败：" + ex.Message); }
+                catch (Exception ex) { DpCostLog.写("隐藏旧浮动工具栏失败：" + ex.Message); }
 
                 int[] i类型 = new int[] { 1, 2, 3 };
                 int i成功页 = 0;
