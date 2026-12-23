@@ -1,0 +1,6 @@
+dist/
+obj/
+installer/_stage/
+*.user
+*.suo
+*.log

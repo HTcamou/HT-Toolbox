@@ -1,0 +1,1034 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace DpCostSw
+{
+    // WPF 开发烟测：无 SolidWorks 宿主显示成本主窗/参数窗，校验关键控件文本与布局。
+    // 用法：WpfCostSmoke.exe [main|fallback|stock|settings|market|plating|gold|area|trend|stale|fix|reload|settingsbad]
+    // trend 模式需联网，打开独立大盘价格走势窗口验证曲线实际绘制；stale 用两天前的缓存验证过期提醒。
+    public static class WpfCostSmoke
+    {
+        static int i通过 = 0;
+        static int i失败 = 0;
+
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            string s模式 = args != null && args.Length > 0 ? args[0].ToLowerInvariant() : "main";
+            string s根 = Path.Combine(Path.GetTempPath(), "DpCostSmoke_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(s根);
+            Environment.SetEnvironmentVariable("DPCOST_CONFIG_DIR", Path.Combine(s根, "配置"));
+            Environment.SetEnvironmentVariable("DPCOST_LOG_DIR", Path.Combine(s根, "日志"));
+            Environment.SetEnvironmentVariable("DPCOST_NO_NET", s模式 == "trend" ? "0" : "1");
+            if (s模式 == "market" || s模式 == "gold" || s模式 == "trendcache") 准备行情缓存(false);
+            else if (s模式 == "stale") 准备行情缓存(true);
+            if (s模式 == "reload")
+            {
+                DpCostStoreData d初始 = DpCostStore.加载();
+                d初始.o默认工艺.n刀宽 = 2.5;
+                DpCostStore.保存(d初始);
+            }
+            DpWpfCostWindow 成本窗实例 = null;
+            DpWpfCostSettingsWindow 设置窗实例 = null;
+            try
+            {
+                Application o应用 = new Application();
+                DispatcherTimer o计时 = new DispatcherTimer();
+                o计时.Interval = TimeSpan.FromMilliseconds(s模式 == "trend" ? 7000 : 1200);
+                o计时.Tick += delegate
+                {
+                    o计时.Stop();
+                    try
+                    {
+                        if (Application.Current.Windows.Count > 0)
+                        {
+                            Window w = Application.Current.Windows[0];
+                            FrameworkElement 根 = 找根(w);
+                            Console.WriteLine("窗口：" + (int)Math.Ceiling(w.ActualWidth) + "x" + (int)Math.Ceiling(w.ActualHeight));
+                            if (s模式 == "reload" && 成本窗实例 != null)
+                            {
+                                DpCostStoreData d新 = DpCostStore.加载();
+                                d新.o默认工艺.n刀宽 = 3.0;
+                                d新.o默认工艺.n总量 = 5000;
+                                d新.a工序模板[0].n单价 = 0.07;
+                                DpCostPlating p新 = new DpCostPlating();
+                                p新.s名称 = "测试镀";
+                                p新.s行情品种 = "";
+                                p新.n密度 = 8;
+                                p新.n默认厚度 = 1;
+                                p新.n加工费 = 2;
+                                p新.n损耗系数 = 1;
+                                d新.a镀种库.Add(p新);
+                                DpCostStore.保存(d新);
+                                MethodInfo mi重载 = typeof(DpWpfCostWindow).GetMethod("重载参数",
+                                    BindingFlags.Instance | BindingFlags.NonPublic);
+                                if (mi重载 != null) mi重载.Invoke(成本窗实例, null);
+                                w.UpdateLayout();
+                            }
+                            else if (s模式 == "settingsbad" && 设置窗实例 != null)
+                            {
+                                StackPanel mp坏 = 根.FindName("MaterialPanel") as StackPanel;
+                                if (mp坏 != null && mp坏.Children.Count >= 2)
+                                {
+                                    Grid r0 = mp坏.Children[0] as Grid;
+                                    Grid r1 = mp坏.Children[1] as Grid;
+                                    TextBox n0 = r0 != null && r0.Children.Count > 0 ? r0.Children[0] as TextBox : null;
+                                    TextBox n1 = r1 != null && r1.Children.Count > 0 ? r1.Children[0] as TextBox : null;
+                                    if (n0 != null && n1 != null) n1.Text = n0.Text;
+                                }
+                                Button save坏 = 根.FindName("SaveButton") as Button;
+                                if (save坏 != null) save坏.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                                w.UpdateLayout();
+                            }
+                            string s截图 = Environment.GetEnvironmentVariable("DPCOST_SHOT");
+                            if (!string.IsNullOrEmpty(s截图))
+                            {
+                                if (Environment.GetEnvironmentVariable("DPCOST_SCROLL") == "bottom")
+                                {
+                                    ScrollViewer 滚 = 根.FindName("MainScroll") as ScrollViewer;
+                                    if (滚 == null) 滚 = 根.FindName("SettingsScroll") as ScrollViewer;
+                                    if (滚 != null) { 滚.ScrollToEnd(); 滚.UpdateLayout(); }
+                                }
+                                w.UpdateLayout();
+                                ScrollViewer 截滚 = 根.FindName("MainScroll") as ScrollViewer;
+                                if (截滚 == null) 截滚 = 根.FindName("SettingsScroll") as ScrollViewer;
+                                if (截滚 != null) Console.WriteLine("截图滚动偏移：" + 截滚.VerticalOffset + "/" + 截滚.ScrollableHeight);
+                                // 预览截图按 2 倍 DPI 输出，聊天窗口缩放查看时文字边缘更清晰；同时顺带断言窗口为不透明（ClearType 可用）。
+                                RenderTargetBitmap rtb = new RenderTargetBitmap((int)Math.Ceiling(w.ActualWidth) * 2,
+                                    (int)Math.Ceiling(w.ActualHeight) * 2, 192, 192, PixelFormats.Pbgra32);
+                                rtb.Render((Visual)w.Content);
+                                PngBitmapEncoder enc = new PngBitmapEncoder();
+                                enc.Frames.Add(BitmapFrame.Create(rtb));
+                                using (FileStream fs = new FileStream(s截图, FileMode.Create, FileAccess.Write))
+                                    enc.Save(fs);
+                            }
+                            真("窗口不透明（硬件渲染/ClearType 可用）", !w.AllowsTransparency);
+                            做断言(s模式, 根, 成本窗实例);
+                        }
+                        else
+                        {
+                            失败("没有窗口");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        失败("回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                    }
+                    try
+                    {
+                        if (s模式 == "settingsbad" && 设置窗实例 != null)
+                        {
+                            FieldInfo fi脏 = typeof(DpWpfCostSettingsWindow).GetField("b脏",
+                                BindingFlags.Instance | BindingFlags.NonPublic);
+                            if (fi脏 != null) fi脏.SetValue(设置窗实例, false);
+                        }
+                        if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close();
+                    }
+                    catch { }
+                };
+                o计时.Start();
+
+                if (s模式 == "settings")
+                {
+                    using (DpWpfCostSettingsWindow 窗 = new DpWpfCostSettingsWindow())
+                    {
+                        设置窗实例 = 窗;
+                        窗.ShowDialog();
+                    }
+                }
+                else if (s模式 == "settingsbad")
+                {
+                    using (DpWpfCostSettingsWindow 窗 = new DpWpfCostSettingsWindow())
+                    {
+                        设置窗实例 = 窗;
+                        窗.ShowDialog();
+                    }
+                }
+                else if (s模式 == "trend")
+                {
+                    using (DpWpfCostTrendWindow 窗 = new DpWpfCostTrendWindow("紫铜", "T2紫铜棒"))
+                        窗.ShowDialog();
+                }
+                else if (s模式 == "trendcache")
+                {
+                    using (DpWpfCostTrendWindow 窗 = new DpWpfCostTrendWindow("镀金", "99黄金@上海地区", null, "镀种"))
+                        窗.ShowDialog();
+                }
+                else
+                {
+                    模拟宿主 宿主 = new 模拟宿主();
+                    宿主.b失败 = (s模式 == "fallback");
+                    宿主.b非回转体阻断 = (s模式 == "nonrot");
+                    宿主.n外径 = (s模式 == "stock") ? 1.27 : 2.0;
+                    if (s模式 == "area") 宿主.n表面积 = 0.00624512;
+                    if (s模式 == "fix")
+                    {
+                        宿主.n体积cm3指定 = 0.0481 / 8.9;
+                        宿主.n模型质量指定 = 0.0481;
+                    }
+                    using (DpWpfCostWindow 窗 = new DpWpfCostWindow(宿主, "1.0"))
+                    {
+                        成本窗实例 = 窗;
+                        窗.ShowDialog();
+                    }
+                }
+                Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
+                Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
+                try { Directory.Delete(s根, true); } catch { }
+                return i失败 == 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("结果：失败\r\n" + ex);
+                return 1;
+            }
+        }
+
+        static DpCostMarketQuote 造行情(string s品种, string s市场, double n元每吨, string s时间)
+        {
+            return 造行情(s品种, s市场, n元每吨, s时间, "元/吨");
+        }
+
+        static DpCostMarketQuote 造行情(string s品种, string s市场, double n元每吨, string s时间, string s原始单位)
+        {
+            DpCostMarketQuote q = new DpCostMarketQuote();
+            q.b成功 = true;
+            q.s品种 = s品种;
+            q.s市场 = s市场;
+            q.s备注 = s品种 == "磷铜带" ? "不含税" : "含税";
+            q.s原始单位 = s原始单位;
+            q.n元每吨 = n元每吨;
+            q.s行情时间 = s时间;
+            q.s来源 = "长江有色";
+            return q;
+        }
+
+        static void 准备行情缓存(bool b过期)
+        {
+            DateTime t = b过期 ? DateTime.Now.AddDays(-2) : DateTime.Now;
+            string s抓取 = t.ToString("yyyy-MM-dd HH:mm:ss");
+            string s行情 = b过期 ? t.ToString("yyyy-MM-dd HH:mm:ss") : "2026-12-21 10:40:19";
+            DpCostStoreData d = DpCostStore.加载();
+            DpCostMarketBatch b = new DpCostMarketBatch();
+            b.b成功 = true;
+            b.s来源 = "长江有色";
+            b.s抓取时间 = s抓取;
+            b.a报价.Add(造行情("T2紫铜棒", "上海地区", 100200, s行情));
+            b.a报价.Add(造行情("H62黄铜棒", "上海地区", 75750, s行情));
+            b.a报价.Add(造行情("H59黄铜棒", "上海地区", 71400, s行情));
+            b.a报价.Add(造行情("磷铜带", "佛山现货", 96450, s行情));
+            b.a报价.Add(造行情("99黄金", "上海地区", 789000000, s行情, "元/克"));
+            b.a报价.Add(造行情("1#白银", "上海地区", 10395000, s行情, "元/千克"));
+            b.a报价.Add(造行情("1#镍", "上海地区", 116600, s行情));
+            DpCostMarket.写入缓存(d.o大盘价, b);
+            // 镀种金属行情已改为期货连续合约日线 + 本地缓存；种子缓存保持与旧断言同价（金 789 元/克、镍 116600 元/吨）。
+            DpCostTrendSeries 金系列 = new DpCostTrendSeries();
+            金系列.b成功 = true;
+            金系列.s代码 = "AU0";
+            金系列.s名称 = "沪金连续";
+            金系列.s单位 = "元/克";
+            金系列.s品种 = "99黄金@上海地区";
+            金系列.s抓取时间 = s抓取;
+            金系列.a点.Add(new DpCostTrendPoint { s日期 = t.AddDays(-1).ToString("yyyy-MM-dd"), n收盘 = 780 });
+            金系列.a点.Add(new DpCostTrendPoint { s日期 = t.ToString("yyyy-MM-dd"), n收盘 = 789 });
+            d.d走势缓存["AU0"] = 金系列;
+            DpCostTrendSeries 镍系列 = new DpCostTrendSeries();
+            镍系列.b成功 = true;
+            镍系列.s代码 = "NI0";
+            镍系列.s名称 = "沪镍连续";
+            镍系列.s单位 = "元/吨";
+            镍系列.s品种 = "1#镍@上海地区";
+            镍系列.s抓取时间 = s抓取;
+            镍系列.a点.Add(new DpCostTrendPoint { s日期 = t.AddDays(-1).ToString("yyyy-MM-dd"), n收盘 = 115000 });
+            镍系列.a点.Add(new DpCostTrendPoint { s日期 = t.ToString("yyyy-MM-dd"), n收盘 = 116600 });
+            d.d走势缓存["NI0"] = 镍系列;
+            DpCostStore.保存(d);
+        }
+
+        static FrameworkElement 找根(Window w)
+        {
+            DependencyObject o = w.Content as DependencyObject;
+            for (int i = 0; i < 8 && o != null; i++)
+            {
+                FrameworkElement fe = o as FrameworkElement;
+                if (fe != null && fe.Name == "Root") return fe;
+                if (VisualTreeHelper.GetChildrenCount(o) > 0) o = VisualTreeHelper.GetChild(o, 0);
+                else break;
+            }
+            return w.Content as FrameworkElement;
+        }
+
+        static void 真(string s名, bool b)
+        {
+            if (b) i通过++;
+            else 失败(s名);
+        }
+
+        static void 串(string s名, string s实际, string s期望)
+        {
+            if (s实际 == s期望) i通过++;
+            else 失败(s名 + "：实际 [" + s实际 + "]，期望 [" + s期望 + "]");
+        }
+
+        static void 失败(string s)
+        {
+            i失败++;
+            Console.WriteLine("FAIL " + s);
+        }
+
+        static string 取文本(FrameworkElement 根, string s名)
+        {
+            if (根 == null) return "<无根>";
+            TextBlock tb = 根.FindName(s名) as TextBlock;
+            if (tb != null) return tb.Text ?? "";
+            TextBox bx = 根.FindName(s名) as TextBox;
+            if (bx != null) return bx.Text ?? "";
+            ComboBox cb = 根.FindName(s名) as ComboBox;
+            if (cb != null)
+            {
+                ComboBoxItem ci = cb.SelectedItem as ComboBoxItem;
+                return ci != null ? (ci.Content as string ?? "") : (cb.Text ?? "");
+            }
+            return "<无控件:" + s名 + ">";
+        }
+
+        static double 文本宽度(string s文本, double 字号)
+        {
+            FormattedText ft = new FormattedText(s文本 ?? "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                new Typeface("Microsoft YaHei UI"), 字号, Brushes.Black, 1.0);
+            return ft.WidthIncludingTrailingWhitespace;
+        }
+
+        static Rect 取位置(FrameworkElement 根, FrameworkElement 元素)
+        {
+            GeneralTransform t = 元素.TransformToAncestor(根);
+            return t.TransformBounds(new Rect(0, 0, 元素.ActualWidth, 元素.ActualHeight));
+        }
+
+        static void 在区内(FrameworkElement 根, string s名, double n宽, double n高)
+        {
+            FrameworkElement fe = 根.FindName(s名) as FrameworkElement;
+            if (fe == null) { 失败("找不到元素 " + s名); return; }
+            if (fe.ActualWidth <= 0 || fe.ActualHeight <= 0)
+            {
+                失败("元素未布局 " + s名 + " " + fe.ActualWidth + "x" + fe.ActualHeight);
+                return;
+            }
+            Rect r = 取位置(根, fe);
+            if (r.Left >= -1 && r.Top >= -1 && r.Right <= n宽 + 1 && r.Bottom <= n高 + 1) i通过++;
+            else 失败(s名 + " 超出窗口：" + r.Left.ToString("0.#") + "," + r.Top.ToString("0.#") + " "
+                + r.Width.ToString("0.#") + "x" + r.Height.ToString("0.#"));
+        }
+
+        static void 做断言(string s模式, FrameworkElement 根, DpWpfCostWindow 成本窗实例)
+        {
+            if (根 == null) { 失败("找不到 Root 元素"); return; }
+            if (s模式 == "main")
+            {
+                串("材料", 取文本(根, "MaterialBox"), "紫铜");
+                串("材料单价", 取文本(根, "PriceBox"), "115");
+                串("外径", 取文本(根, "DiaBox"), "2");
+                串("零件长度", 取文本(根, "LenBox"), "9.2");
+                串("刀宽余量", 取文本(根, "KerfBox"), "1.5");
+                串("净重", 取文本(根, "WeightBox"), "0.048");
+                串("单只净成本", 取文本(根, "UnitCostText"), "0.1243");
+                串("总价", 取文本(根, "TotalCostText"), "¥ 1,242.97");
+                串("总量", 取文本(根, "TotalQtyText"), " / 10,000 只");
+                串("加工成本汇总", 取文本(根, "MachiningCostTotalText"), "0.1017");
+                串("电镀成本汇总默认0", 取文本(根, "PlatingCostTotalText"), "0.0000");
+                串("单价标签", 取文本(根, "PriceTag"), "库价");
+                串("外径标签", 取文本(根, "DiaTag"), "整料");
+                串("档位下拉", 取文本(根, "DiaModeBox"), "整数");
+                真("棒料提示 Ø2 整料", 取文本(根, "DiaStockHint").Contains("Ø2 mm（整料）"));
+                串("长度标签", 取文本(根, "LenTag"), "自动");
+                串("净重标签", 取文本(根, "WeightTag"), "自动");
+                串("来源徽标", 取文本(根, "SourceBadgeText"), "当前零件");
+                串("工序合计", 取文本(根, "ProcessSumText"), "合计 0.0600 元/只");
+                串("电镀成本默认0", 取文本(根, "PlatingCostText"), "+0.0000");
+                串("电镀汇总默认0", 取文本(根, "PlatingSumText"), "计入 0.0000 元/只");
+                串("电镀默认镀种", 取文本(根, "PlatingNameBox"), "镀镍");
+                串("电镀默认计价", 取文本(根, "PlatingModeBox"), "按重量");
+                串("电镀面积标签", 取文本(根, "PlatingAreaTag"), "自动");
+                真("电镀默认未勾选", (根.FindName("PlatingEnableBox") as CheckBox).IsChecked != true);
+                真("刀宽提示含下料长度 10.7", 取文本(根, "KerfHint").Contains("10.7"));
+                真("无结果警告", (根.FindName("ResultWarningText") as TextBlock).Visibility == Visibility.Collapsed);
+                真("模型提示含体积", 取文本(根, "ModelHintText").Contains("cm³"));
+                真("模型提示面积按最多8位去尾0显示", 取文本(根, "ModelHintText").Contains("表面积 0.01 dm²"));
+                真("面积框宽度足够显示8位小数", (根.FindName("PlatingAreaBox") as TextBox).Width >= 100);
+                真("电镀单价框宽度足够显示完整单价", (根.FindName("PlatingPriceBox") as TextBox).Width >= 90);
+                真("电镀厚度框宽度足够显示0.025", (根.FindName("PlatingThicknessBox") as ComboBox).Width >= 86);
+                真("电镀加工费/损耗/批量费用框已加宽",
+                    (根.FindName("PlatingProcessBox") as TextBox).Width >= 60
+                    && (根.FindName("PlatingLossBox") as TextBox).Width >= 50
+                    && (根.FindName("PlatingMinBox") as TextBox).Width >= 60
+                    && (根.FindName("PlatingRackBox") as TextBox).Width >= 60);
+                StackPanel sp = 根.FindName("ProcessPanel") as StackPanel;
+                真("二道工序 4 行", sp != null && sp.Children.Count == 4);
+                Border detail = 根.FindName("DetailPanel") as Border;
+                真("中间量默认收起", detail != null && detail.Visibility == Visibility.Collapsed);
+                真("中间量含加工成本与电镀成本汇总",
+                    取文本(根, "DetailText").Contains("加工成本：0.1017 元/只（车削 0.0417 + 二道工序 0.0600）")
+                    && 取文本(根, "DetailText").Contains("电镀成本：0.0000 元/只"));
+
+                // 布局：固定元素都在 1040x680 窗口内，页脚按钮不重叠，左输入区与右结果区不重叠
+                foreach (string s名 in new string[] { "DocTitleText", "RereadButton", "UnitCostText",
+                    "TotalCostText", "MachiningCostTotalText", "PlatingCostTotalText",
+                    "CopyButton", "ExportButton", "SettingsButton", "CloseButton", "TrendButton" })
+                    在区内(根, s名, 1040, 680);
+                在区内(根, "DiaModeBox", 1040, 680);
+                在区内(根, "DiaStockHint", 1040, 680);
+                真("走势图已移出主窗", 根.FindName("MarketChartBox") == null && 根.FindName("MarketChartCanvas") == null);
+                Button 走势按钮 = 根.FindName("TrendButton") as Button;
+                真("主窗提供大盘走势独立入口", 走势按钮 != null && (走势按钮.Content as string) == "大盘走势");
+                Button 镀种走势按钮 = 根.FindName("PlatingTrendButton") as Button;
+                真("主窗提供镀种走势独立入口", 镀种走势按钮 != null && (镀种走势按钮.Content as string) == "镀种走势");
+                bool b无小图标 = 根.FindName("TrendButtonIcon") == null && 根.FindName("BrandIcon") == null;
+                foreach (string s图名 in new string[] { "StepReadIcon", "StepStockIcon", "StepScrapIcon",
+                    "StepTurningIcon", "StepStepsIcon", "StepPlatingIcon" })
+                    if (根.FindName(s图名) != null) b无小图标 = false;
+                真("主窗已去掉看不清的小图标", b无小图标);
+                Window o主窗 = Window.GetWindow(根);
+                真("主窗允许拖动边缘缩放", o主窗 != null && o主窗.ResizeMode == ResizeMode.CanResize);
+                System.Windows.Shell.WindowChrome o缩放 = o主窗 == null ? null : System.Windows.Shell.WindowChrome.GetWindowChrome(o主窗);
+                真("主窗用 WindowChrome 缩放且无系统顶边残留", o缩放 != null && o缩放.CaptionHeight == 0
+                    && o缩放.GlassFrameThickness == new Thickness(0) && o缩放.ResizeBorderThickness.Left >= 4);
+                真("主窗有最大化/还原按钮", 根.FindName("MaxButton") is Button);
+                真("右栏有整栏滚动容器", 根.FindName("ResultScroll") is ScrollViewer);
+                Rect r加工卡 = 取位置(根, (FrameworkElement)根.FindName("MachiningCostTotalText"));
+                Rect r电镀卡 = 取位置(根, (FrameworkElement)根.FindName("PlatingCostTotalText"));
+                真("加工成本与电镀成本两处汇总并排不重叠", r加工卡.Right <= r电镀卡.Left - 20 && r电镀卡.Right <= 1010);
+                Rect r走势按钮 = 取位置(根, (FrameworkElement)根.FindName("TrendButton"));
+                Rect r刷新按钮 = 取位置(根, (FrameworkElement)根.FindName("RefreshMarketButton"));
+                真("大盘走势与刷新按钮不重叠", r走势按钮.Right <= r刷新按钮.Left + 0.5 && r刷新按钮.Right <= 1040);
+                ScrollViewer 主滚 = 根.FindName("MainScroll") as ScrollViewer;
+                真("主窗打开停在顶部", 主滚 != null && 主滚.VerticalOffset < 0.5);
+                Rect r材料 = 取位置(根, (FrameworkElement)根.FindName("MaterialBox"));
+                Rect r单价 = 取位置(根, (FrameworkElement)根.FindName("PriceBox"));
+                Rect r单价标签 = 取位置(根, (FrameworkElement)根.FindName("PriceTag"));
+                Rect r单只 = 取位置(根, (FrameworkElement)根.FindName("UnitCostText"));
+                Rect r总价 = 取位置(根, (FrameworkElement)根.FindName("TotalCostText"));
+                真("材料单价行未截断", r单价.Right <= r单价标签.Left + 1 && r单价标签.Right <= 1040);
+                Rect r长标签 = 取位置(根, (FrameworkElement)根.FindName("LenTag"));
+                Rect r档位 = 取位置(根, (FrameworkElement)根.FindName("DiaModeBox"));
+                真("长度标签不压档位下拉", r长标签.Right <= r档位.Left + 0.5);
+                Rect r复制 = 取位置(根, (FrameworkElement)根.FindName("CopyButton"));
+                Rect r导出 = 取位置(根, (FrameworkElement)根.FindName("ExportButton"));
+                Rect r设置 = 取位置(根, (FrameworkElement)根.FindName("SettingsButton"));
+                真("页脚按钮不重叠", r复制.Right <= r导出.Left + 0.5 && r导出.Right <= r设置.Left + 0.5);
+                真("左输入区不压右结果区", r材料.Right <= r单只.Left - 20);
+                Console.WriteLine("布局：材料框右边=" + r材料.Right.ToString("0.#") + "，单只=" + r单只.Left.ToString("0.#")
+                    + "~" + r单只.Right.ToString("0.#") + "，总价=" + r总价.Left.ToString("0.#") + "~" + r总价.Right.ToString("0.#"));
+
+                // 输入校验：非空非法数字（中文逗号/全角等）标红，并在结果区明确列出字段名与改法
+                TextBox 价框 = 根.FindName("PriceBox") as TextBox;
+                价框.Text = "1,5";
+                TextBlock 警 = 根.FindName("ResultWarningText") as TextBlock;
+                SolidColorBrush 红框 = 价框.BorderBrush as SolidColorBrush;
+                真("非法数字输入框标红", 红框 != null && 红框.Color == Color.FromRgb(0xD9, 0x53, 0x4F));
+                真("非法数字在结果区列出字段与提示", 警 != null && 警.Visibility == Visibility.Visible
+                    && 警.Text.Contains("材料单价") && 警.Text.Contains("英文小数点"));
+
+                // 最大化/还原：标题栏 MaxButton 占满当前工作区，再点恢复原尺寸
+                Button 最大化按钮 = 根.FindName("MaxButton") as Button;
+                double n原宽 = o主窗.Width, n原高 = o主窗.Height;
+                if (最大化按钮 != null && o主窗 != null)
+                {
+                    最大化按钮.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    bool b放大 = o主窗.Width > n原宽 && o主窗.Width >= SystemParameters.WorkArea.Width - 2
+                        && (最大化按钮.Content as string) == "▣";
+                    最大化按钮.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    bool b还原 = Math.Abs(o主窗.Width - n原宽) < 0.5 && Math.Abs(o主窗.Height - n原高) < 0.5
+                        && (最大化按钮.Content as string) == "□";
+                    真("最大化/还原按钮生效", b放大 && b还原);
+
+                    // 窗口缩到较矮时（临时放开最小高度模拟内容超出），右栏应出现整栏滚动而不是截断底部内容
+                    double n原最小高 = o主窗.MinHeight;
+                    o主窗.MinHeight = 420;
+                    o主窗.Width = 1100;
+                    o主窗.Height = 420;
+                    // WindowChrome 下系统窗口尺寸消息异步生效，等一帧再读 ActualHeight 与滚动范围
+                    DispatcherFrame 等帧 = new DispatcherFrame();
+                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
+                        new Action(delegate { 等帧.Continue = false; }));
+                    Dispatcher.PushFrame(等帧);
+                    o主窗.UpdateLayout();
+                    ScrollViewer 右滚 = 根.FindName("ResultScroll") as ScrollViewer;
+                    Console.WriteLine("缩放检查：窗口=" + o主窗.ActualWidth.ToString("0") + "x" + o主窗.ActualHeight.ToString("0")
+                        + "，右栏可滚=" + (右滚 == null ? "null" : 右滚.ScrollableHeight.ToString("0.#") + "/" + 右滚.ExtentHeight.ToString("0.#")));
+                    真("窗口变矮时右栏可滚动不截断", 右滚 != null && 右滚.ScrollableHeight > 0);
+                    o主窗.Width = n原宽;
+                    o主窗.Height = n原高;
+                    o主窗.MinHeight = n原最小高;
+                    o主窗.UpdateLayout();
+                }
+            }
+            else if (s模式 == "stale")
+            {
+                string s行情 = 取文本(根, "MarketText");
+                真("过期缓存行情行有橙字过期提醒", s行情.Contains("缓存已过期") && s行情.Contains("2 天前"));
+                TextBlock 行情行 = 根.FindName("MarketText") as TextBlock;
+                SolidColorBrush 橙 = 行情行 != null ? 行情行.Foreground as SolidColorBrush : null;
+                真("过期缓存文字为橙色", 橙 != null && 橙.Color == Color.FromRgb(0xB3, 0x6B, 0x00));
+                真("过期缓存页脚注明继续用旧缓存", 取文本(根, "FooterStatusText").Contains("继续使用上次缓存")
+                    && 取文本(根, "FooterStatusText").Contains("缓存已过期"));
+                string s镀行情 = 取文本(根, "PlatingMarketText");
+                真("过期镀种缓存仍有价格不空白", s镀行情.Contains("沪镍连续") && s镀行情.Contains("116.60 元/kg")
+                    && s镀行情.Contains("缓存已过期"));
+                TextBlock 镀行情行 = 根.FindName("PlatingMarketText") as TextBlock;
+                SolidColorBrush 镀橙 = 镀行情行 != null ? 镀行情行.Foreground as SolidColorBrush : null;
+                真("过期镀种缓存文字为橙色", 镀橙 != null && 镀橙.Color == Color.FromRgb(0xB3, 0x6B, 0x00));
+            }
+            else if (s模式 == "fallback")
+            {
+                串("来源徽标", 取文本(根, "SourceBadgeText"), "手工录入");
+                串("文档标题", 取文本(根, "DocTitleText"), "未读取到当前图纸（可手工录入）");
+                真("读取提示可见", (根.FindName("ReadNotice") as TextBlock).Visibility == Visibility.Visible);
+                串("外径标签", 取文本(根, "DiaTag"), "待填");
+                串("单价标签", 取文本(根, "PriceTag"), "库价");
+                串("单只净成本", 取文本(根, "UnitCostText"), "0.1017");
+                串("总价", 取文本(根, "TotalCostText"), "¥ 1,016.67");
+                真("零尺寸警告可见", (根.FindName("ResultWarningText") as TextBlock).Visibility == Visibility.Visible);
+            }
+            else if (s模式 == "nonrot")
+            {
+                串("非回转体 来源仍为当前零件", 取文本(根, "SourceBadgeText"), "当前零件");
+                TextBlock 提示 = 根.FindName("ReadNotice") as TextBlock;
+                真("非回转体 顶部警告可见", 提示 != null && 提示.Visibility == Visibility.Visible
+                    && 提示.Text.Contains("回转体校验未通过") && 提示.Text.Contains("折弯"));
+                串("非回转体 外径标签=待填", 取文本(根, "DiaTag"), "待填");
+                串("非回转体 长度标签=待填", 取文本(根, "LenTag"), "待填");
+                真("非回转体 模型提示含回转校验", 取文本(根, "ModelHintText").Contains("回转校验：非回转体")
+                    && 取文本(根, "ModelHintText").Contains("已停自动取尺寸"));
+                TextBlock 警 = 根.FindName("ResultWarningText") as TextBlock;
+                真("非回转体 结果警告含未自动填入/手填/未计入折弯", 警 != null && 警.Visibility == Visibility.Visible
+                    && 警.Text.Contains("未自动填入") && 警.Text.Contains("手动填写") && 警.Text.Contains("折弯/多向加工未计入"));
+                string s零成本 = 取文本(根, "UnitCostText");
+                TextBox 径 = 根.FindName("DiaBox") as TextBox;
+                TextBox 长 = 根.FindName("LenBox") as TextBox;
+                径.Text = "2";
+                长.Text = "9.2";
+                真("非回转体 手填尺寸后警告仍在", 警 != null && 警.Visibility == Visibility.Visible
+                    && 警.Text.Contains("折弯/多向加工未计入"));
+                真("非回转体 手填尺寸后可继续测算", 取文本(根, "UnitCostText") != s零成本);
+            }
+            else if (s模式 == "stock")
+            {
+                ComboBox 档位 = 根.FindName("DiaModeBox") as ComboBox;
+                真("找到档位下拉", 档位 != null);
+                if (档位 != null)
+                {
+                    串("图纸Ø1.27 默认整数档→棒料Ø2", 取文本(根, "DiaBox"), "2");
+                    串("图纸Ø1.27 整数档标签", 取文本(根, "DiaTag"), "整料");
+                    串("默认档位=整数", 取文本(根, "DiaModeBox"), "整数");
+                    真("提示含图纸外径→向上取整", 取文本(根, "DiaStockHint").Contains("图纸外径 Ø1.27")
+                        && 取文本(根, "DiaStockHint").Contains("Ø2 mm（整料）"));
+                    串("整数档 单只净成本", 取文本(根, "UnitCostText"), "0.1243");
+                    串("整数档 总价", 取文本(根, "TotalCostText"), "¥ 1,242.97");
+
+                    档位.SelectedIndex = 1;
+                    串("0.5档→棒料Ø1.5", 取文本(根, "DiaBox"), "1.5");
+                    串("0.5档 标签", 取文本(根, "DiaTag"), "0.5档");
+                    串("0.5档 下拉", 取文本(根, "DiaModeBox"), "0.5档");
+                    真("0.5档 提示", 取文本(根, "DiaStockHint").Contains("图纸外径 Ø1.27")
+                        && 取文本(根, "DiaStockHint").Contains("Ø1.5 mm（0.5档）"));
+                    串("0.5档 单只净成本", 取文本(根, "UnitCostText"), "0.1157");
+                    串("0.5档 总价", 取文本(根, "TotalCostText"), "¥ 1,157.00");
+
+                    档位.SelectedIndex = 2;
+                    串("0.1档→棒料Ø1.3", 取文本(根, "DiaBox"), "1.3");
+                    串("0.1档 标签=定制", 取文本(根, "DiaTag"), "定制");
+                    真("0.1档 提示含定制", 取文本(根, "DiaStockHint").Contains("Ø1.3 mm（定制）")
+                        && 取文本(根, "DiaStockHint").Contains("0.1 档需定制采购"));
+                    TextBlock warn = 根.FindName("ResultWarningText") as TextBlock;
+                    真("0.1档 定制警告可见且含 0.1 档", warn != null && warn.Visibility == Visibility.Visible
+                        && warn.Text.Contains("0.1 档") && warn.Text.Contains("定制"));
+                    串("0.1档 单只净成本", 取文本(根, "UnitCostText"), "0.1129");
+
+                    // 手动输入任意小数：显示/计算按 0.1 向上规整，失焦后输入框也规整
+                    TextBox dia = 根.FindName("DiaBox") as TextBox;
+                    dia.Text = "2.34";
+                    串("手动 2.34 按 0.1 规整为 2.4", 取文本(根, "DiaStockHint"), "棒料：Ø2.4 mm（定制，手动） · 0.1 档需定制采购");
+                    串("手动 2.34 单只按 Ø2.4", 取文本(根, "UnitCostText"), "0.1329");
+                    KeyboardFocusChangedEventArgs kf = new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, dia, null);
+                    kf.RoutedEvent = Keyboard.LostKeyboardFocusEvent;
+                    dia.RaiseEvent(kf);
+                    串("失焦后直径框显示 2.4", 取文本(根, "DiaBox"), "2.4");
+
+                    档位.SelectedIndex = 0;
+                    串("手动+整数档 向上取整→Ø3", 取文本(根, "DiaBox"), "3");
+                    串("手动+整数档 标签", 取文本(根, "DiaTag"), "整料");
+                    真("手动+整数档 提示含手动/整料", 取文本(根, "DiaStockHint").Contains("Ø3 mm（整料，手动）"));
+                }
+            }
+            else if (s模式 == "market")
+            {
+                串("行情模式 初始材料", 取文本(根, "MaterialBox"), "紫铜");
+                串("紫铜 按自己行情 100.2", 取文本(根, "PriceBox"), "100.2");
+                串("紫铜 标签=大盘价", 取文本(根, "PriceTag"), "大盘价");
+                string s行情 = 取文本(根, "MarketText");
+                真("紫铜行情行 含品种/市场/税价/吨价/kg价", s行情.Contains("T2紫铜棒") && s行情.Contains("上海地区")
+                    && s行情.Contains("含税") && s行情.Contains("100,200") && s行情.Contains("100.20") && s行情.Contains("长江有色"));
+                ComboBox 材料 = 根.FindName("MaterialBox") as ComboBox;
+                真("找到材料下拉", 材料 != null);
+                if (材料 != null)
+                {
+                    材料.SelectedItem = "H62";
+                    串("H62 按自己行情 75.75", 取文本(根, "PriceBox"), "75.75");
+                    串("H62 标签=大盘价", 取文本(根, "PriceTag"), "大盘价");
+                    s行情 = 取文本(根, "MarketText");
+                    真("H62行情行 含H62黄铜棒/75750/75.75", s行情.Contains("H62黄铜棒") && s行情.Contains("75,750")
+                        && s行情.Contains("75.75"));
+
+                    材料.SelectedItem = "HPb59-1";
+                    串("HPb59-1 按自己行情 71.4", 取文本(根, "PriceBox"), "71.4");
+                    s行情 = 取文本(根, "MarketText");
+                    真("H59-1行情行 含H59黄铜棒/71400", s行情.Contains("H59黄铜棒") && s行情.Contains("71,400"));
+
+                    材料.SelectedItem = "锡磷青铜";
+                    串("锡磷青铜 按自己行情 96.45", 取文本(根, "PriceBox"), "96.45");
+                    s行情 = 取文本(根, "MarketText");
+                    真("磷铜带行情行 含佛山现货/不含税/96450", s行情.Contains("磷铜带") && s行情.Contains("佛山现货")
+                        && s行情.Contains("不含税") && s行情.Contains("96,450"));
+
+                    材料.SelectedItem = "紫铜";
+                    TextBox 价 = 根.FindName("PriceBox") as TextBox;
+                    价.Text = "88.88";
+                    串("手动改价 标签=手动", 取文本(根, "PriceTag"), "手动");
+                    材料.SelectedItem = "H62";
+                    串("手动价切材料 不被覆盖", 取文本(根, "PriceBox"), "88.88");
+                    串("手动价切材料 标签仍手动", 取文本(根, "PriceTag"), "手动");
+                    Button 用大盘 = 根.FindName("ApplyMarketButton") as Button;
+                    真("找到用大盘价按钮", 用大盘 != null);
+                    if (用大盘 != null)
+                    {
+                        用大盘.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        串("用大盘价 切回H62行情 75.75", 取文本(根, "PriceBox"), "75.75");
+                        串("用大盘价 标签恢复大盘价", 取文本(根, "PriceTag"), "大盘价");
+                    }
+                }
+            }
+            else if (s模式 == "plating")
+            {
+                CheckBox 启用 = 根.FindName("PlatingEnableBox") as CheckBox;
+                ComboBox 计价 = 根.FindName("PlatingModeBox") as ComboBox;
+                真("找到电镀启用/计价控件", 启用 != null && 计价 != null);
+                if (启用 != null && 计价 != null)
+                {
+                    串("初始未启用 单只基线", 取文本(根, "UnitCostText"), "0.1243");
+                    启用.IsChecked = true;
+                    串("启用后自动面积0.01", 取文本(根, "PlatingAreaBox"), "0.01");
+                    串("面积来源自动", 取文本(根, "PlatingAreaTag"), "自动");
+                    串("未填单价提示计价单位 元/kg", 取文本(根, "PlatingUnitText"), "元/kg");
+
+                    ComboBox 镀名 = 根.FindName("PlatingNameBox") as ComboBox;
+                    真("镀种下拉存在", 镀名 != null);
+                    TextBox 单价 = 根.FindName("PlatingPriceBox") as TextBox;
+                    TextBox 面积 = 根.FindName("PlatingAreaBox") as TextBox;
+                    TextBox 最低 = 根.FindName("PlatingMinBox") as TextBox;
+                    TextBox 挂具 = 根.FindName("PlatingRackBox") as TextBox;
+                    TextBox 总量 = 根.FindName("TotalBox") as TextBox;
+                    if (镀名 != null) 镀名.Text = "镀镍";
+                    计价.SelectedIndex = 1;
+                    单价.Text = "50";
+                    串("按面积 单位=元/dm²", 取文本(根, "PlatingUnitText"), "元/dm²");
+                    串("按面积 裸费0.5 单只0.6243", 取文本(根, "UnitCostText"), "0.6243");
+                    串("按面积 单件电镀+0.5000", 取文本(根, "PlatingCostText"), "+0.5000");
+                    串("按面积 电镀成本汇总0.5000", 取文本(根, "PlatingCostTotalText"), "0.5000");
+                    串("按面积 加工成本汇总仍0.1017", 取文本(根, "MachiningCostTotalText"), "0.1017");
+                    串("按面积 汇总行", 取文本(根, "PlatingSumText"), "计入 0.5000 元/只");
+                    串("按面积 总价6242.97", 取文本(根, "TotalCostText"), "¥ 6,242.97");
+                    string s提示 = 取文本(根, "PlatingHintText");
+                    真("按面积 提示含0.01dm²/50.00/0.5000", s提示.Contains("0.01 dm²") && s提示.Contains("50.00") && s提示.Contains("0.5000"));
+
+                    计价.SelectedIndex = 0;
+                    串("按重量 单位=元/kg", 取文本(根, "PlatingUnitText"), "元/kg");
+                    串("按重量 切模式不沿用面积单价", 取文本(根, "PlatingPriceBox"), "0");
+                    串("按重量 单价空标签=待填", 取文本(根, "PlatingPriceTag"), "待填");
+                    单价.Text = "50";
+                    串("按重量 0.048g×50=0.0024", 取文本(根, "PlatingCostText"), "+0.0024");
+                    串("按重量 电镀成本汇总0.0024", 取文本(根, "PlatingCostTotalText"), "0.0024");
+                    串("按重量 单只0.1267", 取文本(根, "UnitCostText"), "0.1267");
+                    真("按重量 提示含净重0.0480", 取文本(根, "PlatingHintText").Contains("0.0480 g"));
+
+                    计价.SelectedIndex = 2;
+                    单价.Text = "0.01";
+                    总量.Text = "100";
+                    最低.Text = "100";
+                    挂具.Text = "20";
+                    串("按件+最低消费 单件1.2", 取文本(根, "PlatingCostText"), "+1.2000");
+                    串("按件+最低消费 电镀成本汇总1.2000", 取文本(根, "PlatingCostTotalText"), "1.2000");
+                    串("按件+最低消费 单只1.3243", 取文本(根, "UnitCostText"), "1.3243");
+                    串("按件+最低消费 总价132.43", 取文本(根, "TotalCostText"), "¥ 132.43");
+                    真("最低消费提示含120.00元/批", 取文本(根, "PlatingHintText").Contains("120.00 元/批"));
+
+                    计价.SelectedIndex = 1;
+                    面积.Text = "0.02";
+                    总量.Text = "10000";
+                    单价.Text = "50";
+                    最低.Text = "0";
+                    挂具.Text = "0";
+                    串("手改面积 标签=手动", 取文本(根, "PlatingAreaTag"), "手动");
+                    串("手改面积 单件电镀+1.0000", 取文本(根, "PlatingCostText"), "+1.0000");
+                    串("手改面积 单只1.1243", 取文本(根, "UnitCostText"), "1.1243");
+
+                    启用.IsChecked = false;
+                    串("关闭电镀 单只回基线", 取文本(根, "UnitCostText"), "0.1243");
+                    串("关闭电镀 单件电镀0", 取文本(根, "PlatingCostText"), "+0.0000");
+                    串("关闭电镀 电镀成本汇总0", 取文本(根, "PlatingCostTotalText"), "0.0000");
+                    串("关闭电镀 汇总0", 取文本(根, "PlatingSumText"), "计入 0.0000 元/只");
+                }
+            }
+            else if (s模式 == "gold")
+            {
+                CheckBox 启用 = 根.FindName("PlatingEnableBox") as CheckBox;
+                ComboBox 镀名 = 根.FindName("PlatingNameBox") as ComboBox;
+                ComboBox 计价 = 根.FindName("PlatingModeBox") as ComboBox;
+                ComboBox 厚度 = 根.FindName("PlatingThicknessBox") as ComboBox;
+                TextBox 单价 = 根.FindName("PlatingPriceBox") as TextBox;
+                TextBox 加工 = 根.FindName("PlatingProcessBox") as TextBox;
+                TextBox 损耗 = 根.FindName("PlatingLossBox") as TextBox;
+                Button 用行情 = 根.FindName("PlatingApplyButton") as Button;
+                真("找到镀金行情控件", 启用 != null && 镀名 != null && 计价 != null && 厚度 != null && 单价 != null
+                    && 加工 != null && 损耗 != null && 用行情 != null);
+                if (启用 != null && 镀名 != null && 计价 != null && 厚度 != null && 单价 != null && 加工 != null && 损耗 != null && 用行情 != null)
+                {
+                    启用.IsChecked = true;
+                    镀名.SelectedItem = "镀金";
+                    串("镀金默认厚度 0.1", 取文本(根, "PlatingThicknessBox"), "0.1");
+                    串("镀金默认加工费 3", 取文本(根, "PlatingProcessBox"), "3");
+                    串("镀金默认损耗 1", 取文本(根, "PlatingLossBox"), "1");
+                    真("镀金厚度预设含0.025/0.075/0.2/2",
+                        厚度.Items.Contains("0.025") && 厚度.Items.Contains("0.075") && 厚度.Items.Contains("0.2") && 厚度.Items.Contains("2"));
+
+                    计价.SelectedIndex = 1;
+                    串("镀金按面积 自动单价18.243", 取文本(根, "PlatingPriceBox"), "18.243");
+                    串("镀金单价来源=行情", 取文本(根, "PlatingPriceTag"), "行情");
+                    串("镀金0.1μm 单件电镀+0.1824", 取文本(根, "PlatingCostText"), "+0.1824");
+                    串("镀金0.1μm 电镀成本汇总0.1824", 取文本(根, "PlatingCostTotalText"), "0.1824");
+                    串("镀金0.1μm 单只0.3038", 取文本(根, "UnitCostText"), "0.3038");
+                    串("镀金0.1μm 总价3038.14", 取文本(根, "TotalCostText"), "¥ 3,038.14");
+                    string s行情 = 取文本(根, "PlatingMarketText");
+                    真("镀金行情行 含沪金连续/789.00元克/金属15.24/18.24/新浪财经",
+                        s行情.Contains("沪金连续") && s行情.Contains("789.00 元/克") && s行情.Contains("15.24")
+                        && s行情.Contains("18.24") && s行情.Contains("新浪财经"));
+                    string s提示 = 取文本(根, "PlatingHintText");
+                    真("镀金提示含厚度0.1μm/行情789.00/金属15.24",
+                        s提示.Contains("厚 0.1 μm") && s提示.Contains("789.00 元/克") && s提示.Contains("金属 15.24"));
+                    Button 镀种走势 = 根.FindName("PlatingTrendButton") as Button;
+                    Rect r镀走势 = 取位置(根, (FrameworkElement)根.FindName("PlatingTrendButton"));
+                    Rect r镀用 = 取位置(根, (FrameworkElement)根.FindName("PlatingApplyButton"));
+                    Rect r镀刷 = 取位置(根, (FrameworkElement)根.FindName("PlatingRefreshButton"));
+                    真("镀种走势/用行情/刷新三个按钮不重叠且不出右边界",
+                        镀种走势 != null && 镀种走势.IsEnabled && r镀走势.Right <= r镀用.Left + 0.5
+                        && r镀用.Right <= r镀刷.Left + 0.5 && r镀刷.Right <= 1040);
+
+                    厚度.SelectedItem = "0.2";
+                    串("镀金0.2μm 自动单价33.487", 取文本(根, "PlatingPriceBox"), "33.487");
+                    串("镀金0.2μm 单件电镀+0.3349", 取文本(根, "PlatingCostText"), "+0.3349");
+                    串("镀金0.2μm 单只0.4563", 取文本(根, "UnitCostText"), "0.4563");
+                    串("镀金0.2μm 总价4562.54", 取文本(根, "TotalCostText"), "¥ 4,562.54");
+
+                    厚度.SelectedItem = "0.05";
+                    串("镀金0.05μm 自动单价10.622", 取文本(根, "PlatingPriceBox"), "10.622");
+                    串("镀金0.05μm 单只0.2276", 取文本(根, "UnitCostText"), "0.2276");
+
+                    // 手改单价后切厚度不覆盖；点「用镀种行情」恢复
+                    单价.Text = "88";
+                    串("手改电镀单价 标签=手动", 取文本(根, "PlatingPriceTag"), "手动");
+                    厚度.SelectedItem = "0.1";
+                    串("手改单价 切厚度仍为88", 取文本(根, "PlatingPriceBox"), "88");
+                    串("手改单价 单只1.0014", 取文本(根, "UnitCostText"), "1.0014");
+                    用行情.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    串("用镀种行情 恢复18.243", 取文本(根, "PlatingPriceBox"), "18.243");
+                    串("用镀种行情 标签回行情", 取文本(根, "PlatingPriceTag"), "行情");
+
+                    // 加工费/损耗改动自动重算
+                    加工.Text = "5";
+                    串("加工费5 自动单价20.243", 取文本(根, "PlatingPriceBox"), "20.243");
+                    串("加工费5 单只0.3238", 取文本(根, "UnitCostText"), "0.3238");
+                    损耗.Text = "1.2";
+                    串("损耗1.2 自动单价23.292", 取文本(根, "PlatingPriceBox"), "23.292");
+
+                    // 切到镀镍走自己的行情（1#镍 116.6元/kg）
+                    镀名.SelectedItem = "镀镍";
+                    串("切镀镍默认厚度2", 取文本(根, "PlatingThicknessBox"), "2");
+                    真("切镀镍行情行含沪镍连续/116.60元kg", 取文本(根, "PlatingMarketText").Contains("沪镍连续")
+                        && 取文本(根, "PlatingMarketText").Contains("116.60 元/kg"));
+                    真("切镀镍自动单价=2.021", 取文本(根, "PlatingPriceBox") == "2.021");
+
+                    // 非法/自定义厚度即时校验与重算
+                    厚度.Text = "abc";
+                    ComboBox 厚度框 = 根.FindName("PlatingThicknessBox") as ComboBox;
+                    SolidColorBrush 厚红 = 厚度框 != null ? 厚度框.BorderBrush as SolidColorBrush : null;
+                    真("非法电镀厚度标红", 厚红 != null && 厚红.Color == Color.FromRgb(0xD9, 0x53, 0x4F));
+                    真("非法电镀厚度警告可见", 取文本(根, "ResultWarningText").Contains("电镀厚度"));
+                    厚度.Text = "0.15";
+                    真("手输厚度即时重算不等待失焦", 取文本(根, "PlatingHintText").Contains("厚 0.15 μm"));
+
+                    // 切到无行情镀锡：自动单价必须清 0、标红并提示“不会沿用上一镀种价格”
+                    镀名.SelectedItem = "镀锡";
+                    串("切无行情镀锡 单价清0", 取文本(根, "PlatingPriceBox"), "0");
+                    串("切无行情镀锡 标签=缺行情", 取文本(根, "PlatingPriceTag"), "缺行情");
+                    TextBlock 警锡 = 根.FindName("ResultWarningText") as TextBlock;
+                    真("切无行情镀锡 警告提示不沿用旧价", 警锡 != null && 警锡.Visibility == Visibility.Visible
+                        && 警锡.Text.Contains("已清空电镀单价") && 警锡.Text.Contains("不会沿用上一镀种价格"));
+                    // 镀铬无对应期货连续合约：不抓瞎也不空白，明确提示手填单价
+                    镀名.SelectedItem = "镀铬";
+                    串("切无期货镀铬 单价清0", 取文本(根, "PlatingPriceBox"), "0");
+                    string s铬 = 取文本(根, "PlatingMarketText");
+                    真("切无期货镀铬 明确提示暂无公开期货行情/手填", s铬.Contains("镀铬") && s铬.Contains("暂无公开期货行情")
+                        && s铬.Contains("手填单价"));
+                    SolidColorBrush 价红 = 单价.BorderBrush as SolidColorBrush;
+                    真("切无行情镀锡 单价红框", 价红 != null && 价红.Color == Color.FromRgb(0xD9, 0x53, 0x4F));
+
+                    // 排版复核：底部长单价、厚度 0.025 等文本都要能在框内完整显示
+                    镀名.SelectedItem = "镀金";
+                    计价.SelectedIndex = 1;
+                    厚度.SelectedItem = "0.025";
+                    串("镀金厚度0.025 文本完整", 取文本(根, "PlatingThicknessBox"), "0.025");
+                    真("镀金0.025μm 单价文本非空", 取文本(根, "PlatingPriceBox").Length >= 5);
+                    真("电镀单价18.243 可完整显示", 文本宽度(取文本(根, "PlatingPriceBox"), 13) <= (根.FindName("PlatingPriceBox") as TextBox).Width - 18);
+                    真("电镀厚度0.025 可完整显示", 文本宽度("0.025", 13) <= (根.FindName("PlatingThicknessBox") as ComboBox).Width - 37);
+                }
+            }
+            else if (s模式 == "settings")
+            {
+                StackPanel mp = 根.FindName("MaterialPanel") as StackPanel;
+                StackPanel pp = 根.FindName("ProcessPanel") as StackPanel;
+                StackPanel 镀p = 根.FindName("PlatingPanel") as StackPanel;
+                真("材料库 4 行", mp != null && mp.Children.Count == 4);
+                真("镀种行情库 7 行", 镀p != null && 镀p.Children.Count == 7);
+                真("工序模板 4 行", pp != null && pp.Children.Count == 4);
+                if (镀p != null && 镀p.Children.Count > 0)
+                {
+                    Grid 首镀行 = 镀p.Children[0] as Grid;
+                    TextBox 镀名框 = 首镀行 != null && 首镀行.Children.Count > 1 ? 首镀行.Children[0] as TextBox : null;
+                    TextBox 镀品种框 = 首镀行 != null && 首镀行.Children.Count > 1 ? 首镀行.Children[1] as TextBox : null;
+                    串("首镀种=镀金", 镀名框 != null ? 镀名框.Text : "<无>", "镀金");
+                    串("镀金行情品种=99黄金@上海地区", 镀品种框 != null ? 镀品种框.Text : "<无>", "99黄金@上海地区");
+                }
+                if (mp != null && mp.Children.Count > 0)
+                {
+                    Grid 首行 = mp.Children[0] as Grid;
+                    TextBox 品种框 = 首行 != null && 首行.Children.Count > 3 ? 首行.Children[3] as TextBox : null;
+                    串("首行行情品种=H59黄铜棒", 品种框 != null ? 品种框.Text : "<无>", "H59黄铜棒");
+                }
+                串("默认总量", 取文本(根, "TotalBox"), "10000");
+                串("默认刀宽", 取文本(根, "KerfBox"), "1.5");
+                串("默认料棒长度", 取文本(根, "BarLenBox"), "2500");
+                串("默认料尾长度", 取文本(根, "TailBox"), "250");
+                串("默认电镀镀种", 取文本(根, "PlatingNameBox"), "镀镍");
+                串("默认电镀计价", 取文本(根, "PlatingModeBox"), "按重量");
+                真("默认电镀默认未启用", (根.FindName("PlatingEnableBox") as CheckBox).IsChecked != true);
+                在区内(根, "SaveButton", 920, 680);
+                在区内(根, "ExportConfigButton", 920, 680);
+                在区内(根, "ImportConfigButton", 920, 680);
+                在区内(根, "MaterialPanel", 920, 680);
+                真("参数窗提供导出/导入参数按钮", 根.FindName("ExportConfigButton") is Button
+                    && 根.FindName("ImportConfigButton") is Button);
+                Rect r保存 = 取位置(根, (FrameworkElement)根.FindName("SaveButton"));
+                Rect r状态 = 取位置(根, (FrameworkElement)根.FindName("SettingsStatusText"));
+                Rect r导出按钮 = 取位置(根, (FrameworkElement)根.FindName("ExportConfigButton"));
+                真("设置页脚状态与按钮不重叠", r状态.Right <= r保存.Left + 1 && r状态.Right <= r导出按钮.Left + 1);
+                ScrollViewer 设滚 = 根.FindName("SettingsScroll") as ScrollViewer;
+                真("参数窗打开停在顶部", 设滚 != null && 设滚.VerticalOffset < 0.5);
+                真("参数窗电镀单价框宽度足够", (根.FindName("PlatingPriceBox") as TextBox).Width >= 90);
+                真("参数窗电镀最低消费/挂具框已加宽",
+                    (根.FindName("PlatingMinBox") as TextBox).Width >= 68
+                    && (根.FindName("PlatingRackBox") as TextBox).Width >= 68);
+                真("参数窗标题栏已去掉小图标", 根.FindName("BrandIcon") == null);
+            }
+            else if (s模式 == "area")
+            {
+                串("小面积自动回填保留8位", 取文本(根, "PlatingAreaBox"), "0.00624512");
+                真("模型提示面积8位", 取文本(根, "ModelHintText").Contains("表面积 0.00624512 dm²"));
+                CheckBox 启用 = 根.FindName("PlatingEnableBox") as CheckBox;
+                ComboBox 计价 = 根.FindName("PlatingModeBox") as ComboBox;
+                启用.IsChecked = true;
+                计价.SelectedIndex = 1;
+                真("电镀提示面积8位", 取文本(根, "PlatingHintText").Contains("0.00624512 dm²"));
+                真("小面积切换计价后不被截断", 取文本(根, "PlatingAreaBox") == "0.00624512");
+            }
+            else if (s模式 == "fix")
+            {
+                串("净重4位小数不被截断", 取文本(根, "WeightBox"), "0.0481");
+                TextBox 价 = 根.FindName("PriceBox") as TextBox;
+                价.Text = "";
+                串("材料单价清空 标签=待填", 取文本(根, "PriceTag"), "待填");
+                TextBlock 警 = 根.FindName("ResultWarningText") as TextBlock;
+                真("材料单价清空 不产生非法数字警告", 警 == null || 警.Visibility == Visibility.Collapsed);
+
+                // 清空后保存记忆不应把“手动 0”写入按图号记忆
+                if (成本窗实例 != null)
+                {
+                    MethodInfo mi保存 = typeof(DpWpfCostWindow).GetMethod("保存记忆",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                    if (mi保存 != null) mi保存.Invoke(成本窗实例, null);
+                }
+                DpCostStoreData d配置 = DpCostStore.加载();
+                DpCostSaved sv = DpCostStore.取按图号(d配置, "DP7.740.1025");
+                真("清空单价不写手动0记忆", sv == null || sv.n材料单价 < 0);
+
+                价.Text = "115";
+                串("重新填写正数 标签=手动", 取文本(根, "PriceTag"), "手动");
+
+                // 二道工序负单价：标红、警告、不冲减成本
+                StackPanel sp = 根.FindName("ProcessPanel") as StackPanel;
+                // 选第二行（默认单价 0 的“铣扁”），负价被忽略按 0 计后单只成本应完全不变
+                Grid 首工序 = sp != null && sp.Children.Count > 1 ? sp.Children[1] as Grid : null;
+                TextBox 工序价 = 首工序 != null && 首工序.Children.Count > 1 ? 首工序.Children[1] as TextBox : null;
+                真("找到零价工序单价框", 工序价 != null);
+                if (工序价 != null)
+                {
+                    string s基成本 = 取文本(根, "UnitCostText");
+                    工序价.Text = "-5";
+                    SolidColorBrush 红 = 工序价.BorderBrush as SolidColorBrush;
+                    真("负工序单价标红", 红 != null && 红.Color == Color.FromRgb(0xD9, 0x53, 0x4F));
+                    真("负工序单价警告", 警 != null && 警.Visibility == Visibility.Visible && 警.Text.Contains("不能为负"));
+                    串("负工序单价不冲减成本", 取文本(根, "UnitCostText"), s基成本);
+                    工序价.Text = "0";
+                }
+
+                // 料棒<=料尾：警告且不静默按0算
+                TextBox 尾 = 根.FindName("TailBox") as TextBox;
+                尾.Text = "2500";
+                真("料尾>=料棒 警告可见", 警 != null && 警.Visibility == Visibility.Visible
+                    && 警.Text.Contains("料尾长度不小于料棒长度"));
+                尾.Text = "250";
+                真("恢复合理料尾 警告消失", 警 == null || 警.Visibility == Visibility.Collapsed);
+
+                // 电镀面积模式：非法厚度标红提示、自定义厚度即时重算
+                CheckBox 启用 = 根.FindName("PlatingEnableBox") as CheckBox;
+                ComboBox 计价 = 根.FindName("PlatingModeBox") as ComboBox;
+                TextBox 镀价 = 根.FindName("PlatingPriceBox") as TextBox;
+                ComboBox 厚度 = 根.FindName("PlatingThicknessBox") as ComboBox;
+                启用.IsChecked = true;
+                计价.SelectedIndex = 1;
+                镀价.Text = "50";
+                厚度.Text = "abc";
+                SolidColorBrush 厚红 = 厚度 != null ? 厚度.BorderBrush as SolidColorBrush : null;
+                真("非法厚度标红", 厚红 != null && 厚红.Color == Color.FromRgb(0xD9, 0x53, 0x4F));
+                真("非法厚度警告", 警 != null && 警.Visibility == Visibility.Visible && 警.Text.Contains("电镀厚度"));
+                厚度.Text = "0.15";
+                SolidColorBrush 厚常 = 厚度 != null ? 厚度.BorderBrush as SolidColorBrush : null;
+                真("合法厚度恢复边框", 厚常 != null && 厚常.Color == Color.FromRgb(0xCB, 0xD9, 0xE8));
+                真("手输厚度即时重算", 取文本(根, "PlatingHintText").Contains("厚 0.15 μm"));
+            }
+            else if (s模式 == "reload")
+            {
+                串("参数窗保存后 刀宽同步", 取文本(根, "KerfBox"), "3");
+                串("参数窗保存后 总量同步", 取文本(根, "TotalBox"), "5000");
+                串("参数窗保存后 工序模板同步", 取文本(根, "ProcessSumText"), "合计 0.1000 元/只");
+                ComboBox 镀名 = 根.FindName("PlatingNameBox") as ComboBox;
+                真("参数窗保存后 镀种下拉含新增镀种", 镀名 != null && 镀名.Items.Contains("测试镀"));
+                真("参数窗保存后 总量文字同步", 取文本(根, "TotalQtyText").Contains("5,000"));
+            }
+            else if (s模式 == "settingsbad")
+            {
+                真("重复材料名保存被拒绝", 取文本(根, "SettingsStatusText").Contains("重复材料"));
+                Window w设 = Window.GetWindow(根);
+                真("重复材料校验失败参数窗保持打开", w设 != null && w设.IsVisible);
+            }
+            else if (s模式 == "trend")
+            {
+                ComboBox 品种 = 根.FindName("SeriesBox") as ComboBox;
+                真("走势窗为独立窗口", 根.FindName("MainScroll") == null && 根.FindName("TrendCanvas") != null);
+                真("走势窗品种下拉 6 个合约", 品种 != null && 品种.Items.Count == 6 && 品种.SelectedIndex == 0);
+                真("走势窗默认跟随当前材料映射", 取文本(根, "MaterialHintText").Contains("紫铜") && 取文本(根, "MaterialHintText").Contains("T2紫铜棒"));
+                真("走势窗标题含沪铜连续", 取文本(根, "TrendTitle").Contains("沪铜连续"));
+                真("走势窗元信息含最新", 取文本(根, "TrendMeta").Contains("最新"));
+                Canvas 图 = 根.FindName("TrendCanvas") as Canvas;
+                真("走势窗已绘制曲线", 图 != null && 图.Visibility == Visibility.Visible && 图.Children.Count > 15);
+                TextBlock 空 = 根.FindName("TrendEmpty") as TextBlock;
+                真("走势窗空提示已隐藏", 空 != null && 空.Visibility == Visibility.Collapsed);
+                真("走势窗刷新按钮启用", (根.FindName("RefreshTrendButton") as Button).IsEnabled);
+                真("走势窗标题栏已去掉小图标", 根.FindName("BrandIcon") == null);
+            }
+            else if (s模式 == "trendcache")
+            {
+                ComboBox 品种 = 根.FindName("SeriesBox") as ComboBox;
+                真("镀种走势窗 默认选中黄金连续", 品种 != null && 品种.Items.Count == 6 && 品种.SelectedIndex == 1);
+                string s提示 = 取文本(根, "MaterialHintText");
+                真("镀种走势窗 提示含镀金/沪金连续/本地缓存", s提示.Contains("镀金") && s提示.Contains("沪金连续")
+                    && s提示.Contains("本地缓存"));
+                真("断网走势窗 标题标注缓存", 取文本(根, "TrendTitle").Contains("沪金连续")
+                    && 取文本(根, "TrendTitle").Contains("缓存"));
+                真("断网走势窗 元信息仍有最新价", 取文本(根, "TrendMeta").Contains("最新"));
+                Canvas 图 = 根.FindName("TrendCanvas") as Canvas;
+                真("断网走势窗 用缓存绘制曲线不空白", 图 != null && 图.Visibility == Visibility.Visible && 图.Children.Count > 10);
+                TextBlock 空 = 根.FindName("TrendEmpty") as TextBlock;
+                真("断网走势窗 空提示隐藏", 空 != null && 空.Visibility == Visibility.Collapsed);
+                string s状态 = 取文本(根, "TrendStatusText");
+                真("断网走势窗 状态提示显示上次缓存与网络原因", s状态.Contains("显示上次缓存") && s状态.Contains("已禁用联网"));
+                TextBlock 状态 = 根.FindName("TrendStatusText") as TextBlock;
+                SolidColorBrush 橙 = 状态 != null ? 状态.Foreground as SolidColorBrush : null;
+                真("断网走势窗 缓存状态为橙色", 橙 != null && 橙.Color == Color.FromRgb(0xB3, 0x6B, 0x00));
+            }
+        }
+
+        sealed class 模拟宿主 : Dp成本宿主
+        {
+            public bool b失败;
+            public bool b非回转体阻断;
+            public double n外径 = 2.0;
+            public double n表面积 = 0.01;
+            public double n体积cm3指定 = -1;
+            public double n模型质量指定 = -1;
+            public Dp成本取数 取成本取数()
+            {
+                Dp成本取数 s = new Dp成本取数();
+                if (b失败)
+                {
+                    s.b成功 = false;
+                    s.s错误 = "当前没有打开的图纸或零件，请先打开零件/工程图。";
+                    return s;
+                }
+                s.b成功 = true;
+                s.s来源 = "当前零件";
+                s.s当前文档标题 = "DP7.740.1025 JL9A-ZJB直针.SLDPRT";
+                s.s当前文档路径 = @"C:\TuZhiTest\产品图纸库\3D\DP7.740.1025 JL9A-ZJB直针.SLDPRT";
+                s.s零件标题 = "DP7.740.1025 JL9A-ZJB直针.SLDPRT";
+                s.s零件路径 = s.s当前文档路径;
+                s.s图号 = "DP7.740.1025";
+                s.s材质名 = "紫铜";
+                s.s材质来源 = "模型材质";
+                s.n包围盒Xmm = n外径;
+                s.n包围盒Ymm = n外径;
+                s.n包围盒Zmm = 9.2;
+                s.n外径mm = n外径;
+                s.n零件长度mm = 9.2;
+                s.b非回转体提示 = false;
+                s.n模型质量g = n模型质量指定 > 0 ? n模型质量指定 : 0.048;
+                s.n体积cm3 = n体积cm3指定 > 0 ? n体积cm3指定 : (0.048 / 8.9);
+                s.n表面积dm2 = n表面积;
+                if (b非回转体阻断)
+                {
+                    s.n外径mm = 0;
+                    s.n零件长度mm = 0;
+                    s.b已做回转校验 = true;
+                    s.b是纯回转体 = false;
+                    s.b非回转体提示 = true;
+                    s.s回转结论 = "外圆柱面轴线方向不一致（与主轴夹角约 90°），疑似折弯/多向结构";
+                    s.s回转提示 = "检测到非纯回转体：" + s.s回转结论
+                        + "。未自动填入外径与零件长度；如确认可按车制毛坯估算，请手动填写料棒外径/零件长度（折弯/多向加工未计入）。";
+                    s.s回转备注 = "";
+                }
+                else
+                {
+                    s.b已做回转校验 = true;
+                    s.b是纯回转体 = true;
+                    s.s回转结论 = "纯同轴回转体";
+                }
+                return s;
+            }
+        }
+    }
+}

@@ -1,0 +1,5 @@
+# Windows 安装脚本必须保持 CRLF；cmd.exe 对 LF 批处理会出现 9009/命令无法识别。
+*.cmd text eol=crlf
+*.bat text eol=crlf
+# 安装.ps1 必须是 UTF-8 with BOM；Windows PowerShell 5.1 对无 BOM UTF-8 中文变量名会按 ANSI 解析。
+*.ps1 text eol=crlf
