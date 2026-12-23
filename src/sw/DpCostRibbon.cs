@@ -50,8 +50,10 @@ namespace DpCostSw
                 }
 
                 o组.HasMenu = true;
-                // 不创建旧式 CommandGroup 浮动工具栏：只保留顶部功能区选项卡、工具菜单与右侧任务窗格。
-                o组.HasToolbar = false;
+                // 必须注册工具栏：否则「自定义 → 工具栏」列表里不会出现 HT工具箱。
+                // 但不要调用 SetToolbarVisibility 强制显示：否则用户关掉后每次启动又会被拉出来（且 HasToolbar=false 时调用会崩）。
+                // 工具栏默认/上次显示状态交给 SolidWorks 自己记住，用户可在自定义里按需勾选。
+                o组.HasToolbar = true;
                 bool b多图标 = false;
                 try
                 {
@@ -113,8 +115,8 @@ namespace DpCostSw
                     + "，零件自动排序=" + i排序 + "，关于=" + i关于
                     + "（AddCommandItem2 返回 " + i返回计算 + "/" + i返回参数 + "/" + i返回排序 + "/" + i返回关于 + "）");
 
-                // 注意：HasToolbar=false 时绝不能调用 SetToolbarVisibility，SW2020 会直接崩溃。
-                // 不创建工具栏即可；RemoveCommandGroup2 已清理旧组，不再强行操作工具栏可见性。
+                // 注意：这里绝不调用 SetToolbarVisibility：SW2020 下用错状态容易导致每次强制弹出或启动崩溃。
+                // 工具栏仅通过 HasToolbar=true 注册，显示状态由 SolidWorks 保存和用户在「自定义 → 工具栏」勾选。
 
                 int[] i类型 = new int[] { 1, 2, 3 };
                 int i成功页 = 0;
