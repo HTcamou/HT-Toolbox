@@ -113,14 +113,8 @@ namespace DpCostSw
                     + "，零件自动排序=" + i排序 + "，关于=" + i关于
                     + "（AddCommandItem2 返回 " + i返回计算 + "/" + i返回参数 + "/" + i返回排序 + "/" + i返回关于 + "）");
 
-                try
-                {
-                    // 关掉旧版可能残留在 SW 界面布局里的浮动工具栏显示状态。
-                    o组.SetToolbarVisibility(false, 1);
-                    o组.SetToolbarVisibility(false, 2);
-                    o组.SetToolbarVisibility(false, 3);
-                }
-                catch (Exception ex) { DpCostLog.写("隐藏旧浮动工具栏失败：" + ex.Message); }
+                // 注意：HasToolbar=false 时绝不能调用 SetToolbarVisibility，SW2020 会直接崩溃。
+                // 不创建工具栏即可；RemoveCommandGroup2 已清理旧组，不再强行操作工具栏可见性。
 
                 int[] i类型 = new int[] { 1, 2, 3 };
                 int i成功页 = 0;
