@@ -105,10 +105,9 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 
 ## 界面图标
 
-- 品牌与成本计算沿用原蓝底白符图标：`cost`（应用图标/安装包 ICO/任务窗格 BMP/功能区成本计算）、`params`、`about`、`trend`。
-- 新增排序功能图标 `sort`（蓝底白色上下双箭头），生成脚本 `tools\生成排序图标.ps1`，输出 16/20/24/32/40/64/96/128 八档 PNG；`build.ps1` 嵌入 16/24/40/64/96/128。
-- `tools\生成图标.ps1` 已同步改名输出 `HT工具箱.ico`、`任务窗格图标\HT工具箱_*.bmp`；设计稿源图仍存 `文件归档\文件管理系统\项目图标\车制件成本计算\源图\`（不进 Git）。
-- 功能区图标条带缓存标识更新为 `ht-toolbox-20261223`，临时目录改为 `%TEMP%\HT工具箱`。
+- 全部采用《图标设计需求》定稿的「图标2 · 甲·蓝底白符」12 枚图标：主标 `toolbox` 用于功能区页签/任务窗格抬头/安装包 ICO/应用图标；`cost`、`params`、`sort`、`about` 用于功能区与任务窗格按钮（`build.ps1` 嵌入 16/24/64/96/128 的 4 个命令图标、40 任务窗格图标及 64/96/128 的 `toolbox` 主图标）；`read`、`stock`、`scrap`、`turning`、`steps`、`plating`、`trend` 等延展出图保留在图标库。
+- 生成脚本 `tools\生成图标.ps1` 从 `文件归档\文件管理系统\项目图标\图标2\源图\HT工具箱\`（不进 Git）按 12 枚映射生成 12×8 档 PNG、`src\core\appicon.png`、`installer\appicon.png`、6 张任务窗格 BMP 与 `installer\HT工具箱.ico`。
+- 功能区图标条带缓存标识更新为 `ht-toolbox-icons2-20261223`，临时目录为 `%TEMP%\HT工具箱`。
 
 ## 目录结构
 
@@ -117,10 +116,10 @@ HT工具箱/
 ├─ build.ps1                    编译 DpCostSw.dll；-Test 另编 TestApi.exe / WpfCostSmoke.exe
 ├─ install.ps1 / uninstall.ps1  开发机安装/卸载（管理员）
 ├─ src/core/                    DpBrand、DpSortCore、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 三窗、JSON/日志/图标
-├─ src/sw/                      Addin（HT工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpCostHost、icons/（含 sort 图标）
+├─ src/sw/                      Addin（HT工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpCostHost、icons/（12 枚图标 × 8 档，含 toolbox/sort）
 ├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑与配置迁移自测（422 项）
 ├─ tests/WpfCostSmoke.cs        WPF 15 模式烟测（289 项断言）
-├─ tools/                       生成图标.ps1、生成排序图标.ps1
+├─ tools/                       生成图标.ps1
 ├─ installer/                   安装包脚本、HT工具箱.ico、任务窗格图标、tools/（7zSD.sfx、launcher.exe）、build.ps1
 ├─ README.md / 框架说明.md / versions.json
 ```
@@ -147,6 +146,12 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 新增「零件自动排序」功能：VBA 优化版宏完整移植为 C#（`DpSortCore` + `DpSortHost`），新增 `sort` 图标，并在功能区/菜单/任务窗格提供入口；仅装配体可用。
 - 独立 GitHub 私有仓库 `HTcamou/HT-Toolbox`，工程从 `文件管理系统\插件客户端\sw_cost_plugin` 迁移到 `文件归档\HT工具箱`。
 - 自测：TestApi 422 项全过；WPF 烟测 15 模式 289 项全过。
+
+## 版本 2.0.0.4（2026-12-23）
+
+- 界面图标整体更换为「图标2 · 甲·蓝底白符」12 枚新图标：主标 `toolbox`、功能区/任务窗格 `cost/params/sort/about`，并同步生成任务窗格 BMP、安装包 ICO 与 `appicon.png`；删除会覆盖新 `sort` 图标的旧 `tools\生成排序图标.ps1`。
+- `tools\生成图标.ps1` 的默认源目录改为 `文件归档\文件管理系统\项目图标\图标2\源图\HT工具箱\`，12 枚图标 8 档全量生成；`build.ps1` 嵌入 `toolbox` 64/96/128，功能区条带缓存标识改为 `ht-toolbox-icons2-20261223`。
+- 自测：TestApi 422 项全过；WPF 烟测 15 模式 289 项全过；SolidWorks 2020 SP5 实机加载、功能区/任务窗格新图标显示正常。
 
 ## 已知限制
 

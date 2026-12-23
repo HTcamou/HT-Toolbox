@@ -4,33 +4,34 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 
 $插件根 = Split-Path -Parent $PSScriptRoot
-$仓库根 = Split-Path -Parent (Split-Path -Parent $插件根)
 $图标根 = Join-Path $插件根 "src\sw\icons"
 $核心目录 = Join-Path $插件根 "src\core"
 $安装器目录 = Join-Path $插件根 "installer"
 $窗格目录 = Join-Path $安装器目录 "任务窗格图标"
 if ([string]::IsNullOrWhiteSpace($源目录)) {
-    $源目录 = Join-Path $仓库根 "..\文件管理系统\项目图标\车制件成本计算\源图"
+    $源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HT工具箱"
 }
 if (-not (Test-Path -LiteralPath $源目录)) {
-    throw "找不到新图标源目录：$源目录；请先放置 10 张 1536×1536 透明 PNG 设计稿（或通过 -源目录 指定）。"
+    throw "找不到新图标源目录：$源目录；请先确认 图标2\源图\HT工具箱 下 12 张 1536×1536 透明 PNG 设计稿（或通过 -源目录 指定）。"
 }
 foreach ($目录 in @($图标根, $核心目录, $安装器目录, $窗格目录)) {
     if (-not (Test-Path -LiteralPath $目录)) { New-Item -ItemType Directory -Path $目录 | Out-Null }
 }
 
-# 设计稿（1536×1536 PNG） -> 插件内部图标 id（与 清单.md 一致）
+# 设计稿（1536×1536 PNG） -> 插件内部图标 id（与 图标2\ht-toolbox\png 同名）
 $映射 = [ordered]@{
-    "cost"    = "01-成本计算.png"
-    "params"  = "02-材料与参数.png"
-    "read"    = "03-图纸读取.png"
-    "stock"   = "04-批量与料棒.png"
-    "scrap"   = "05-废料回收.png"
-    "turning" = "06-车削加工.png"
-    "steps"   = "07-二道工序.png"
-    "plating" = "08-电镀.png"
-    "trend"   = "09-大盘走势.png"
-    "about"   = "10-关于.png"
+    "toolbox" = "主图标.png"
+    "cost"    = "成本计算.png"
+    "params"  = "材料与参数.png"
+    "sort"    = "零件自动排序.png"
+    "read"    = "图纸读取.png"
+    "stock"   = "批量与料棒.png"
+    "scrap"   = "废料回收.png"
+    "turning" = "车削加工.png"
+    "steps"   = "二道工序.png"
+    "plating" = "电镀.png"
+    "trend"   = "大盘走势.png"
+    "about"   = "关于.png"
 }
 foreach ($文件 in $映射.Values) {
     $路径 = Join-Path $源目录 $文件
@@ -81,8 +82,8 @@ foreach ($项 in $映射.GetEnumerator()) {
     finally { $图.Dispose() }
 }
 
-# 窗口品牌图标（标题栏/任务栏）——沿用成本计算主图标
-$主图 = [System.Drawing.Image]::FromFile((Join-Path $源目录 $映射["cost"]))
+# 窗口品牌图标（标题栏/任务栏）——使用工具箱主图标 toolbox
+$主图 = [System.Drawing.Image]::FromFile((Join-Path $源目录 $映射["toolbox"]))
 try {
     Save-Resized $主图 128 (Join-Path $核心目录 "appicon.png") "Png"
     Save-Resized $主图 128 (Join-Path $安装器目录 "appicon.png") "Png"
@@ -141,7 +142,7 @@ try {
 }
 finally { $主图.Dispose() }
 
-Write-Host "图标已生成（新图标 10 枚）：" -ForegroundColor Green
+Write-Host "图标已生成（新图标 12 枚）：" -ForegroundColor Green
 Write-Host "  源目录 -> $源目录"
 Write-Host ("  按钮/步骤图标 {0} 尺寸 × {1} 枚 -> {2}" -f $尺寸列表.Count, $映射.Count, $图标根)
 Write-Host "  窗口图标 -> $(Join-Path $核心目录 'appicon.png')"

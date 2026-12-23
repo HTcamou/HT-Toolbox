@@ -13,7 +13,7 @@ namespace DpCostSw
     {
         const int i组ID = 2001;
         const string s页名 = DpBrand.产品名;
-        const string s图标缓存标识 = "ht-toolbox-20261223";
+        const string s图标缓存标识 = "ht-toolbox-icons2-20261223";
 
         readonly ISldWorks o应用;
         readonly int iCookie;
@@ -239,14 +239,14 @@ namespace DpCostSw
             return s路径;
         }
 
-        // 选项卡主图标：MainIconList 要的是单枚图标，不是横条。
+        // 选项卡主图标：MainIconList 要的是单枚图标，不是横条；使用工具箱主标 toolbox。
         static string 主图标路径(int i尺寸)
         {
-            using (Stream o流 = typeof(DpCostRibbon).Assembly.GetManifestResourceStream("DpCostSw.icons." + i尺寸 + ".cost.png"))
+            using (Stream o流 = typeof(DpCostRibbon).Assembly.GetManifestResourceStream("DpCostSw.icons." + i尺寸 + ".toolbox.png"))
             {
-                if (o流 == null) throw new InvalidOperationException("缺少主图标资源：cost " + i尺寸);
+                if (o流 == null) throw new InvalidOperationException("缺少主图标资源：toolbox " + i尺寸);
             }
-            return 单图路径(i尺寸, "cost");
+            return 单图路径(i尺寸, "toolbox");
         }
 
         static string 单图路径(int i尺寸, string s名)

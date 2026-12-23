@@ -264,7 +264,7 @@ namespace DpCostSw
             画布.Children.Add(根);
             窗.Content = 画布;
             DpWpfWindowChrome.启用圆角(窗);
-            DpCostWindowIcon.应用(窗, 根, "cost");
+            DpCostWindowIcon.应用(窗, 根, "toolbox");
 
             IntPtr h宿主 = Process.GetCurrentProcess().MainWindowHandle;
             if (h宿主 != IntPtr.Zero)

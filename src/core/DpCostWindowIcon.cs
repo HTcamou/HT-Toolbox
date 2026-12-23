@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 
 namespace DpCostSw
 {
-    // 插件图标读取：cost 为品牌主图标；params/read/stock/scrap/turning/steps/plating/trend/about 为功能图标。
+    // 插件图标读取：toolbox 为品牌主图标；params/read/stock/scrap/turning/steps/plating/trend/about 为功能图标。
     public static class DpCostWindowIcon
     {
         static readonly Dictionary<string, ImageSource> o缓存 =
@@ -16,15 +16,15 @@ namespace DpCostSw
 
         public static ImageSource 图标(string s名)
         {
-            string s键 = string.IsNullOrWhiteSpace(s名) ? "cost" : s名.Trim();
+            string s键 = string.IsNullOrWhiteSpace(s名) ? "toolbox" : s名.Trim();
             lock (o缓存)
             {
                 ImageSource o已有;
                 if (o缓存.TryGetValue(s键, out o已有)) return o已有;
             }
-            string s资源 = s键 == "cost" ? "DpCostSw.appicon.png" : "DpCostSw.icons.64." + s键 + ".png";
+            string s资源 = s键 == "toolbox" ? "DpCostSw.appicon.png" : "DpCostSw.icons.64." + s键 + ".png";
             ImageSource o图 = 读图标(s资源);
-            if (o图 == null && s键 != "cost") o图 = 读图标("DpCostSw.appicon.png");
+            if (o图 == null && s键 != "toolbox") o图 = 读图标("DpCostSw.appicon.png");
             if (o图 != null)
             {
                 lock (o缓存) o缓存[s键] = o图;
@@ -34,7 +34,7 @@ namespace DpCostSw
 
         public static ImageSource 品牌图标()
         {
-            return 图标("cost");
+            return 图标("toolbox");
         }
 
         static ImageSource 读图标(string s资源名)
@@ -54,7 +54,7 @@ namespace DpCostSw
 
         public static void 应用(Window 窗, FrameworkElement 根)
         {
-            应用(窗, 根, "cost");
+            应用(窗, 根, "toolbox");
         }
 
         public static void 应用(Window 窗, FrameworkElement 根, string s图标名)
