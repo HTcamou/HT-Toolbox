@@ -71,11 +71,13 @@ namespace DpCostSw
                 布局.Controls.Add(说明);
 
                 // ---- 成本核算 ----
-                Button 计算 = 建按钮("成本计算", "计算当前零件/工程图引用/装配体选中零件的成本", "cost");
+                Button 计算 = 建按钮("成本计算", "计算当前零件/工程图引用/装配体选中零件的成本（车制）", "cost");
                 计算.Click += delegate { 调用(o插件.CmdCost); };
+                Button 注塑 = 建按钮("注塑成本", "自动读取当前零件并估算注塑件单件净成本（含材料、机台、后处理与模具摊销）", "stock");
+                注塑.Click += delegate { 调用(o插件.CmdInjection); };
                 Button 参数 = 建按钮("材料与参数", "维护材料库、镀种行情库、默认工艺、电镀默认与工序模板", "params");
                 参数.Click += delegate { 调用(o插件.CmdParams); };
-                布局.Controls.Add(建分组("成本核算", new Button[] { 计算, 参数 }));
+                布局.Controls.Add(建分组("成本核算", new Button[] { 计算, 注塑, 参数 }));
 
                 // ---- 装配辅助 ----
                 Button 排序 = 建按钮("零件自动排序", "按名称自然排序当前装配体的顶级零部件", "sort");
@@ -89,7 +91,7 @@ namespace DpCostSw
 
                 Label 提示 = new Label
                 {
-                    Text = "成本只读测算，不改图纸属性；\r\n排序只处理装配体顶级零部件。",
+                    Text = "成本只读测算，不改图纸属性；\r\n注塑成本自动估算投影面积/壁厚，可手改。",
                     ForeColor = Color.DimGray,
                     AutoSize = false,
                     Width = 282,

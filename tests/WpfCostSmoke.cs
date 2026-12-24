@@ -36,6 +36,9 @@ namespace DpCostSw
                 d初始.o默认工艺.n刀宽 = 2.5;
                 DpCostStore.保存(d初始);
             }
+            if (s模式 == "injection" || s模式 == "injectionfallback"
+                || s模式 == "injectionsettings" || s模式 == "injectionsettingsbad")
+                return 运行注塑烟测(s模式, s根);
             DpWpfCostWindow 成本窗实例 = null;
             DpWpfCostSettingsWindow 设置窗实例 = null;
             try
@@ -326,6 +329,230 @@ namespace DpCostSw
             if (r.Left >= -1 && r.Top >= -1 && r.Right <= n宽 + 1 && r.Bottom <= n高 + 1) i通过++;
             else 失败(s名 + " 超出窗口：" + r.Left.ToString("0.#") + "," + r.Top.ToString("0.#") + " "
                 + r.Width.ToString("0.#") + "x" + r.Height.ToString("0.#"));
+        }
+
+        static int 运行注塑烟测(string s模式, string s根)
+        {
+            DpCostStoreData d = DpCostStore.加载();
+            d.o塑料行情 = new DpCostMarketCache();
+            d.o塑料行情.s来源 = "生意社";
+            d.o塑料行情.s抓取时间 = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            DpCostMarketQuote qPp = new DpCostMarketQuote();
+            qPp.b成功 = true; qPp.s品种 = "PP(拉丝)"; qPp.s市场 = "基准价"; qPp.s原始单位 = "元/吨";
+            qPp.n元每吨 = 10616.67; qPp.s行情时间 = "2026-12-24"; qPp.s来源 = "生意社";
+            d.o塑料行情.a报价.Add(qPp);
+            DpCostMarketQuote qAbs = new DpCostMarketQuote();
+            qAbs.b成功 = true; qAbs.s品种 = "ABS"; qAbs.s市场 = "基准价"; qAbs.s原始单位 = "元/吨";
+            qAbs.n元每吨 = 12150; qAbs.s行情时间 = "2026-12-24"; qAbs.s来源 = "生意社";
+            d.o塑料行情.a报价.Add(qAbs);
+            DpCostStore.保存(d);
+
+            DpWpfInjectionSettingsWindow 参数窗实例 = null;
+            try
+            {
+                Application o应用 = new Application();
+                DispatcherTimer o计时 = new DispatcherTimer();
+                o计时.Interval = TimeSpan.FromMilliseconds(1200);
+                o计时.Tick += delegate
+                {
+                    o计时.Stop();
+                    try
+                    {
+                        if (Application.Current.Windows.Count == 0) { 失败("没有窗口"); return; }
+                        Window w = Application.Current.Windows[0];
+                        FrameworkElement 根 = 找根(w);
+                        Console.WriteLine("窗口：" + (int)Math.Ceiling(w.ActualWidth) + "x" + (int)Math.Ceiling(w.ActualHeight));
+                        string s截图 = Environment.GetEnvironmentVariable("DPCOST_SHOT");
+                        if (!string.IsNullOrEmpty(s截图))
+                        {
+                            w.UpdateLayout();
+                            RenderTargetBitmap rtb = new RenderTargetBitmap((int)Math.Ceiling(w.ActualWidth) * 2,
+                                (int)Math.Ceiling(w.ActualHeight) * 2, 192, 192, PixelFormats.Pbgra32);
+                            rtb.Render((Visual)w.Content);
+                            PngBitmapEncoder enc = new PngBitmapEncoder();
+                            enc.Frames.Add(BitmapFrame.Create(rtb));
+                            using (FileStream fs = new FileStream(s截图, FileMode.Create, FileAccess.Write))
+                                enc.Save(fs);
+                        }
+                        真("注塑窗口不透明", !w.AllowsTransparency);
+                        if (s模式 == "injection") 断言注塑窗口(w, 根);
+                        else if (s模式 == "injectionfallback") 断言注塑手填窗口(根);
+                        else if (s模式 == "injectionsettings") 断言注塑参数窗保存(w, 根);
+                        else if (s模式 == "injectionsettingsbad") 断言注塑参数窗重复拦截(w, 根);
+                    }
+                    catch (Exception ex)
+                    {
+                        失败("注塑烟测回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                    }
+                    try
+                    {
+                        if (s模式 == "injectionsettingsbad" && 参数窗实例 != null)
+                        {
+                            FieldInfo fi脏 = typeof(DpWpfInjectionSettingsWindow).GetField("b脏",
+                                BindingFlags.Instance | BindingFlags.NonPublic);
+                            if (fi脏 != null) fi脏.SetValue(参数窗实例, false);
+                        }
+                        if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close();
+                    }
+                    catch { }
+                };
+                o计时.Start();
+
+                if (s模式 == "injectionsettings" || s模式 == "injectionsettingsbad")
+                {
+                    using (DpWpfInjectionSettingsWindow 窗 = new DpWpfInjectionSettingsWindow())
+                    {
+                        参数窗实例 = 窗;
+                        窗.ShowDialog();
+                    }
+                }
+                else
+                {
+                    模拟宿主 宿主 = new 模拟宿主();
+                    宿主.b失败 = (s模式 == "injectionfallback");
+                    宿主.n注塑X = 100; 宿主.n注塑Y = 100; 宿主.n注塑Z = 2;
+                    宿主.n注塑体积 = 20; 宿主.n注塑表面积 = 2.08; 宿主.n注塑材质 = "PP";
+                    宿主.s诊断文本 = "回转校验未通过：存在与主轴偏心 11.45 mm 的外圆柱面，疑似非回转/多轴结构";
+                    using (DpWpfInjectionWindow 窗 = new DpWpfInjectionWindow(宿主, "2.0.0.5"))
+                    {
+                        窗.ShowDialog();
+                    }
+                }
+                if (s模式 == "injectionsettings")
+                {
+                    DpCostStoreData d新 = DpCostStore.加载();
+                    真("注塑参数保存后材料单价更新", Math.Abs(d新.a塑料材料库[0].n单价 - 11.99) < 1e-9);
+                }
+                Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
+                Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
+                try { Directory.Delete(s根, true); } catch { }
+                return i失败 == 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("结果：失败\r\n" + ex);
+                return 1;
+            }
+        }
+
+        static double 读数值(FrameworkElement 根, string s名)
+        {
+            string s = 取文本(根, s名).Replace("¥", "").Replace(",", "").Trim();
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(s, @"-?[0-9]+(?:\.[0-9]+)?");
+            double n;
+            if (m.Success) double.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out n);
+            else n = 0;
+            return n;
+        }
+
+        static void 近似(string s名, double n实际, double n期望, double n容差)
+        {
+            真(s名 + "（实际 " + n实际.ToString("0.######", CultureInfo.InvariantCulture) + "）",
+                Math.Abs(n实际 - n期望) <= n容差);
+        }
+
+        static void 断言注塑窗口(Window w, FrameworkElement 根)
+        {
+            ComboBox 材料 = 根.FindName("MaterialBox") as ComboBox;
+            真("注塑 默认选中 PP", 材料 != null && 材料.SelectedItem != null && 材料.SelectedItem.ToString() == "PP");
+            近似("注塑 自动套用塑料行情价", 读数值(根, "PriceBox"), 10.61667, 1e-4);
+            串("注塑 单价标签=行情", 取文本(根, "PriceTag"), "行情");
+            近似("注塑 自动净重 18.2g", 读数值(根, "WeightBox"), 18.2, 1e-4);
+            近似("注塑 投影面积自动估算 75cm²", 读数值(根, "ProjectedAreaBox"), 75, 1e-3);
+            近似("注塑 平均壁厚自动估算", 读数值(根, "WallThicknessBox"), 1.923077, 1e-3);
+            近似("注塑 周期自动估算", 读数值(根, "CycleBox"), 2 * 1.9230769 * 1.9230769 + 12, 1e-2);
+            string s锁 = 取文本(根, "LockForceText");
+            真("注塑 锁模力与推荐机台", s锁.Contains("30.19") && s锁.Contains("80 T") && s锁.Contains("45"));
+            近似("注塑 机台自动费率", 读数值(根, "MachineRateBox"), 45, 1e-3);
+            真("注塑 单件净成本非零", 读数值(根, "UnitCostText") > 0.3 && 读数值(根, "UnitCostText") < 0.8);
+            真("注塑 后处理默认合计", 取文本(根, "PostOpSumText") == "合计 0.0500 元/只");
+            真("注塑 后处理默认 4 行", (根.FindName("PostOpPanel") as StackPanel).Children.Count == 4);
+            真("注塑 塑料行情文本含生意社", 取文本(根, "PlasticMarketText").Contains("生意社") && 取文本(根, "PlasticMarketText").Contains("PP(拉丝)"));
+            真("注塑 不显示车制回转校验诊断", !取文本(根, "ReadNotice").Contains("回转校验"));
+
+            TextBox 投影 = 根.FindName("ProjectedAreaBox") as TextBox;
+            投影.Text = "50";
+            串("注塑 手改投影面积标签=手动", 取文本(根, "ProjectedAreaTag"), "手动");
+            真("注塑 手改投影面积锁模力更新", 取文本(根, "LockForceText").Contains("20.13"));
+            Button 恢复投 = 根.FindName("ResetProjectedButton") as Button;
+            恢复投.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            串("注塑 恢复估算标签", 取文本(根, "ProjectedAreaTag"), "自动估算");
+            近似("注塑 恢复估算数值", 读数值(根, "ProjectedAreaBox"), 75, 1e-3);
+
+            材料.SelectedItem = "ABS";
+            近似("注塑 切 ABS 行情价", 读数值(根, "PriceBox"), 12.15, 1e-4);
+            近似("注塑 切 ABS 自动净重", 读数值(根, "WeightBox"), 21.0, 1e-4);
+            真("注塑 切 ABS 后成本变化", 读数值(根, "UnitCostText") > 0.3);
+
+            double n净 = 读数值(根, "UnitCostText");
+            (根.FindName("MoldCostBox") as TextBox).Text = "5000";
+            (根.FindName("MoldQtyBox") as TextBox).Text = "10000";
+            真("注塑 模具摊销 0.5000", 取文本(根, "MoldAmortText").Contains("0.5000"));
+            近似("注塑 含模具摊销单件", 读数值(根, "MoldUnitText"), n净 + 0.5, 1e-3);
+            真("注塑 主结果仍为不含模具", Math.Abs(读数值(根, "UnitCostText") - n净) < 1e-6);
+
+            CheckBox 镀启 = 根.FindName("PlatingEnableBox") as CheckBox;
+            ComboBox 镀计 = 根.FindName("PlatingModeBox") as ComboBox;
+            镀启.IsChecked = true;
+            镀计.SelectedIndex = 1;
+            (根.FindName("PlatingPriceBox") as TextBox).Text = "5";
+            (根.FindName("PlatingMinBox") as TextBox).Text = "100";
+            (根.FindName("PlatingRackBox") as TextBox).Text = "50";
+            真("注塑 电镀面积单位切元/dm²", 取文本(根, "PlatingUnitText") == "元/dm²");
+            近似("注塑 电镀面积自动取表面积", 读数值(根, "PlatingAreaBox"), 2.08, 1e-4);
+            真("注塑 电镀单件计入结果", 读数值(根, "PlatingCostText") > 1.0);
+            真("注塑 电镀后净成本上升", 读数值(根, "UnitCostText") > n净 + 1.0);
+
+            (根.FindName("ExpandButton") as Button).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            真("注塑 明细含单件净成本与含模具", 取文本(根, "DetailText").Contains("单件净成本（不含模具）")
+                && 取文本(根, "DetailText").Contains("含模具摊销单件"));
+        }
+
+        static void 断言注塑手填窗口(FrameworkElement 根)
+        {
+            串("注塑 无图时来源=手工", 取文本(根, "SourceBadgeText"), "手工");
+            真("注塑 无图时提示可手填", 取文本(根, "ReadNotice").Contains("手动填写"));
+            (根.FindName("VolumeBox") as TextBox).Text = "20";
+            (根.FindName("AreaBox") as TextBox).Text = "2.08";
+            (根.FindName("BBoxXBox") as TextBox).Text = "100";
+            (根.FindName("BBoxYBox") as TextBox).Text = "100";
+            (根.FindName("BBoxZBox") as TextBox).Text = "2";
+            近似("注塑 手填后自动净重", 读数值(根, "WeightBox"), 18.2, 1e-4);
+            近似("注塑 手填后自动投影面积", 读数值(根, "ProjectedAreaBox"), 75, 1e-3);
+            真("注塑 手填后成本可算", 读数值(根, "UnitCostText") > 0.3);
+        }
+
+        static void 断言注塑参数窗保存(Window w, FrameworkElement 根)
+        {
+            StackPanel 材p = 根.FindName("MaterialRowsPanel") as StackPanel;
+            StackPanel 机p = 根.FindName("MachineRowsPanel") as StackPanel;
+            真("注塑参数 默认 9 种材料", 材p != null && 材p.Children.Count == 9);
+            真("注塑参数 默认 10 台机台", 机p != null && 机p.Children.Count == 10);
+            串("注塑参数 默认压力", 取文本(根, "PressureBox"), "35");
+            串("注塑参数 默认良率", 取文本(根, "YieldBox"), "97");
+            串("注塑参数 默认冷却系数", 取文本(根, "CoolingBox"), "2");
+            Grid 首行 = 材p.Children[0] as Grid;
+            TextBox 价 = 首行 != null && 首行.Children.Count > 1 ? 首行.Children[1] as TextBox : null;
+            真("注塑参数 首行 PP 单价框存在", 价 != null);
+            if (价 != null) 价.Text = "11.99";
+            Button 保存 = 根.FindName("SaveButton") as Button;
+            保存.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        static void 断言注塑参数窗重复拦截(Window w, FrameworkElement 根)
+        {
+            StackPanel 材p = 根.FindName("MaterialRowsPanel") as StackPanel;
+            if (材p != null && 材p.Children.Count >= 2)
+            {
+                Grid r0 = 材p.Children[0] as Grid;
+                Grid r1 = 材p.Children[1] as Grid;
+                TextBox n0 = r0 != null && r0.Children.Count > 0 ? r0.Children[0] as TextBox : null;
+                TextBox n1 = r1 != null && r1.Children.Count > 0 ? r1.Children[0] as TextBox : null;
+                if (n0 != null && n1 != null) n1.Text = n0.Text;
+            }
+            (根.FindName("SaveButton") as Button).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            真("注塑参数 重复材料名保存被拒绝", 取文本(根, "FooterStatusText").Contains("重复"));
+            真("注塑参数 校验失败窗口保持打开", w.IsVisible);
         }
 
         static void 做断言(string s模式, FrameworkElement 根, DpWpfCostWindow 成本窗实例)
@@ -982,6 +1209,9 @@ namespace DpCostSw
             public double n表面积 = 0.01;
             public double n体积cm3指定 = -1;
             public double n模型质量指定 = -1;
+            public double n注塑X = -1, n注塑Y = -1, n注塑Z = -1, n注塑体积 = -1, n注塑表面积 = -1;
+            public string n注塑材质 = "PP";
+            public string s诊断文本 = "";
             public Dp成本取数 取成本取数()
             {
                 Dp成本取数 s = new Dp成本取数();
@@ -1009,6 +1239,17 @@ namespace DpCostSw
                 s.n模型质量g = n模型质量指定 > 0 ? n模型质量指定 : 0.048;
                 s.n体积cm3 = n体积cm3指定 > 0 ? n体积cm3指定 : (0.048 / 8.9);
                 s.n表面积dm2 = n表面积;
+                if (n注塑X > 0)
+                {
+                    s.s材质名 = n注塑材质;
+                    s.n包围盒Xmm = n注塑X;
+                    s.n包围盒Ymm = n注塑Y;
+                    s.n包围盒Zmm = n注塑Z;
+                    s.n体积cm3 = n注塑体积;
+                    s.n表面积dm2 = n注塑表面积;
+                    s.n模型质量g = 0;
+                }
+                if (!string.IsNullOrEmpty(s诊断文本)) s.s诊断 = s诊断文本;
                 if (b非回转体阻断)
                 {
                     s.n外径mm = 0;

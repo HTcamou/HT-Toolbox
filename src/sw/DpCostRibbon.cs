@@ -8,12 +8,12 @@ using SolidWorks.Interop.sldworks;
 namespace DpCostSw
 {
     // SolidWorks CommandManager 功能区：零件/装配体/工程图各一个「HT工具箱」选项卡。
-    // 按功能类型分成多个 CommandTabBox：成本核算（成本计算、材料与参数）、装配辅助（零件自动排序）、其他（关于）。
+    // 按功能类型分成多个 CommandTabBox：成本核算（成本计算、注塑成本、材料与参数）、装配辅助（零件自动排序）、其他（关于）。
     public class DpCostRibbon
     {
         const int i组ID = 2001;
         const string s页名 = DpBrand.产品名;
-        const string s图标缓存标识 = "ht-toolbox-icons2-20261223";
+        const string s图标缓存标识 = "ht-toolbox-icons2-20261224";
 
         readonly ISldWorks o应用;
         readonly int iCookie;
@@ -42,7 +42,7 @@ namespace DpCostSw
                 int i错误 = 0;
                 o组 = o命令.CreateCommandGroup2(i组ID, DpBrand.产品名,
                     "成本测算与装配辅助工具箱",
-                    DpBrand.产品名 + "：车制件成本测算、电镀成本、行情走势与装配体零件自动排序", -1, true, ref i错误);
+                    DpBrand.产品名 + "：车制件成本、注塑件成本、电镀与行情、装配体零件自动排序", -1, true, ref i错误);
                 if (o组 == null)
                 {
                     DpCostLog.写("CreateCommandGroup2 失败，错误码 " + i错误);
@@ -57,7 +57,7 @@ namespace DpCostSw
                 bool b多图标 = false;
                 try
                 {
-                    // 顺序必须与下面 AddCommandItem2 的 ImageIndex 一致：成本计算、材料与参数、零件自动排序、关于。
+                    // 顺序必须与下面 AddCommandItem2 的 ImageIndex 一致：成本计算、注塑成本、材料与参数、零件自动排序、关于。
                     o组.SmallIconList = 图标列表路径(16);
                     o组.LargeIconList = 图标列表路径(24);
                     b多图标 = true;
@@ -92,28 +92,32 @@ namespace DpCostSw
                 }
 
                 int i图计算 = 0;
-                int i图参数 = b多图标 ? 1 : 0;
-                int i图排序 = b多图标 ? 2 : 0;
-                int i图关于 = b多图标 ? 3 : 0;
+                int i图注塑 = b多图标 ? 1 : 0;
+                int i图参数 = b多图标 ? 2 : 0;
+                int i图排序 = b多图标 ? 3 : 0;
+                int i图关于 = b多图标 ? 4 : 0;
 
-                // 命令号固定：50001 成本计算 / 50002 材料与参数 / 50003 关于 / 50004 零件自动排序。
+                // 命令号固定：50001 成本计算 / 50002 材料与参数 / 50003 关于 / 50004 零件自动排序 / 50005 注塑成本。
                 int i返回计算 = o组.AddCommandItem2("成本计算", 0,
                     "计算当前图纸（车制零件）的成本价格", "成本计算", i图计算, "CmdCost", "EnableDoc", 50001, 3);
-                int i返回参数 = o组.AddCommandItem2("材料与参数", 1,
+                int i返回注塑 = o组.AddCommandItem2("注塑成本", 1,
+                    "估算注塑件单件净成本：材料、成型机台、后处理、电镀与模具摊销", "注塑成本", i图注塑, "CmdInjection", "EnableAlways", 50005, 3);
+                int i返回参数 = o组.AddCommandItem2("材料与参数", 2,
                     "维护材料库、镀种行情库、默认工艺、电镀默认与工序模板", "材料与参数", i图参数, "CmdParams", "EnableAlways", 50002, 3);
-                int i返回排序 = o组.AddCommandItem2("零件自动排序", 2,
+                int i返回排序 = o组.AddCommandItem2("零件自动排序", 3,
                     "按名称自然排序当前装配体的顶级零部件", "零件自动排序", i图排序, "CmdSort", "EnableSort", 50004, 3);
-                int i返回关于 = o组.AddCommandItem2("关于", 3,
+                int i返回关于 = o组.AddCommandItem2("关于", 4,
                     "版本、配置位置与日志位置", "关于", i图关于, "CmdAbout", "EnableAlways", 50003, 3);
 
                 bool b激活 = o组.Activate();
                 int i计算 = o组.CommandID[i返回计算];
+                int i注塑 = o组.CommandID[i返回注塑];
                 int i参数 = o组.CommandID[i返回参数];
                 int i排序 = o组.CommandID[i返回排序];
                 int i关于 = o组.CommandID[i返回关于];
-                DpCostLog.写("功能区按钮ID：成本计算=" + i计算 + "，材料与参数=" + i参数
+                DpCostLog.写("功能区按钮ID：成本计算=" + i计算 + "，注塑成本=" + i注塑 + "，材料与参数=" + i参数
                     + "，零件自动排序=" + i排序 + "，关于=" + i关于
-                    + "（AddCommandItem2 返回 " + i返回计算 + "/" + i返回参数 + "/" + i返回排序 + "/" + i返回关于 + "）");
+                    + "（AddCommandItem2 返回 " + i返回计算 + "/" + i返回注塑 + "/" + i返回参数 + "/" + i返回排序 + "/" + i返回关于 + "）");
 
                 // 注意：这里绝不调用 SetToolbarVisibility：SW2020 下用错状态容易导致每次强制弹出或启动崩溃。
                 // 工具栏仅通过 HasToolbar=true 注册，显示状态由 SolidWorks 保存和用户在「自定义 → 工具栏」勾选。
@@ -147,7 +151,7 @@ namespace DpCostSw
 
                         // 不同功能类型分盒放置：成本核算 / 装配辅助 / 关于。
                         bool b加成功 = true;
-                        b加成功 &= 加命令盒(o页, new int[] { i计算, i参数 }, i);
+                        b加成功 &= 加命令盒(o页, new int[] { i计算, i注塑, i参数 }, i);
                         b加成功 &= 加命令盒(o页, new int[] { i排序 }, i);
                         b加成功 &= 加命令盒(o页, new int[] { i关于 }, i);
                         if (b加成功) i成功页++;
@@ -196,9 +200,9 @@ namespace DpCostSw
             }
         }
 
-        static readonly string[] s图标名 = { "cost", "params", "sort", "about" };
+        static readonly string[] s图标名 = { "cost", "stock", "params", "sort", "about" };
 
-        // 把 4 枚同尺寸 PNG 横向拼成 SolidWorks 要求的图标条带。
+        // 把 5 枚同尺寸 PNG 横向拼成 SolidWorks 要求的图标条带。
         static string 图标列表路径(int i尺寸)
         {
             string s目录 = Path.Combine(Path.GetTempPath(), DpBrand.产品名);

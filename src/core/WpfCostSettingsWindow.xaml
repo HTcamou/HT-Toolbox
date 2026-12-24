@@ -401,6 +401,17 @@
             </StackPanel>
           </Border>
 
+          <!-- 注塑参数入口 -->
+          <Border Style="{StaticResource CardBorder}">
+            <StackPanel>
+              <TextBlock Text="注塑成本参数" FontSize="12" FontWeight="SemiBold" Foreground="#26354A"/>
+              <TextBlock Text="塑料材料库（PP/ABS/PC/PA66/POM/PBT 等）、注塑默认工艺、注塑机台吨位与小时费率在独立窗口维护，与车制参数互不影响。"
+                         Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,3,0,7"/>
+              <Button x:Name="InjectionParamsButton" Content="打开塑料材料库 / 注塑工艺 / 机台费率"
+                      Style="{StaticResource SecondaryButton}" Height="32" HorizontalAlignment="Left"/>
+            </StackPanel>
+          </Border>
+
         </StackPanel>
       </ScrollViewer>
 

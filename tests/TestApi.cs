@@ -52,6 +52,7 @@ namespace DpCostSw
                 测文本与取号();
                 测大盘();
                 测参数存储();
+                测注塑成本();
                 测本轮修复();
                 测排序与品牌();
             }
@@ -932,6 +933,181 @@ namespace DpCostSw
             File.WriteAllText(s坏文件, "{ 这不是 JSON", Encoding.UTF8);
             真("导入损坏 JSON 被拒绝", !DpCostStore.导入文件(s坏文件, out d坏导, out s导入错) && s导入错.Contains("解析失败"));
             真("导入不存在文件被拒绝", !DpCostStore.导入文件(s坏文件 + ".missing", out d坏导, out s导入错));
+        }
+
+        static void 测注塑成本()
+        {
+            // 默认塑料材料库与匹配
+            List<DpInjectionMaterial> l材 = DpInjectionCalc.默认塑料材料库();
+            真("注塑 默认材料数", l材.Count == 9);
+            串("注塑 默认 PP 单价", DpCostCalc.精度文本(DpInjectionCalc.找材料(l材, "PP").n单价, 2), "10.62");
+            近似("注塑 默认 PP 密度", DpInjectionCalc.找材料(l材, "PP").n密度, 0.91, 1e-9);
+            真("注塑 默认材料含 POM/PBT", DpInjectionCalc.找材料(l材, "POM") != null && DpInjectionCalc.找材料(l材, "PBT") != null);
+            串("注塑 材质匹配 聚丙烯→PP", DpInjectionCalc.匹配材料(l材, "聚丙烯").s名称, "PP");
+            串("注塑 材质匹配 Nylon66→PA66", DpInjectionCalc.匹配材料(l材, "Nylon66").s名称, "PA66");
+            串("注塑 材质匹配 亚克力→PMMA", DpInjectionCalc.匹配材料(l材, "亚克力").s名称, "PMMA");
+            真("注塑 未知材质不匹配", DpInjectionCalc.匹配材料(l材, "HT250") == null);
+            串("注塑 PP 默认生意社品种", DpInjectionCalc.找材料(l材, "PP").s行情品种, "PP(拉丝)");
+            串("注塑 POM 无行情品种", DpInjectionCalc.找材料(l材, "POM").s行情品种, "");
+
+            // 几何估算
+            近似("注塑 自动投影方向取最短边", DpInjectionCalc.解析投影方向(100, 100, 2, -1), 2, 1e-9);
+            近似("注塑 指定投影方向 X", DpInjectionCalc.解析投影方向(100, 100, 2, 0), 0, 1e-9);
+            近似("注塑 投影面积 自动 Z", DpInjectionCalc.估算投影面积cm2(100, 100, 2, -1, 0.75), 75, 1e-9);
+            近似("注塑 投影面积 指定 X", DpInjectionCalc.估算投影面积cm2(100, 100, 2, 0, 0.75), 1.5, 1e-9);
+            近似("注塑 投影面积 填充系数上限", DpInjectionCalc.估算投影面积cm2(10, 10, 10, 2, 2), 1.0, 1e-9);
+            近似("注塑 平均壁厚 薄壁", DpInjectionCalc.估算平均壁厚mm(20, 2.08, 100), 1.923076923, 1e-6);
+            近似("注塑 平均壁厚 最短边限幅", DpInjectionCalc.估算平均壁厚mm(20, 2.08, 1), 1, 1e-9);
+            近似("注塑 周期估算", DpInjectionCalc.估算周期s(2, 2, 12), 20, 1e-9);
+
+            // 机台匹配
+            List<DpInjectionMachine> l台 = DpInjectionCalc.默认机台表();
+            近似("注塑 机台匹配 30t→80T", DpInjectionCalc.匹配机台(30, l台).n吨位, 80, 1e-9);
+            近似("注塑 机台匹配 100t→100T", DpInjectionCalc.匹配机台(100, l台).n吨位, 100, 1e-9);
+            近似("注塑 机台匹配 101t→120T", DpInjectionCalc.匹配机台(101, l台).n吨位, 120, 1e-9);
+            近似("注塑 机台匹配 超最大→650T", DpInjectionCalc.匹配机台(9999, l台).n吨位, 650, 1e-9);
+            真("注塑 机台匹配 空表返回空", DpInjectionCalc.匹配机台(10, new List<DpInjectionMachine>()) == null);
+
+            // 完整计算（默认 PP、100×100×2 薄片）
+            DpInjectionInput o = new DpInjectionInput();
+            o.s材料名称 = "PP"; o.n材料单价 = 10.62; o.n材料密度 = 0.91;
+            o.n体积cm3 = 20; o.n表面积dm2 = 2.08;
+            o.n包围盒Xmm = 100; o.n包围盒Ymm = 100; o.n包围盒Zmm = 2;
+            o.n总量 = 10000; o.i模穴数 = 1; o.n型腔压力MPa = 35; o.n安全系数 = 1.15;
+            o.n冷却系数 = 2; o.n辅助时间s = 12; o.n损耗率 = 15; o.n良率 = 97;
+            o.a机台表 = l台;
+            o.a后处理 = new List<DpInjectionPostOp>();
+            DpInjectionPostOp p1 = new DpInjectionPostOp(); p1.s名称 = "去水口"; p1.i计价 = 0; p1.n单价 = 0.05; o.a后处理.Add(p1);
+            DpInjectionPostOp p2 = new DpInjectionPostOp(); p2.s名称 = "喷涂"; p2.i计价 = 1; p2.n单价 = 60; p2.n工时分钟 = 1.5; o.a后处理.Add(p2);
+            DpInjectionResult r = DpInjectionCalc.计算(o);
+            近似("注塑 净重", r.n净重g, 18.2, 1e-9);
+            近似("注塑 自动投影面积", r.n投影面积cm2, 75, 1e-9);
+            近似("注塑 自动壁厚", r.n壁厚mm, 1.923076923, 1e-6);
+            近似("注塑 自动周期", r.n周期s, 2 * 1.923076923 * 1.923076923 + 12, 1e-5);
+            近似("注塑 锁模力", r.n锁模力T, 75 * 35 / 100.0 * 1.15, 1e-6);
+            近似("注塑 推荐 80T", r.n推荐吨位, 80, 1e-9);
+            近似("注塑 机台费率", r.n采用小时费率, 45, 1e-9);
+            近似("注塑 材料毛费", r.n材料毛费, 18.2 / 1000.0 * 10.62 * 1.15, 1e-9);
+            近似("注塑 材料回收默认 0", r.n材料回收抵扣, 0, 1e-12);
+            近似("注塑 成型费", r.n单件成型, 45 / 3600.0 * r.n周期s / 1, 1e-9);
+            近似("注塑 后处理 按件+按工时", r.n单件后处理, 0.05 + 60.0 / 60.0 * 1.5, 1e-9);
+            double n小计 = r.n单件材料 + r.n单件成型 + r.n单件后处理;
+            近似("注塑 小计", r.n小计, n小计, 1e-12);
+            近似("注塑 良率损失", r.n良率损失, n小计 * (100.0 / 97.0 - 1), 1e-9);
+            近似("注塑 单件净成本", r.n单件净成本, n小计 / 0.97, 1e-9);
+            近似("注塑 无模具时含模=净成本", r.n含模具单件, r.n单件净成本, 1e-12);
+            近似("注塑 总价", r.n总价, r.n单件净成本 * 10000, 1e-6);
+
+            // 手动覆盖 + 多穴 + 模具摊销
+            o.i机台自动 = 0; o.n机台吨位 = 160; o.n机台小时费率 = 72;
+            o.b投影面积手动 = true; o.n投影面积cm2 = 50;
+            o.b壁厚手动 = true; o.n壁厚mm = 2.5;
+            o.b周期手动 = true; o.n周期s = 30;
+            o.i模穴数 = 2; o.n模具费 = 5000; o.n模具分摊数量 = 10000;
+            DpInjectionResult r2 = DpInjectionCalc.计算(o);
+            近似("注塑 手动投影面积", r2.n投影面积cm2, 50, 1e-9);
+            近似("注塑 手动壁厚", r2.n壁厚mm, 2.5, 1e-9);
+            近似("注塑 手动周期", r2.n周期s, 30, 1e-9);
+            近似("注塑 多穴锁模力", r2.n锁模力T, 50 * 35 / 100.0 * 2 * 1.15, 1e-6);
+            近似("注塑 手动机台费率", r2.n采用小时费率, 72, 1e-9);
+            近似("注塑 多穴成型费", r2.n单件成型, 72 / 3600.0 * 30 / 2, 1e-9);
+            近似("注塑 单件模具摊销", r2.n单件模具摊销, 0.5, 1e-9);
+            近似("注塑 含模具单件", r2.n含模具单件, r2.n单件净成本 + 0.5, 1e-9);
+
+            // 水口回用抵扣 + 电镀（按面积、最低消费、挂具费）
+            o.n损耗率 = 20; o.n回用率 = 50; o.n回收系数 = 0.5;
+            o.b电镀启用 = true; o.i电镀计价 = 1; o.n电镀面积 = 2; o.n电镀单价 = 5;
+            o.n电镀最低消费 = 100; o.n电镀挂具费 = 50; o.n模具费 = 0;
+            DpInjectionResult r3 = DpInjectionCalc.计算(o);
+            近似("注塑 回用抵扣", r3.n材料回收抵扣, 18.2 / 1000.0 * 10.62 * 0.2 * 0.5 * 0.5, 1e-9);
+            近似("注塑 回用后材料费", r3.n单件材料, r3.n材料毛费 - r3.n材料回收抵扣, 1e-9);
+            近似("注塑 电镀批量最低消费+挂具", r3.n电镀批量, 2 * 5 * 10000 + 50, 1e-6);
+            近似("注塑 单件电镀", r3.n单件电镀, (2 * 5 * 10000 + 50) / 10000.0, 1e-9);
+            真("注塑 电镀计入小计", r3.n小计 > r2.n小计 - 10 && r3.n单件电镀 > 0);
+            真("注塑 关闭电镀不计费", DpInjectionCalc.计算(new DpInjectionInput { b电镀启用 = false }).n单件电镀 == 0);
+            真("注塑 无效良率不崩溃", !double.IsNaN(DpInjectionCalc.计算(new DpInjectionInput { n良率 = -5, n材料单价 = 10, n净重 = 5 }).n单件净成本));
+
+            // 生意社塑料行情解析（离线样例）
+            string s样 = "<li>12月24日生意社PP(拉丝)基准价为10616.67元/吨</li>"
+                + "<li>12月23日生意社PP(拉丝)基准价为10000.00元/吨</li>"
+                + "<li>12月24日生意社ABS基准价为12,150.00元/吨</li>"
+                + "<li>12月24日生意社PC基准价为13470.00元/吨</li>";
+            List<DpCostMarketQuote> l报 = DpPlasticMarket.解析基准价(s样);
+            真("注塑 塑料行情解析条数去重", l报.Count == 3);
+            DpCostMarketQuote qPp = DpPlasticMarket.查报价(new DpCostMarketCache { a报价 = l报 }, "PP(拉丝)");
+            真("注塑 塑料行情 PP 精确", qPp != null && Math.Abs(qPp.n元每吨 - 10616.67) < 1e-6);
+            真("注塑 塑料行情 PP 简称匹配拉丝", DpPlasticMarket.查报价(new DpCostMarketCache { a报价 = l报 }, "PP").s品种 == "PP(拉丝)");
+            真("注塑 塑料行情 千分位解析", Math.Abs(DpPlasticMarket.查报价(new DpCostMarketCache { a报价 = l报 }, "ABS").n元每吨 - 12150) < 1e-6);
+            真("注塑 塑料行情 无匹配返回空", DpPlasticMarket.查报价(new DpCostMarketCache { a报价 = l报 }, "POM") == null);
+            真("注塑 塑料行情 元每公斤", Math.Abs(DpPlasticMarket.报价元每公斤(qPp) - 10.61667) < 1e-6);
+
+            // 存储往返与旧配置兼容
+            string s旧配置 = Environment.GetEnvironmentVariable("DPCOST_CONFIG_DIR");
+            string s根 = Path.Combine(Path.GetTempPath(), "DpCostInjection_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(s根);
+            Environment.SetEnvironmentVariable("DPCOST_CONFIG_DIR", Path.Combine(s根, "配置"));
+            try
+            {
+                DpCostStoreData d = DpCostStore.加载();
+                真("注塑 默认配置材料数", d.a塑料材料库.Count == 9);
+                真("注塑 默认配置机台数", d.a注塑机台.Count == 10);
+                d.a塑料材料库[0].n单价 = 11.11;
+                d.a注塑机台[2].n小时费率 = 66;
+                d.o注塑默认.n型腔压力MPa = 42;
+                d.o注塑默认.n良率 = 96;
+                DpInjectionSaved sv = new DpInjectionSaved();
+                sv.s材料 = "ABS"; sv.n材料单价 = 13.5; sv.i投影方向 = 0; sv.i投影面积手动 = 1; sv.n投影面积cm2 = 12.5;
+                sv.i壁厚手动 = 1; sv.n壁厚mm = 2.2; sv.i周期手动 = 1; sv.n周期s = 25;
+                sv.i模穴数 = 4; sv.n损耗率 = 18; sv.n回用率 = 30; sv.n回收系数 = 0.4; sv.n良率 = 95; sv.n总量 = 5000;
+                sv.i机台自动 = 0; sv.n机台吨位 = 160; sv.n机台小时费率 = 80;
+                sv.a后处理 = new List<DpInjectionPostOp>();
+                DpInjectionPostOp pp = new DpInjectionPostOp(); pp.s名称 = "丝印"; pp.i计价 = 1; pp.n单价 = 50; pp.n工时分钟 = 0.8;
+                sv.a后处理.Add(pp);
+                sv.n模具费 = 30000; sv.n模具分摊数量 = 30000;
+                sv.i电镀启用 = 1; sv.s电镀名称 = "镀镍"; sv.i电镀计价 = 1; sv.n电镀单价 = 8.8;
+                sv.i电镀面积手动 = 0; sv.n电镀厚度 = 3; sv.n电镀加工费 = 2; sv.n电镀损耗 = 1.1;
+                sv.n电镀最低消费 = 120; sv.n电镀挂具费 = 30; sv.i电镀用行情 = 1;
+                DpCostStore.存注塑按图号(d, "DP-TEST-01", sv);
+                DpCostMarketQuote q = new DpCostMarketQuote();
+                q.b成功 = true; q.s品种 = "ABS"; q.s市场 = "基准价"; q.s原始单位 = "元/吨"; q.n元每吨 = 12150;
+                q.s行情时间 = "2026-12-24"; q.s来源 = "生意社"; q.s抓取时间 = "2026-12-24 11:00:00";
+                d.o塑料行情 = new DpCostMarketCache();
+                d.o塑料行情.s来源 = "生意社"; d.o塑料行情.s抓取时间 = "2026-12-24 11:00:00"; d.o塑料行情.a报价.Add(q);
+                string s错;
+                真("注塑 配置保存成功", DpCostStore.试保存(d, out s错));
+                DpCostStoreData d2 = DpCostStore.加载();
+                近似("注塑 保存材料单价", d2.a塑料材料库[0].n单价, 11.11, 1e-9);
+                近似("注塑 保存机台费率", d2.a注塑机台[2].n小时费率, 66, 1e-9);
+                近似("注塑 保存默认压力", d2.o注塑默认.n型腔压力MPa, 42, 1e-9);
+                近似("注塑 保存默认良率", d2.o注塑默认.n良率, 96, 1e-9);
+                真("注塑 保存塑料行情", d2.o塑料行情.a报价.Count == 1 && Math.Abs(d2.o塑料行情.a报价[0].n元每吨 - 12150) < 1e-9);
+                DpInjectionSaved sv2 = DpCostStore.取注塑按图号(d2, "dp-test-01");
+                真("注塑 保存按图号存在", sv2 != null);
+                if (sv2 != null)
+                {
+                    串("注塑 保存材料名", sv2.s材料, "ABS");
+                    近似("注塑 保存手动投影面积", sv2.n投影面积cm2, 12.5, 1e-9);
+                    近似("注塑 保存手动周期", sv2.n周期s, 25, 1e-9);
+                    真("注塑 保存后处理", sv2.a后处理 != null && sv2.a后处理.Count == 1
+                        && sv2.a后处理[0].s名称 == "丝印" && Math.Abs(sv2.a后处理[0].n工时分钟 - 0.8) < 1e-9);
+                    近似("注塑 保存模具费", sv2.n模具费, 30000, 1e-9);
+                    真("注塑 保存电镀字段", sv2.i电镀启用 == 1 && sv2.s电镀名称 == "镀镍"
+                        && Math.Abs(sv2.n电镀单价 - 8.8) < 1e-9 && sv2.i电镀用行情 == 1);
+                }
+                DpCostStore.存注塑按图号(d2, "DP-TEST-01", new DpInjectionSaved());
+                真("注塑 空记忆删除条目", DpCostStore.取注塑按图号(d2, "DP-TEST-01") == null);
+
+                // 旧版配置（无任何注塑节点）加载后应有默认注塑库且车制库正常
+                File.WriteAllText(DpCostStore.参数路径(), "{\"材料库\":[{\"名称\":\"紫铜\",\"单价\":115,\"密度\":8.9,\"行情品种\":\"\"}]}", Encoding.UTF8);
+                DpCostStoreData d旧 = DpCostStore.加载();
+                真("注塑 旧配置补默认材料库", d旧.a塑料材料库.Count == 9 && d旧.a注塑机台.Count == 10);
+                真("注塑 旧配置保留车制材料", d旧.a材料库.Count == 1 && d旧.a材料库[0].s名称 == "紫铜");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("DPCOST_CONFIG_DIR", s旧配置);
+                try { Directory.Delete(s根, true); } catch { }
+            }
         }
 
         static void 测本轮修复()

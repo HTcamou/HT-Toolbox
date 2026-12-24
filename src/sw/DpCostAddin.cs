@@ -127,18 +127,21 @@ namespace DpCostSw
                 {
                     int i计算 = o应用.AddMenuItem4(i, iCookie, "成本计算(&C)...@" + s菜单, 0,
                         "CmdCost", "EnableDoc", "计算当前图纸（车制零件）的成本价格", "");
-                    int i参数 = o应用.AddMenuItem4(i, iCookie, "材料与参数(&P)...@" + s菜单, 1,
+                    int i注塑 = o应用.AddMenuItem4(i, iCookie, "注塑成本(&I)...@" + s菜单, 1,
+                        "CmdInjection", "EnableAlways", "估算注塑件单件净成本（材料、机台、后处理、电镀、模具摊销）", "");
+                    int i参数 = o应用.AddMenuItem4(i, iCookie, "材料与参数(&P)...@" + s菜单, 2,
                         "CmdParams", "EnableAlways", "维护材料库、镀种行情库、默认工艺、电镀默认与工序模板", "");
-                    int i排序 = o应用.AddMenuItem4(i, iCookie, "零件自动排序(&S)...@" + s菜单, 2,
+                    int i排序 = o应用.AddMenuItem4(i, iCookie, "零件自动排序(&S)...@" + s菜单, 3,
                         "CmdSort", "EnableSort", "按名称自然排序当前装配体的顶级零部件", "");
-                    int i关于 = o应用.AddMenuItem4(i, iCookie, "关于(&A)...@" + s菜单, 3,
+                    int i关于 = o应用.AddMenuItem4(i, iCookie, "关于(&A)...@" + s菜单, 4,
                         "CmdAbout", "EnableAlways", "关于 " + DpBrand.产品名 + " SolidWorks 插件", "");
                     if (i计算 >= 0) 记.l项ID.Add(i计算);
+                    if (i注塑 >= 0) 记.l项ID.Add(i注塑);
                     if (i参数 >= 0) 记.l项ID.Add(i参数);
                     if (i排序 >= 0) 记.l项ID.Add(i排序);
                     if (i关于 >= 0) 记.l项ID.Add(i关于);
                     l菜单.Add(记);
-                    DpCostLog.写("菜单项（类型 " + i + "）：计算=" + i计算 + "，参数=" + i参数
+                    DpCostLog.写("菜单项（类型 " + i + "）：计算=" + i计算 + "，注塑=" + i注塑 + "，参数=" + i参数
                         + "，排序=" + i排序 + "，关于=" + i关于);
                 }
                 catch (Exception ex)
@@ -186,6 +189,23 @@ namespace DpCostSw
             {
                 DpCostLog.写("CmdCost 失败：" + ex);
                 MessageBox.Show("打开成本计算失败：" + ex.Message, DpBrand.产品名 + " - 错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        public void CmdInjection()
+        {
+            try
+            {
+                string s版本 = 版本();
+                Dp成本宿主 宿主 = new DpCostHost(o应用);
+                using (DpWpfInjectionWindow 窗 = new DpWpfInjectionWindow(宿主, s版本))
+                    窗.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                DpCostLog.写("CmdInjection 失败：" + ex);
+                MessageBox.Show("打开注塑成本失败：" + ex.Message, DpBrand.产品名 + " - 错误",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }

@@ -52,6 +52,7 @@ namespace DpCostSw
         readonly TextBox PlatingMinBox;
         readonly TextBox PlatingRackBox;
         readonly TextBlock PlatingUnitText;
+        readonly Button InjectionParamsButton;
 
         DpCostStoreData o数据;
         bool b已关窗 = false;
@@ -124,6 +125,7 @@ namespace DpCostSw
             PlatingMinBox = 查找<TextBox>("PlatingMinBox");
             PlatingRackBox = 查找<TextBox>("PlatingRackBox");
             PlatingUnitText = 查找<TextBlock>("PlatingUnitText");
+            InjectionParamsButton = 查找<Button>("InjectionParamsButton");
 
             窗 = new Window();
             窗.Title = DpBrand.窗口标题("材料与参数");
@@ -296,6 +298,33 @@ namespace DpCostSw
             ImportConfigButton.Click += delegate { 导入配置(); };
             CancelButton.Click += delegate { 关闭(false); };
             SaveButton.Click += delegate { 保存并关闭(); };
+            InjectionParamsButton.Click += delegate
+            {
+                try
+                {
+                    using (DpWpfInjectionSettingsWindow 注塑窗 = new DpWpfInjectionSettingsWindow())
+                    {
+                        if (注塑窗.ShowDialog() == true)
+                        {
+                            string s加载提示;
+                            DpCostStoreData 最新 = DpCostStore.加载(out s加载提示);
+                            if (最新 != null && o数据 != null)
+                            {
+                                o数据.a塑料材料库 = 最新.a塑料材料库;
+                                o数据.o注塑默认 = 最新.o注塑默认;
+                                o数据.a注塑机台 = 最新.a注塑机台;
+                                o数据.o塑料行情 = 最新.o塑料行情;
+                                o数据.d注塑按图号 = 最新.d注塑按图号;
+                                SettingsStatusText.Text = "注塑参数已更新；当前窗口的车制修改仍保留，点「保存」后一并写入。";
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SettingsStatusText.Text = "打开注塑参数失败：" + ex.Message;
+                }
+            };
             PlatingModeBox.SelectionChanged += delegate
             {
                 if (PlatingUnitText != null) PlatingUnitText.Text = DpCostCalc.电镀单位名(PlatingModeBox.SelectedIndex);

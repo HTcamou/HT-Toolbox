@@ -66,6 +66,13 @@ namespace DpCostSw
         public DpCostMarketCache o大盘价 = new DpCostMarketCache();
         // 期货连续合约日线本地缓存（按合约代码，如 AU0 / CU0）；镀种金属价与断网走势回退共用。
         public Dictionary<string, DpCostTrendSeries> d走势缓存 = new Dictionary<string, DpCostTrendSeries>(StringComparer.OrdinalIgnoreCase);
+
+        // ---- 注塑成本（与车制参数共用同一个 成本参数.json，各节点互不影响） ----
+        public List<DpInjectionMaterial> a塑料材料库 = DpInjectionCalc.默认塑料材料库();
+        public DpInjectionDefaults o注塑默认 = DpInjectionCalc.默认注塑参数();
+        public List<DpInjectionMachine> a注塑机台 = DpInjectionCalc.默认机台表();
+        public DpCostMarketCache o塑料行情 = new DpCostMarketCache();
+        public Dictionary<string, DpInjectionSaved> d注塑按图号 = new Dictionary<string, DpInjectionSaved>(StringComparer.OrdinalIgnoreCase);
     }
 
     // 成本参数.json 读写：材料库、默认工艺参数、工序模板、材质映射、按图号记忆、各材料行情缓存。
@@ -287,7 +294,8 @@ namespace DpCostSw
                 if (string.IsNullOrWhiteSpace(s文本)) { s错误 = "参数文件为空"; return false; }
                 Dictionary<string, object> d = DpJson.对象(DpJson.解析(s文本));
                 if (!d.ContainsKey("材料库") && !d.ContainsKey("镀种库") && !d.ContainsKey("默认工艺")
-                    && !d.ContainsKey("工序模板") && !d.ContainsKey("按图号"))
+                    && !d.ContainsKey("工序模板") && !d.ContainsKey("按图号")
+                    && !d.ContainsKey("塑料材料库") && !d.ContainsKey("注塑默认"))
                 {
                     s错误 = "不是 " + DpBrand.产品名 + " 的参数文件（缺少材料库/工艺参数等字段）";
                     return false;
@@ -485,6 +493,92 @@ namespace DpCostSw
                 }
             }
             d["走势缓存"] = d走势;
+
+            // ---- 注塑成本 ----
+            List<object> l塑料 = new List<object>();
+            if (o.a塑料材料库 != null)
+            {
+                for (int i = 0; i < o.a塑料材料库.Count; i++)
+                {
+                    DpInjectionMaterial m = o.a塑料材料库[i];
+                    if (m == null || string.IsNullOrWhiteSpace(m.s名称)) continue;
+                    Dictionary<string, object> dm = new Dictionary<string, object>();
+                    dm["名称"] = m.s名称 ?? "";
+                    dm["单价"] = m.n单价;
+                    dm["密度"] = m.n密度;
+                    dm["行情品种"] = m.s行情品种 ?? "";
+                    List<object> l别名 = new List<object>();
+                    if (m.a别名 != null)
+                        for (int j = 0; j < m.a别名.Count; j++) l别名.Add(m.a别名[j] ?? "");
+                    dm["别名"] = l别名;
+                    l塑料.Add(dm);
+                }
+            }
+            d["塑料材料库"] = l塑料;
+
+            DpInjectionDefaults ig = o.o注塑默认 ?? DpInjectionCalc.默认注塑参数();
+            Dictionary<string, object> dig = new Dictionary<string, object>();
+            dig["总量"] = ig.n总量;
+            dig["模穴数"] = ig.i模穴数;
+            dig["型腔压力"] = ig.n型腔压力MPa;
+            dig["安全系数"] = ig.n安全系数;
+            dig["冷却系数"] = ig.n冷却系数;
+            dig["辅助时间"] = ig.n辅助时间s;
+            dig["损耗率"] = ig.n损耗率;
+            dig["回用率"] = ig.n回用率;
+            dig["回收系数"] = ig.n回收系数;
+            dig["良率"] = ig.n良率;
+            dig["模具费"] = ig.n模具费;
+            dig["模具分摊数量"] = ig.n模具分摊数量;
+            d["注塑默认"] = dig;
+
+            List<object> l机台 = new List<object>();
+            if (o.a注塑机台 != null)
+            {
+                for (int i = 0; i < o.a注塑机台.Count; i++)
+                {
+                    DpInjectionMachine mc = o.a注塑机台[i];
+                    if (mc == null || mc.n吨位 <= 0) continue;
+                    Dictionary<string, object> dmc = new Dictionary<string, object>();
+                    dmc["吨位"] = mc.n吨位;
+                    dmc["小时费率"] = mc.n小时费率;
+                    l机台.Add(dmc);
+                }
+            }
+            d["注塑机台"] = l机台;
+
+            DpCostMarketCache pc = o.o塑料行情 ?? new DpCostMarketCache();
+            Dictionary<string, object> dpc = new Dictionary<string, object>();
+            dpc["抓取时间"] = pc.s抓取时间 ?? "";
+            dpc["来源"] = string.IsNullOrEmpty(pc.s来源) ? DpPlasticMarket.来源名 : pc.s来源;
+            List<object> l塑报价 = new List<object>();
+            if (pc.a报价 != null)
+            {
+                for (int i = 0; i < pc.a报价.Count; i++)
+                {
+                    DpCostMarketQuote q = pc.a报价[i];
+                    if (q == null || !q.b成功 || string.IsNullOrWhiteSpace(q.s品种) || q.n元每吨 <= 0) continue;
+                    Dictionary<string, object> dq = new Dictionary<string, object>();
+                    dq["品种"] = q.s品种 ?? "";
+                    dq["元每吨"] = q.n元每吨;
+                    dq["行情时间"] = q.s行情时间 ?? "";
+                    dq["来源"] = q.s来源 ?? "";
+                    l塑报价.Add(dq);
+                }
+            }
+            dpc["报价"] = l塑报价;
+            d["塑料行情"] = dpc;
+
+            Dictionary<string, object> d注塑按图号 = new Dictionary<string, object>();
+            if (o.d注塑按图号 != null)
+            {
+                foreach (KeyValuePair<string, DpInjectionSaved> kv in o.d注塑按图号)
+                {
+                    if (string.IsNullOrEmpty(kv.Key) || kv.Value == null || kv.Value.为空()) continue;
+                    d注塑按图号[kv.Key] = 转注塑保存项(kv.Value);
+                }
+            }
+            d["注塑按图号"] = d注塑按图号;
             return d;
         }
 
@@ -534,6 +628,63 @@ namespace DpCostSw
             if (s.n电镀厚度 >= 0) d["电镀厚度"] = s.n电镀厚度;
             if (s.n电镀加工费 >= 0) d["电镀加工费"] = s.n电镀加工费;
             if (s.n电镀损耗 >= 0) d["电镀损耗"] = s.n电镀损耗;
+            return d;
+        }
+
+        static List<object> 转后处理列表(List<DpInjectionPostOp> a)
+        {
+            List<object> l = new List<object>();
+            if (a == null) return l;
+            for (int i = 0; i < a.Count; i++)
+            {
+                DpInjectionPostOp p = a[i];
+                if (p == null) continue;
+                Dictionary<string, object> dp = new Dictionary<string, object>();
+                dp["名称"] = p.s名称 ?? "";
+                dp["计价方式"] = p.i计价;
+                dp["单价"] = p.n单价;
+                dp["工时分钟"] = p.n工时分钟;
+                l.Add(dp);
+            }
+            return l;
+        }
+
+        static Dictionary<string, object> 转注塑保存项(DpInjectionSaved s)
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            if (!string.IsNullOrEmpty(s.s材料)) d["材料"] = s.s材料;
+            if (s.n材料单价 >= 0) d["材料单价"] = s.n材料单价;
+            if (s.i投影方向 >= -1) d["投影方向"] = s.i投影方向;
+            if (s.i投影面积手动 >= 0) d["投影面积手动"] = s.i投影面积手动;
+            if (s.n投影面积cm2 >= 0) d["投影面积"] = s.n投影面积cm2;
+            if (s.i壁厚手动 >= 0) d["壁厚手动"] = s.i壁厚手动;
+            if (s.n壁厚mm >= 0) d["壁厚"] = s.n壁厚mm;
+            if (s.i模穴数 >= 0) d["模穴数"] = s.i模穴数;
+            if (s.i周期手动 >= 0) d["周期手动"] = s.i周期手动;
+            if (s.n周期s >= 0) d["周期"] = s.n周期s;
+            if (s.n损耗率 >= 0) d["损耗率"] = s.n损耗率;
+            if (s.n回用率 >= 0) d["回用率"] = s.n回用率;
+            if (s.n回收系数 >= 0) d["回收系数"] = s.n回收系数;
+            if (s.n良率 >= 0) d["良率"] = s.n良率;
+            if (s.n总量 >= 0) d["总量"] = s.n总量;
+            if (s.i机台自动 >= 0) d["机台自动"] = s.i机台自动;
+            if (s.n机台吨位 >= 0) d["机台吨位"] = s.n机台吨位;
+            if (s.n机台小时费率 >= 0) d["机台小时费率"] = s.n机台小时费率;
+            if (s.a后处理 != null) d["后处理"] = 转后处理列表(s.a后处理);
+            if (s.n模具费 >= 0) d["模具费"] = s.n模具费;
+            if (s.n模具分摊数量 >= 0) d["模具分摊数量"] = s.n模具分摊数量;
+            if (s.i电镀启用 >= 0) d["电镀启用"] = s.i电镀启用;
+            if (!string.IsNullOrEmpty(s.s电镀名称)) d["电镀名称"] = s.s电镀名称;
+            if (s.i电镀计价 >= 0) d["电镀方式"] = s.i电镀计价;
+            if (s.n电镀单价 >= 0) d["电镀单价"] = s.n电镀单价;
+            if (s.n电镀面积 >= 0) d["电镀面积"] = s.n电镀面积;
+            if (s.i电镀面积手动 >= 0) d["电镀面积手动"] = s.i电镀面积手动;
+            if (s.n电镀厚度 >= 0) d["电镀厚度"] = s.n电镀厚度;
+            if (s.n电镀加工费 >= 0) d["电镀加工费"] = s.n电镀加工费;
+            if (s.n电镀损耗 >= 0) d["电镀损耗"] = s.n电镀损耗;
+            if (s.n电镀最低消费 >= 0) d["电镀最低消费"] = s.n电镀最低消费;
+            if (s.n电镀挂具费 >= 0) d["电镀挂具费"] = s.n电镀挂具费;
+            if (s.i电镀用行情 >= 0) d["电镀用行情"] = s.i电镀用行情;
             return d;
         }
 
@@ -715,6 +866,104 @@ namespace DpCostSw
                     }
                 }
             }
+
+            // ---- 注塑成本 ----
+            o.a塑料材料库 = new List<DpInjectionMaterial>();
+            List<object> l塑料 = DpJson.数组(取对象(d, "塑料材料库"));
+            for (int i = 0; i < l塑料.Count; i++)
+            {
+                Dictionary<string, object> dm = DpJson.对象(l塑料[i]);
+                DpInjectionMaterial m = new DpInjectionMaterial();
+                m.s名称 = 取串(dm, "名称", "").Trim();
+                if (m.s名称.Length == 0) continue;
+                m.n单价 = Math.Max(0, 取数(dm, "单价", 0));
+                m.n密度 = Math.Max(0, 取数(dm, "密度", 0));
+                m.a别名 = new List<string>();
+                List<object> l别名 = DpJson.数组(取对象(dm, "别名"));
+                for (int j = 0; j < l别名.Count; j++) m.a别名.Add((l别名[j] ?? "").ToString());
+                m.s行情品种 = 取串(dm, "行情品种", "").Trim();
+                if (!dm.ContainsKey("行情品种"))
+                    m.s行情品种 = DpInjectionCalc.默认塑料行情品种(m.s名称, m.a别名);
+                o.a塑料材料库.Add(m);
+            }
+            if (o.a塑料材料库.Count == 0) o.a塑料材料库 = DpInjectionCalc.默认塑料材料库();
+
+            o.o注塑默认 = DpInjectionCalc.默认注塑参数();
+            if (d.ContainsKey("注塑默认"))
+            {
+                Dictionary<string, object> dig = DpJson.对象(d["注塑默认"]);
+                if (dig.Count > 0)
+                {
+                    DpInjectionDefaults g0 = o.o注塑默认;
+                    o.o注塑默认 = new DpInjectionDefaults();
+                    o.o注塑默认.n总量 = Math.Max(0, 取数(dig, "总量", g0.n总量));
+                    o.o注塑默认.i模穴数 = Math.Max(1, (int)Math.Round(取数(dig, "模穴数", g0.i模穴数)));
+                    o.o注塑默认.n型腔压力MPa = Math.Max(0, 取数(dig, "型腔压力", g0.n型腔压力MPa));
+                    o.o注塑默认.n安全系数 = Math.Max(0, 取数(dig, "安全系数", g0.n安全系数));
+                    o.o注塑默认.n冷却系数 = Math.Max(0, 取数(dig, "冷却系数", g0.n冷却系数));
+                    o.o注塑默认.n辅助时间s = Math.Max(0, 取数(dig, "辅助时间", g0.n辅助时间s));
+                    o.o注塑默认.n损耗率 = 取数(dig, "损耗率", g0.n损耗率);
+                    o.o注塑默认.n回用率 = 取数(dig, "回用率", g0.n回用率);
+                    o.o注塑默认.n回收系数 = 取数(dig, "回收系数", g0.n回收系数);
+                    o.o注塑默认.n良率 = 取数(dig, "良率", g0.n良率);
+                    o.o注塑默认.n模具费 = Math.Max(0, 取数(dig, "模具费", g0.n模具费));
+                    o.o注塑默认.n模具分摊数量 = Math.Max(0, 取数(dig, "模具分摊数量", g0.n模具分摊数量));
+                }
+            }
+
+            o.a注塑机台 = new List<DpInjectionMachine>();
+            List<object> l机台 = DpJson.数组(取对象(d, "注塑机台"));
+            for (int i = 0; i < l机台.Count; i++)
+            {
+                Dictionary<string, object> dmc = DpJson.对象(l机台[i]);
+                DpInjectionMachine mc = new DpInjectionMachine();
+                mc.n吨位 = 取数(dmc, "吨位", 0);
+                mc.n小时费率 = Math.Max(0, 取数(dmc, "小时费率", 0));
+                if (mc.n吨位 <= 0) continue;
+                o.a注塑机台.Add(mc);
+            }
+            if (o.a注塑机台.Count == 0) o.a注塑机台 = DpInjectionCalc.默认机台表();
+            o.a注塑机台.Sort(delegate(DpInjectionMachine a, DpInjectionMachine b) { return a.n吨位.CompareTo(b.n吨位); });
+
+            o.o塑料行情 = new DpCostMarketCache();
+            o.o塑料行情.s来源 = DpPlasticMarket.来源名;
+            if (d.ContainsKey("塑料行情"))
+            {
+                Dictionary<string, object> dpc = DpJson.对象(d["塑料行情"]);
+                o.o塑料行情.s抓取时间 = 取串(dpc, "抓取时间", "");
+                o.o塑料行情.s来源 = 取串(dpc, "来源", DpPlasticMarket.来源名);
+                List<object> l塑报价 = DpJson.数组(取对象(dpc, "报价"));
+                for (int i = 0; i < l塑报价.Count; i++)
+                {
+                    Dictionary<string, object> dq = DpJson.对象(l塑报价[i]);
+                    string s品种 = 取串(dq, "品种", "").Trim();
+                    double n元每吨 = 取数(dq, "元每吨", 0);
+                    if (s品种.Length == 0 || n元每吨 <= 0) continue;
+                    DpCostMarketQuote q = new DpCostMarketQuote();
+                    q.b成功 = true;
+                    q.s品种 = s品种;
+                    q.s市场 = "基准价";
+                    q.s原始单位 = "元/吨";
+                    q.n元每吨 = n元每吨;
+                    q.s行情时间 = 取串(dq, "行情时间", "");
+                    q.s抓取时间 = o.o塑料行情.s抓取时间;
+                    q.s来源 = 取串(dq, "来源", o.o塑料行情.s来源);
+                    if (string.IsNullOrWhiteSpace(q.s来源)) q.s来源 = DpPlasticMarket.来源名;
+                    o.o塑料行情.a报价.Add(q);
+                }
+            }
+
+            o.d注塑按图号 = new Dictionary<string, DpInjectionSaved>(StringComparer.OrdinalIgnoreCase);
+            if (d.ContainsKey("注塑按图号"))
+            {
+                Dictionary<string, object> d注 = DpJson.对象(d["注塑按图号"]);
+                foreach (KeyValuePair<string, object> kv in d注)
+                {
+                    Dictionary<string, object> ds = DpJson.对象(kv.Value);
+                    if (ds.Count == 0) continue;
+                    o.d注塑按图号[kv.Key] = 读注塑保存项(ds);
+                }
+            }
             return o;
         }
 
@@ -797,6 +1046,69 @@ namespace DpCostSw
             return s;
         }
 
+        static DpInjectionSaved 读注塑保存项(Dictionary<string, object> d)
+        {
+            DpInjectionSaved s = new DpInjectionSaved();
+            s.s材料 = 取串(d, "材料", "");
+            s.n材料单价 = 取数(d, "材料单价", -1);
+            s.i投影方向 = (int)Math.Round(取数(d, "投影方向", -2));
+            if (s.i投影方向 < -1 || s.i投影方向 > 2) s.i投影方向 = -2;
+            s.i投影面积手动 = (int)Math.Round(取数(d, "投影面积手动", -1));
+            if (s.i投影面积手动 != 0 && s.i投影面积手动 != 1) s.i投影面积手动 = -1;
+            s.n投影面积cm2 = 取数(d, "投影面积", -1);
+            s.i壁厚手动 = (int)Math.Round(取数(d, "壁厚手动", -1));
+            if (s.i壁厚手动 != 0 && s.i壁厚手动 != 1) s.i壁厚手动 = -1;
+            s.n壁厚mm = 取数(d, "壁厚", -1);
+            s.i模穴数 = (int)Math.Round(取数(d, "模穴数", -1));
+            s.i周期手动 = (int)Math.Round(取数(d, "周期手动", -1));
+            if (s.i周期手动 != 0 && s.i周期手动 != 1) s.i周期手动 = -1;
+            s.n周期s = 取数(d, "周期", -1);
+            s.n损耗率 = 取数(d, "损耗率", -1);
+            s.n回用率 = 取数(d, "回用率", -1);
+            s.n回收系数 = 取数(d, "回收系数", -1);
+            s.n良率 = 取数(d, "良率", -1);
+            s.n总量 = 取数(d, "总量", -1);
+            s.i机台自动 = (int)Math.Round(取数(d, "机台自动", -1));
+            if (s.i机台自动 != 0 && s.i机台自动 != 1) s.i机台自动 = -1;
+            s.n机台吨位 = 取数(d, "机台吨位", -1);
+            s.n机台小时费率 = 取数(d, "机台小时费率", -1);
+            if (d.ContainsKey("后处理"))
+            {
+                List<object> l = DpJson.数组(d["后处理"]);
+                s.a后处理 = new List<DpInjectionPostOp>();
+                for (int i = 0; i < l.Count; i++)
+                {
+                    Dictionary<string, object> dp = DpJson.对象(l[i]);
+                    DpInjectionPostOp p = new DpInjectionPostOp();
+                    p.s名称 = 取串(dp, "名称", "");
+                    p.i计价 = (int)Math.Round(取数(dp, "计价方式", 0));
+                    if (p.i计价 < 0 || p.i计价 > 1) p.i计价 = 0;
+                    p.n单价 = 取数(dp, "单价", 0);
+                    p.n工时分钟 = 取数(dp, "工时分钟", 0);
+                    s.a后处理.Add(p);
+                }
+            }
+            s.n模具费 = 取数(d, "模具费", -1);
+            s.n模具分摊数量 = 取数(d, "模具分摊数量", -1);
+            s.i电镀启用 = (int)Math.Round(取数(d, "电镀启用", -1));
+            if (s.i电镀启用 != 0 && s.i电镀启用 != 1) s.i电镀启用 = -1;
+            s.s电镀名称 = 取串(d, "电镀名称", "");
+            s.i电镀计价 = (int)Math.Round(取数(d, "电镀方式", -1));
+            if (s.i电镀计价 < 0 || s.i电镀计价 > 2) s.i电镀计价 = -1;
+            s.n电镀单价 = 取数(d, "电镀单价", -1);
+            s.n电镀面积 = 取数(d, "电镀面积", -1);
+            s.i电镀面积手动 = (int)Math.Round(取数(d, "电镀面积手动", -1));
+            if (s.i电镀面积手动 != 0 && s.i电镀面积手动 != 1) s.i电镀面积手动 = -1;
+            s.n电镀厚度 = 取数(d, "电镀厚度", -1);
+            s.n电镀加工费 = 取数(d, "电镀加工费", -1);
+            s.n电镀损耗 = 取数(d, "电镀损耗", -1);
+            s.n电镀最低消费 = 取数(d, "电镀最低消费", -1);
+            s.n电镀挂具费 = 取数(d, "电镀挂具费", -1);
+            s.i电镀用行情 = (int)Math.Round(取数(d, "电镀用行情", -1));
+            if (s.i电镀用行情 != 0 && s.i电镀用行情 != 1) s.i电镀用行情 = -1;
+            return s;
+        }
+
         // ---- 业务辅助 ----
 
         public static DpCostMaterial 匹配材质(DpCostStoreData o数据, string s材质名)
@@ -839,6 +1151,27 @@ namespace DpCostSw
         public static void 清除按图号(DpCostStoreData o数据, string s键)
         {
             存按图号(o数据, s键, null);
+        }
+
+        public static DpInjectionSaved 取注塑按图号(DpCostStoreData o数据, string s键)
+        {
+            if (o数据 == null || string.IsNullOrEmpty(s键) || o数据.d注塑按图号 == null) return null;
+            DpInjectionSaved s;
+            if (o数据.d注塑按图号.TryGetValue(s键, out s)) return s;
+            return null;
+        }
+
+        public static void 存注塑按图号(DpCostStoreData o数据, string s键, DpInjectionSaved o保存)
+        {
+            if (o数据 == null || string.IsNullOrEmpty(s键)) return;
+            if (o数据.d注塑按图号 == null) o数据.d注塑按图号 = new Dictionary<string, DpInjectionSaved>(StringComparer.OrdinalIgnoreCase);
+            if (o保存 == null || o保存.为空()) o数据.d注塑按图号.Remove(s键);
+            else o数据.d注塑按图号[s键] = o保存;
+        }
+
+        public static void 清除注塑按图号(DpCostStoreData o数据, string s键)
+        {
+            存注塑按图号(o数据, s键, null);
         }
 
         // 恢复材料库、默认工艺、工序模板为模板值；不动材质映射、按图号记忆和大盘价缓存。

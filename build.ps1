@@ -54,20 +54,23 @@ $设置界面资源 = Join-Path $插件根 "src\core\WpfCostSettingsWindow.xaml"
 if (-not (Test-Path -LiteralPath $设置界面资源)) { throw "找不到 WPF 参数界面资源：$设置界面资源" }
 $走势界面资源 = Join-Path $插件根 "src\core\WpfCostTrendWindow.xaml"
 if (-not (Test-Path -LiteralPath $走势界面资源)) { throw "找不到 WPF 走势界面资源：$走势界面资源" }
+$注塑界面资源 = Join-Path $插件根 "src\core\WpfInjectionWindow.xaml"
+if (-not (Test-Path -LiteralPath $注塑界面资源)) { throw "找不到 WPF 注塑界面资源：$注塑界面资源" }
+$注塑参数界面资源 = Join-Path $插件根 "src\core\WpfInjectionSettingsWindow.xaml"
+if (-not (Test-Path -LiteralPath $注塑参数界面资源)) { throw "找不到 WPF 注塑参数界面资源：$注塑参数界面资源" }
 $应用图标资源 = Join-Path $插件根 "src\core\appicon.png"
 if (-not (Test-Path -LiteralPath $应用图标资源)) { throw "找不到窗口品牌图标：$应用图标资源" }
 
 # 只嵌入界面实际引用的图标：
-#   功能区条带 16/24/64/96/128（cost/params/sort/about）+ 选项卡主图标 64/96/128（toolbox）
-#   任务窗格按钮 40（cost/params/sort/about）+ 参数窗/走势窗 Window.Icon 64（params/trend）
-# 其余未引用的图标（read/stock/scrap/turning/steps/plating 及用不到的尺寸）不再嵌入，减小 DLL 体积。
+#   功能区条带 16/24/64/96/128（cost/stock/params/sort/about）+ 选项卡主图标 64/96/128（toolbox）
+#   任务窗格按钮 40（cost/stock/params/sort/about）+ 参数窗/走势窗/注塑窗 Window.Icon 64（params/trend/stock）
 $图标嵌入表 = @(
-    @(16, "cost"), @(16, "params"), @(16, "sort"), @(16, "about"),
-    @(24, "cost"), @(24, "params"), @(24, "sort"), @(24, "about"),
-    @(40, "cost"), @(40, "params"), @(40, "sort"), @(40, "about"),
-    @(64, "cost"), @(64, "params"), @(64, "sort"), @(64, "about"), @(64, "trend"), @(64, "toolbox"),
-    @(96, "cost"), @(96, "params"), @(96, "sort"), @(96, "about"), @(96, "toolbox"),
-    @(128, "cost"), @(128, "params"), @(128, "sort"), @(128, "about"), @(128, "toolbox")
+    @(16, "cost"), @(16, "stock"), @(16, "params"), @(16, "sort"), @(16, "about"),
+    @(24, "cost"), @(24, "stock"), @(24, "params"), @(24, "sort"), @(24, "about"),
+    @(40, "cost"), @(40, "stock"), @(40, "params"), @(40, "sort"), @(40, "about"),
+    @(64, "cost"), @(64, "stock"), @(64, "params"), @(64, "sort"), @(64, "about"), @(64, "trend"), @(64, "toolbox"),
+    @(96, "cost"), @(96, "stock"), @(96, "params"), @(96, "sort"), @(96, "about"), @(96, "toolbox"),
+    @(128, "cost"), @(128, "stock"), @(128, "params"), @(128, "sort"), @(128, "about"), @(128, "toolbox")
 )
 $图标根 = Join-Path $插件根 "src\sw\icons"
 $图标资源 = @()
@@ -90,6 +93,8 @@ $界面嵌入 = @(
     "/resource:$主界面资源,WpfCostWindow.xaml",
     "/resource:$设置界面资源,WpfCostSettingsWindow.xaml",
     "/resource:$走势界面资源,WpfCostTrendWindow.xaml",
+    "/resource:$注塑界面资源,WpfInjectionWindow.xaml",
+    "/resource:$注塑参数界面资源,WpfInjectionSettingsWindow.xaml",
     "/resource:$应用图标资源,DpCostSw.appicon.png"
 )
 
