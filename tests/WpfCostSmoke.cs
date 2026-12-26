@@ -42,6 +42,8 @@ namespace DpCostSw
                 return 运行注塑烟测(s模式, s根);
             if (s模式 == "configrename" || s模式 == "configrenameerror" || s模式 == "configrenameapplyerror")
                 return 运行配置改名烟测(s模式, s根);
+            if (s模式 == "update" || s模式 == "uptodate" || s模式 == "updateerror" || s模式 == "updatedownloaderror")
+                return 运行检查更新烟测(s模式, s根);
             DpWpfCostWindow 成本窗实例 = null;
             DpWpfCostSettingsWindow 设置窗实例 = null;
             try
@@ -1478,6 +1480,256 @@ namespace DpCostSw
             真("配置改名失败恢复 成功后状态", 取行原名(根, 2) == "型号 A" && 取行状态(根, 2) == "已改名（未保存）"
                 && 取文本(根, "FooterStatusText").Contains("已改名 1 个"));
             真("配置改名失败恢复 成功后按钮禁用", !应用.IsEnabled);
+        }
+
+        static int 运行检查更新烟测(string s模式, string s根)
+        {
+            i通过 = 0;
+            i失败 = 0;
+            Environment.SetEnvironmentVariable("DPCOST_UPDATE_DIR", Path.Combine(s根, "更新"));
+            模拟更新服务 服务 = new 模拟更新服务();
+            if (s模式 == "updateerror")
+            {
+                服务.b检查失败 = true;
+                服务.s检查错误 = "无法访问 GitHub Release（HTTP 403）。";
+            }
+            else if (s模式 == "updatedownloaderror")
+            {
+                服务.b下载失败 = true;
+                服务.s下载错误 = "安装包 SHA256 校验失败，已删除下载文件。";
+            }
+            string s当前版本 = "2.0.0.7";
+            string s当前批次 = s模式 == "uptodate" ? "2026.12.26.2" : "2026.12.25.1";
+            try
+            {
+                Application o应用 = new Application();
+                DispatcherTimer o计时 = new DispatcherTimer();
+                o计时.Interval = TimeSpan.FromMilliseconds(1000);
+                o计时.Tick += delegate
+                {
+                    o计时.Stop();
+                    try
+                    {
+                        if (Application.Current.Windows.Count == 0) { 失败("没有窗口"); return; }
+                        Window w = Application.Current.Windows[0];
+                        FrameworkElement 根 = 找根(w);
+                        Console.WriteLine("窗口：" + (int)Math.Ceiling(w.ActualWidth) + "x" + (int)Math.Ceiling(w.ActualHeight));
+                        真("检查更新窗口不透明", !w.AllowsTransparency);
+                        串("检查更新 当前信息", 取文本(根, "CurrentInfoText"),
+                            "当前版本：" + s当前版本 + "（批次 " + s当前批次 + "）");
+                        真("检查更新 检查一次", 服务.i检查次数 == 1);
+                        if (s模式 == "updateerror")
+                        {
+                            断言检查更新失败(w, 根);
+                            存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT"));
+                            try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); } catch { }
+                            return;
+                        }
+                        if (s模式 == "uptodate")
+                        {
+                            断言检查更新无更新(w, 根);
+                            存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT"));
+                            try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); } catch { }
+                            return;
+                        }
+                        断言检查更新发现新版本(w, 根);
+                        存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT"));
+                        // 触发下载，再等后台下载完成
+                        Button 下载 = 根.FindName("DownloadButton") as Button;
+                        if (下载 == null || !下载.IsEnabled) { 失败("下载按钮不可用"); return; }
+                        下载.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        DispatcherTimer o二段 = new DispatcherTimer();
+                        o二段.Interval = TimeSpan.FromMilliseconds(900);
+                        o二段.Tick += delegate
+                        {
+                            o二段.Stop();
+                            try
+                            {
+                                if (Application.Current.Windows.Count == 0) { 失败("下载后窗口已关闭"); return; }
+                                Window w2 = Application.Current.Windows[0];
+                                FrameworkElement 根2 = 找根(w2);
+                                if (s模式 == "updatedownloaderror") 断言下载失败(w2, 根2, 服务);
+                                else 断言下载成功(w2, 根2, 服务, s根);
+                                存截图(w2, Environment.GetEnvironmentVariable("DPCOST_SHOT2"));
+                            }
+                            catch (Exception ex)
+                            {
+                                失败("检查更新下载回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                            }
+                            try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); } catch { }
+                        };
+                        o二段.Start();
+                    }
+                    catch (Exception ex)
+                    {
+                        失败("检查更新烟测回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                        try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); } catch { }
+                    }
+                };
+                o计时.Start();
+                using (DpWpfUpdateWindow 窗 = new DpWpfUpdateWindow(服务, s当前版本, s当前批次))
+                    窗.ShowDialog();
+                Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
+                Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
+                try { Directory.Delete(s根, true); } catch { }
+                return i失败 == 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("结果：失败\r\n" + ex);
+                return 1;
+            }
+        }
+
+        static void 断言检查更新发现新版本(Window w, FrameworkElement 根)
+        {
+            ProgressBar 进度 = 根.FindName("CheckProgress") as ProgressBar;
+            真("检查更新 完成后进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
+            真("检查更新 标题发现新版本", 取文本(根, "StatusTitleText").Contains("发现新版本")
+                && 取文本(根, "StatusTitleText").Contains("2026.12.26.2"));
+            串("检查更新 徽标发现新版本", 取文本(根, "StatusBadgeText"), "发现新版本");
+            真("检查更新 最新信息", 取文本(根, "LatestInfoText").Contains("最新版本：2.0.0.7")
+                && 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.2")
+                && 取文本(根, "LatestInfoText").Contains("2026-12-26"));
+            真("检查更新 更新说明显示", 取文本(根, "NotesText").Contains("新增检查更新")
+                && 取文本(根, "NotesText").Contains("下载安装包"));
+            Button 下载 = 根.FindName("DownloadButton") as Button;
+            真("检查更新 下载按钮可见可用", 下载 != null && 下载.Visibility == Visibility.Visible
+                && 下载.IsEnabled && (string)下载.Content == "下载安装包");
+            Button 打开发布页 = 根.FindName("OpenReleaseButton") as Button;
+            真("检查更新 打开 Release 按钮可用", 打开发布页 != null && 打开发布页.IsEnabled);
+            Button 打开目录 = 根.FindName("OpenFolderButton") as Button;
+            真("检查更新 初始打开目录隐藏", 打开目录 != null && 打开目录.Visibility == Visibility.Collapsed);
+            真("检查更新 下载提示含同名覆盖", 取文本(根, "DownloadHintText").Contains("SolidWorks")
+                && 取文本(根, "DownloadHintText").Contains("同名覆盖"));
+            真("检查更新 页脚提示有新版本", 取文本(根, "FooterStatusText").Contains("发现新版本"));
+        }
+
+        static void 断言检查更新无更新(Window w, FrameworkElement 根)
+        {
+            ProgressBar 进度 = 根.FindName("CheckProgress") as ProgressBar;
+            真("检查更新 无更新进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
+            串("检查更新 无更新标题", 取文本(根, "StatusTitleText"), "已是最新版本");
+            串("检查更新 无更新徽标", 取文本(根, "StatusBadgeText"), "已是最新");
+            真("检查更新 无更新最新信息", 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.2"));
+            Button 下载 = 根.FindName("DownloadButton") as Button;
+            真("检查更新 无更新下载按钮隐藏", 下载 != null && 下载.Visibility == Visibility.Collapsed);
+            Button 打开发布页 = 根.FindName("OpenReleaseButton") as Button;
+            真("检查更新 无更新仍可打开 Release", 打开发布页 != null && 打开发布页.IsEnabled);
+            真("检查更新 无更新页脚", 取文本(根, "FooterStatusText").Contains("已是最新"));
+        }
+
+        static void 断言检查更新失败(Window w, FrameworkElement 根)
+        {
+            ProgressBar 进度 = 根.FindName("CheckProgress") as ProgressBar;
+            真("检查更新 失败进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
+            串("检查更新 失败标题", 取文本(根, "StatusTitleText"), "检查更新失败");
+            串("检查更新 失败徽标", 取文本(根, "StatusBadgeText"), "检查失败");
+            真("检查更新 失败提示含错误与手动入口", 取文本(根, "DownloadHintText").Contains("HTTP 403")
+                && 取文本(根, "DownloadHintText").Contains("打开 Release 页面"));
+            Button 下载 = 根.FindName("DownloadButton") as Button;
+            真("检查更新 失败隐藏下载按钮", 下载 != null && 下载.Visibility == Visibility.Collapsed);
+            Button 打开发布页 = 根.FindName("OpenReleaseButton") as Button;
+            真("检查更新 失败仍可打开 Release 页面", 打开发布页 != null && 打开发布页.IsEnabled);
+            TextBlock 页脚 = 根.FindName("FooterStatusText") as TextBlock;
+            SolidColorBrush 红刷 = 页脚 == null ? null : 页脚.Foreground as SolidColorBrush;
+            真("检查更新 失败页脚红字", 页脚 != null && 页脚.Text.Contains("HTTP 403")
+                && 红刷 != null && 红刷.Color == Color.FromRgb(0xC9, 0x3E, 0x3E));
+        }
+
+        static void 断言下载成功(Window w, FrameworkElement 根, 模拟更新服务 服务, string s根)
+        {
+            真("检查更新 下载调用一次", 服务.i下载次数 == 1);
+            串("检查更新 下载成功标题", 取文本(根, "StatusTitleText"), "安装包已下载并校验");
+            串("检查更新 下载成功徽标", 取文本(根, "StatusBadgeText"), "已下载");
+            string s期望路径 = Path.Combine(s根, "更新", "2026.12.26.2", "HTToolbox_Setup.exe");
+            串("检查更新 下载路径", 服务.s下载目标根, Path.Combine(s根, "更新"));
+            真("检查更新 下载路径文本可见", 取文本(根, "DownloadPathText").Contains(s期望路径)
+                && 取文本(根, "DownloadPathText").Contains("ABC") && 取文本(根, "DownloadPathText").Contains("SHA256"));
+            TextBlock 路径 = 根.FindName("DownloadPathText") as TextBlock;
+            真("检查更新 路径控件可见", 路径 != null && 路径.Visibility == Visibility.Visible);
+            Button 打开目录 = 根.FindName("OpenFolderButton") as Button;
+            真("检查更新 打开目录按钮可见", 打开目录 != null && 打开目录.Visibility == Visibility.Visible && 打开目录.IsEnabled);
+            Button 下载 = 根.FindName("DownloadButton") as Button;
+            真("检查更新 下载成功可重新下载", 下载 != null && 下载.Visibility == Visibility.Visible
+                && 下载.IsEnabled && (string)下载.Content == "重新下载安装包");
+            真("检查更新 下载成功提示关闭SW后安装", 取文本(根, "DownloadHintText").Contains("关闭 SolidWorks")
+                && 取文本(根, "DownloadHintText").Contains("同名覆盖"));
+            真("检查更新 下载成功页脚", 取文本(根, "FooterStatusText").Contains("已下载并校验"));
+            ProgressBar 进度 = 根.FindName("CheckProgress") as ProgressBar;
+            真("检查更新 下载完成进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
+        }
+
+        static void 断言下载失败(Window w, FrameworkElement 根, 模拟更新服务 服务)
+        {
+            真("检查更新 下载失败调用一次", 服务.i下载次数 == 1);
+            串("检查更新 下载失败标题", 取文本(根, "StatusTitleText"), "下载安装包失败");
+            串("检查更新 下载失败徽标", 取文本(根, "StatusBadgeText"), "下载失败");
+            真("检查更新 下载失败提示可重试", 取文本(根, "DownloadHintText").Contains("SHA256 校验失败")
+                && 取文本(根, "DownloadHintText").Contains("重试下载"));
+            Button 下载 = 根.FindName("DownloadButton") as Button;
+            真("检查更新 下载失败按钮恢复可用", 下载 != null && 下载.Visibility == Visibility.Visible && 下载.IsEnabled);
+            TextBlock 页脚 = 根.FindName("FooterStatusText") as TextBlock;
+            SolidColorBrush 红刷 = 页脚 == null ? null : 页脚.Foreground as SolidColorBrush;
+            真("检查更新 下载失败页脚红字", 页脚 != null && 页脚.Text.Contains("SHA256 校验失败")
+                && 红刷 != null && 红刷.Color == Color.FromRgb(0xC9, 0x3E, 0x3E));
+        }
+
+        sealed class 模拟更新服务 : Dp更新服务
+        {
+            public bool b检查失败 = false;
+            public string s检查错误 = "";
+            public bool b下载失败 = false;
+            public string s下载错误 = "";
+            public int i检查次数 = 0;
+            public int i下载次数 = 0;
+            public string s下载目标根 = "";
+
+            public DpUpdateCheckResult 检查更新(string 当前版本, string 当前批次)
+            {
+                i检查次数++;
+                DpUpdateCheckResult r = new DpUpdateCheckResult();
+                r.当前版本 = 当前版本;
+                r.当前批次 = 当前批次;
+                if (b检查失败)
+                {
+                    r.成功 = false;
+                    r.错误 = s检查错误;
+                    return r;
+                }
+                DpReleaseInfo p = new DpReleaseInfo();
+                p.标签 = "release-2026.12.26.2";
+                p.批次 = "2026.12.26.2";
+                p.标题 = "HT工具箱 2.0.0.7（发布批次 2026.12.26.2）";
+                p.版本 = "2.0.0.7";
+                p.说明 = "新增检查更新：读取项目批次 Release，下载安装包并校验 SHA256。\r\n以后统一走安装包同名覆盖。";
+                p.页面地址 = "https://github.com/HTcamou/HT-Toolbox/releases/tag/release-2026.12.26.2";
+                p.发布时间 = "2026-12-26T10:00:00Z";
+                p.资产.Add(new DpReleaseAsset { 名称 = DpUpdateCore.安装包资产名, 下载地址 = "https://example.test/HTToolbox_Setup.exe", 大小 = 123456 });
+                p.资产.Add(new DpReleaseAsset { 名称 = DpUpdateCore.校验资产名, 下载地址 = "https://example.test/SHA256SUMS.txt", 大小 = 80 });
+                r.成功 = true;
+                r.最新发布 = p;
+                r.有更新 = DpUpdateCore.比较批次(p.批次, 当前批次) > 0;
+                return r;
+            }
+
+            public DpUpdateDownloadResult 下载安装包(DpReleaseInfo 发布, string 下载根目录, Action<string> 进度)
+            {
+                i下载次数++;
+                s下载目标根 = 下载根目录;
+                DpUpdateDownloadResult r = new DpUpdateDownloadResult();
+                if (进度 != null) 进度("正在下载安装包…");
+                if (b下载失败)
+                {
+                    r.成功 = false;
+                    r.错误 = s下载错误;
+                    return r;
+                }
+                r.成功 = true;
+                r.安装包路径 = Path.Combine(下载根目录, 发布.批次, DpUpdateCore.安装包资产名);
+                r.校验值 = "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789";
+                return r;
+            }
         }
 
         sealed class 模拟配置改名宿主 : Dp配置改名宿主

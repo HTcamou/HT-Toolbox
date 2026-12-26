@@ -12,7 +12,7 @@ if ([string]::IsNullOrWhiteSpace($源目录)) {
     $源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HT工具箱"
 }
 if (-not (Test-Path -LiteralPath $源目录)) {
-    throw "找不到新图标源目录：$源目录；请先确认 图标2\源图\HT工具箱 下 13 张透明 PNG 设计稿（或通过 -源目录 指定）。"
+    throw "找不到新图标源目录：$源目录；请先确认 图标2\源图\HT工具箱 下 14 张透明 PNG 设计稿（或通过 -源目录 指定）。"
 }
 foreach ($目录 in @($图标根, $核心目录, $安装器目录, $窗格目录)) {
     if (-not (Test-Path -LiteralPath $目录)) { New-Item -ItemType Directory -Path $目录 | Out-Null }
@@ -33,6 +33,7 @@ $映射 = [ordered]@{
     "plating" = "电镀.png"
     "trend"   = "大盘走势.png"
     "about"   = "关于.png"
+    "update"  = "检查更新.png"
 }
 foreach ($文件 in $映射.Values) {
     $路径 = Join-Path $源目录 $文件
@@ -143,7 +144,7 @@ try {
 }
 finally { $主图.Dispose() }
 
-Write-Host "图标已生成（新图标 12 枚）：" -ForegroundColor Green
+Write-Host "图标已生成（新图标 14 枚）：" -ForegroundColor Green
 Write-Host "  源目录 -> $源目录"
 Write-Host ("  按钮/步骤图标 {0} 尺寸 × {1} 枚 -> {2}" -f $尺寸列表.Count, $映射.Count, $图标根)
 Write-Host "  窗口图标 -> $(Join-Path $核心目录 'appicon.png')"

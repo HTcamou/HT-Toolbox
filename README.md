@@ -1,6 +1,6 @@
 # HT工具箱 · SolidWorks 插件
 
-独立仓库：`https://github.com/HTcamou/HT-Toolbox`（私有）
+独立仓库：`https://github.com/HTcamou/HT-Toolbox`（2026-12-26 起公开，便于「检查更新」免登录读取批次 Release）
 项目目录：`C:\Users\Administrator\Documents\SynologyDrive\图纸资料\文件归档\HT工具箱`
 
 HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建库而来，按功能类型分组，后续同类能力继续往对应分组追加：
@@ -12,12 +12,13 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 | 成本核算 | 材料与参数 | 车制材料库、镀种行情库、默认工艺、电镀默认参数、二道工序模板，以及注塑材料库/注塑工艺/机台费率；支持参数导入导出 |
 | 配置辅助 | 配置改名 | 列出当前零件/装配体的全部配置，查找替换、加前后缀、表格逐行改名；只改当前文件配置名，不自动保存 |
 | 装配辅助 | 零件自动排序 | 当前装配体顶级零部件按名称自然排序（移植自《零件自动排序优化》宏） |
+| 其他 | 检查更新 | 读取项目 GitHub 批次 Release，比对批次并下载校验安装包；只走安装包同名覆盖 |
 
 入口：
 
-- SolidWorks 顶部选项卡「HT工具箱」：成本核算功能盒（成本计算 / 注塑成本 / 材料与参数）、配置辅助（配置改名）、装配辅助、关于。
+- SolidWorks 顶部选项卡「HT工具箱」：成本核算功能盒（成本计算 / 注塑成本 / 材料与参数）、配置辅助（配置改名）、装配辅助（零件自动排序）、其他（检查更新 / 关于）。
 - 右侧任务窗格「HT工具箱」：按「成本核算 / 配置辅助 / 装配辅助 / 其他」分组显示。
-- 顶部/工具菜单「HT工具箱」：成本计算、注塑成本、材料与参数、零件自动排序、配置改名、关于。
+- 顶部/工具菜单「HT工具箱」：成本计算、注塑成本、材料与参数、零件自动排序、配置改名、检查更新、关于。
 - 程序集名、CLSID 与安装注册标识沿用旧版，保证覆盖安装同一个加载项，不出现重复选项卡。
 
 ## 功能说明
@@ -73,7 +74,27 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 - **不自动保存**：应用改名后不保存文件，页面提示在 SolidWorks 中手动保存当前文件；不主动修改关联工程图和装配体文件，保存后请自行核对关联引用。
 - **实现**：纯逻辑在 `src/core/DpConfigRenameCore.cs`，SolidWorks 宿主在 `src/sw/DpConfigRenameHost.cs`，界面为独立窗口 `src/core/WpfConfigRenameWindow.xaml` / `DpWpfConfigRenameWindow.cs`（920×680，不透明窗 + ClearType，可按屏幕自适应）。
 
+### 五、检查更新（其他）
+
+入口在功能区「其他」盒、任务窗格「其他」分组及顶部/工具菜单（命令号 50007，`CmdCheckUpdate` / `EnableAlways`）；不依赖打开文档。
+
+- **检查地址**：项目公开仓库 GitHub Releases API（`https://api.github.com/repos/HTcamou/HT-Toolbox/releases`），页面入口 `https://github.com/HTcamou/HT-Toolbox/releases`；只识别标签格式 `release-YYYY.MM.DD.N`、非草稿非预发布的批次 Release。
+- **版本比对**：窗口显示当前程序版本与当前发布批次（`DpUpdateCore.当前批次`）、线上最新版本/批次/发布日期与 Release 说明；按批次日期和同日序号比较（`2026.12.26.10` 排在 `2026.12.26.9` 之后），高于当前批次才提示「发现新版本」。
+- **更新方式（只走安装包）**：发现新版本后点击「下载安装包」，下载该 Release 资产 `HTToolbox_Setup.exe` 到 `%LOCALAPPDATA%\HT工具箱\更新\<批次>\`（可用 `DPCOST_UPDATE_DIR` 覆盖测试目录），读取 `SHA256SUMS.txt` 校验 SHA256，校验不通过自动删除并报错。插件不直接替换自身 DLL，不自动关闭 SolidWorks，也不自动运行安装包。
+- **安装指引**：下载校验完成后状态区显示安装包路径与 SHA256，并提供「打开 Release 页面」「打开所在文件夹」「重新下载安装包」；请保存并关闭 SolidWorks，再双击安装包同名覆盖安装（无需卸载旧版）。
+- **失败兜底**：网络错误/HTTP 403/404/Release 缺少安装包或校验文件时窗口显示失败原因，仍可点击「打开 Release 页面」在浏览器手动下载。
+- **实现**：纯逻辑/网络在 `src/core/DpUpdateCore.cs`（`DpUpdateCore` / `DpUpdateClient`），界面为 `src/core/WpfUpdateWindow.xaml` / `DpWpfUpdateWindow.cs`（780×580，不透明窗 + ClearType）。
+
 ## 安装与升级
+
+### 批次发布与检查更新流程（以后统一按此走）
+
+1. 每次发布同步修改 `src/sw/AssemblyInfo.cs` 的版本号（每段最多两位数字，如 2.0.0.7 → 2.0.1.0）与 `DpUpdateCore.当前批次`（格式 `YYYY.MM.DD.N`，同日序号递增）。
+2. `.\build.ps1 -Test` 编译并运行测试，`.\installer\build.ps1 -SkipBuild` 生成 `dist\HT工具箱_setup.exe`。
+3. 提交并推送 `master`，打标签 `release-<批次号>`（如 `release-2026.12.26.2`）并推送到 GitHub。
+4. 创建同名 GitHub Release，正文写明版本与批次及更新说明，上传资产：`HTToolbox_Setup.exe`、`DpCostSw.dll`、`SHA256SUMS.txt`（含安装包与 DLL 两行 SHA256）与 `versions.json`。
+5. 已安装插件通过「检查更新」读取公开批次 Release，比较 `DpUpdateCore.当前批次`，下载并校验安装包后由用户关闭 SolidWorks 运行安装包同名覆盖。
+6. 新客户机直接从批次 Release 下载 `HTToolbox_Setup.exe` 安装。
 
 ### 安装包（推荐）
 
@@ -131,9 +152,9 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 
 ## 界面图标
 
-- 全部采用《图标设计需求》定稿的「图标2 · 甲·蓝底白符」图标：主标 `toolbox` 用于功能区页签/任务窗格抬头/安装包 ICO/应用图标；`cost`、`stock`、`params`、`sort`、`rename`、`about` 用于功能区与任务窗格按钮（`build.ps1` 嵌入 16/24/64/96/128 的 6 个命令图标、40 任务窗格图标及 64/96/128 的 `toolbox` 主图标）；`read`、`stock`、`scrap`、`turning`、`steps`、`plating`、`trend` 等延展出图保留在图标库；`rename` 为配置改名新图标（吊牌+铅笔，源稿 `配置改名.png`），同时用于配置改名窗标题栏图标。
-- 生成脚本 `tools\生成图标.ps1` 从 `文件归档\文件管理系统\项目图标\图标2\源图\HT工具箱\`（不进 Git）按 13 枚映射生成 13×8 档 PNG、`src\core\appicon.png`、`installer\appicon.png`、6 张任务窗格 BMP 与 `installer\HT工具箱.ico`。
-- 功能区图标条带缓存标识为 `ht-toolbox-icons2-20261224`，临时目录为 `%TEMP%\HT工具箱`。
+- 全部采用《图标设计需求》定稿的「图标2 · 甲·蓝底白符」图标：主标 `toolbox` 用于功能区页签/任务窗格抬头/安装包 ICO/应用图标；`cost`、`stock`、`params`、`sort`、`rename`、`update`、`about` 用于功能区与任务窗格按钮（`build.ps1` 嵌入 16/24/64/96/128 的 7 个命令图标、40 任务窗格图标及 64/96/128 的 `toolbox` 主图标）；`read`、`stock`、`scrap`、`turning`、`steps`、`plating`、`trend` 等延展出图保留在图标库；`rename` 为配置改名图标（吊牌+铅笔，源稿 `配置改名.png`），`update` 为检查更新图标（循环双箭头+圆环，源稿 `检查更新.png`），分别用于对应窗口标题栏图标。
+- 生成脚本 `tools\生成图标.ps1` 从 `文件归档\文件管理系统\项目图标\图标2\源图\HT工具箱\`（不进 Git）按 14 枚映射生成 14×8 档 PNG、`src\core\appicon.png`、`installer\appicon.png`、6 张任务窗格 BMP 与 `installer\HT工具箱.ico`。
+- 功能区图标条带缓存标识为 `ht-toolbox-icons2-20261226`，临时目录为 `%TEMP%\HT工具箱`。
 
 ## 目录结构
 
@@ -141,10 +162,10 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 HT工具箱/
 ├─ build.ps1                    编译 DpCostSw.dll；-Test 另编 TestApi.exe / WpfCostSmoke.exe
 ├─ install.ps1 / uninstall.ps1  开发机安装/卸载（管理员）
-├─ src/core/                    DpBrand、DpSortCore、DpConfigRenameCore、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 四窗、JSON/日志/图标
-├─ src/sw/                      Addin（HT工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpConfigRenameHost、DpCostHost、icons/（13 枚图标 × 8 档，含 toolbox/sort/rename）
-├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名与配置迁移自测（555 项）
-├─ tests/WpfCostSmoke.cs        WPF 22 模式烟测（402 项断言）
+├─ src/core/                    DpBrand、DpSortCore、DpConfigRenameCore、DpUpdateCore/DpUpdateClient、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 五窗、JSON/日志/图标
+├─ src/sw/                      Addin（HT工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpConfigRenameHost、DpCostHost、icons/（14 枚图标 × 8 档，含 toolbox/sort/rename/update）
+├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（582 项）
+├─ tests/WpfCostSmoke.cs        WPF 26 模式烟测（465 项断言）
 ├─ tools/                       生成图标.ps1
 ├─ installer/                   安装包脚本、HT工具箱.ico、任务窗格图标、tools/（7zSD.sfx、launcher.exe）、build.ps1
 ├─ README.md / 框架说明.md / versions.json
@@ -158,7 +179,7 @@ $run = "$env:TEMP\HTToolboxRun"; New-Item -ItemType Directory -Force $run | Out-
 Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 & "$run\TestApi.exe"
 & "$run\WpfCostSmoke.exe" main
-# 其余模式：fallback stock settings market plating gold area trend stale fix reload settingsbad nonrot trendcache injection injectionfallback injectionsettings injectionsettingsbad configrename configrenameerror configrenameapplyerror
+# 其余模式：fallback stock settings market plating gold area trend stale fix reload settingsbad nonrot trendcache injection injectionfallback injectionsettings injectionsettingsbad configrename configrenameerror configrenameapplyerror update uptodate updateerror updatedownloaderror
 .\installer\build.ps1 -SkipBuild
 # 输出 dist\HT工具箱_setup.exe
 ```
@@ -196,6 +217,14 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - SolidWorks 2020 SP5 实机用临时零件验证：配置读取、全量加前后缀改名、双配置互换、仅改大小写、非法名拒绝、派生配置与父配置一起改名（父子关系保持）、配置注释/备选名/描述/BOM 标记保留。
 - 产物：DLL 833024 字节 SHA256 `09813A00CE5617A3F8820837F7891D1EC448798CC78E87B1818D39C0BCFBC9BF`；安装包 1179126 字节 SHA256 `CA2B2E0283E9D71916E0EE64D17E567A8FBABAB9254E39B3C24CB2EC2D71D290`；未覆盖安装（当时 SolidWorks 正在运行）。
 
+## 版本 2.0.0.7（2026-12-26）
+
+- 新增「检查更新」（命令号 50007，`CmdCheckUpdate` / `EnableAlways`，功能区其他盒、任务窗格其他分组、顶部菜单）：读取公开仓库 `HTcamou/HT-Toolbox` 的批次 Release，按 `release-YYYY.MM.DD.N` 批次与 `DpUpdateCore.当前批次` 比对，显示最新版本/批次/日期与更新说明；发现新版本可下载 `HTToolbox_Setup.exe`，读取 `SHA256SUMS.txt` 校验后保存到 `%LOCALAPPDATA%\HT工具箱\更新\<批次>\`，提示关闭 SolidWorks 后运行安装包同名覆盖；也支持打开 Release 页面手动下载。
+- 新增 `src/core/DpUpdateCore.cs`（批次解析/比较、Release JSON 解析与过滤、最新批次选择、SHA256SUMS 提取、`DpUpdateClient` 网络下载与 SHA256 校验）与独立窗口 `WpfUpdateWindow.xaml` / `DpWpfUpdateWindow.cs`（780×580，不透明窗）；新增 `update` 图标（循环双箭头+圆环，8 档）并更新图标源稿清单与生成脚本为 14 枚；功能区图标条带缓存标识改为 `ht-toolbox-icons2-20261226`。
+- `DpUpdateCore.当前批次` 为 `2026.12.26.2`；仓库 `HTcamou/HT-Toolbox` 已改为公开，使插件无需登录即可读取 Release。以后统一按 README「批次发布与检查更新流程」：版本号 + 当前批次同步递增、构建安装包、推 `master` 与 `release-<批次号>` 标签、创建 GitHub Release 并上传 `HTToolbox_Setup.exe` / `DpCostSw.dll` / `SHA256SUMS.txt` / `versions.json`。
+- 自测：TestApi 582 项全过（新增检查更新 27 项）；WPF 烟测新增 4 模式 63 项全过（update 24 / uptodate 10 / updateerror 10 / updatedownloaderror 19），累计 26 模式 465 项（旧模式本轮未重跑）。
+- 产物：DLL 916480 字节 SHA256 `D7A08972A2AE60F5A7CBBBC1AD873096A27AF1B6F8464EF0DD53C5E556B0D936`；安装包 1235413 字节 SHA256 `00FAD10162EE8D0480E31837CB951D9B474B1CD7CD5868030506A7F9080A786F`；发布批次 `2026.12.26.2`（标签 `release-2026.12.26.2`）。
+
 ## 已知限制
 
 - 0.1 档（如 Ø1.3）通常需定制采购，只做提示，不自动加价或加交期成本。
@@ -209,3 +238,4 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 塑料行情来源为生意社橡塑动态公开基准价，品种与上游一致才能自动匹配（POM/PBT 暂无基准价时用材料库价）；上游改版或断网时沿用上次缓存/库价；第一版暂不含压铸件成本。
 - 配置改名只处理当前打开的零件/装配体，不跨文件批量改名；改名后需在 SolidWorks 手动保存，关联工程图/装配体不会自动同步改名，保存后请自行核对引用。
 - WPF 窗口在无交互桌面会话里无法截图，烟测以控件文本与几何布局断言为准；界面观感需 SolidWorks 实机确认。
+- 检查更新依赖联网访问公开 GitHub Release；网络不可用或 API 限流时只提示失败并保留「打开 Release 页面」手动下载入口。更新只下载并校验批次安装包，不自动关闭 SolidWorks、不自动安装、不直接替换 DLL。

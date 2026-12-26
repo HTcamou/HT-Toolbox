@@ -90,9 +90,11 @@ namespace DpCostSw
                 布局.Controls.Add(建分组("装配辅助", new Button[] { 排序 }));
 
                 // ---- 其他 ----
+                Button 更新 = 建按钮("检查更新", "从项目 GitHub 批次 Release 检查最新版本并下载安装包", "update");
+                更新.Click += delegate { 调用(o插件.CmdCheckUpdate); };
                 Button 关于 = 建按钮("关于", "版本、配置位置与日志位置", "about");
                 关于.Click += delegate { 调用(o插件.CmdAbout); };
-                布局.Controls.Add(建分组("其他", new Button[] { 关于 }));
+                布局.Controls.Add(建分组("其他", new Button[] { 更新, 关于 }));
 
                 Label 提示 = new Label
                 {

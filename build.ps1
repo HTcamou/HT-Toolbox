@@ -60,19 +60,21 @@ $注塑参数界面资源 = Join-Path $插件根 "src\core\WpfInjectionSettingsW
 if (-not (Test-Path -LiteralPath $注塑参数界面资源)) { throw "找不到 WPF 注塑参数界面资源：$注塑参数界面资源" }
 $配置改名界面资源 = Join-Path $插件根 "src\core\WpfConfigRenameWindow.xaml"
 if (-not (Test-Path -LiteralPath $配置改名界面资源)) { throw "找不到 WPF 配置改名界面资源：$配置改名界面资源" }
+$更新界面资源 = Join-Path $插件根 "src\core\WpfUpdateWindow.xaml"
+if (-not (Test-Path -LiteralPath $更新界面资源)) { throw "找不到 WPF 检查更新界面资源：$更新界面资源" }
 $应用图标资源 = Join-Path $插件根 "src\core\appicon.png"
 if (-not (Test-Path -LiteralPath $应用图标资源)) { throw "找不到窗口品牌图标：$应用图标资源" }
 
 # 只嵌入界面实际引用的图标：
-#   功能区条带 16/24/64/96/128（cost/stock/params/sort/rename/about）+ 选项卡主图标 64/96/128（toolbox）
-#   任务窗格按钮 40（cost/stock/params/sort/rename/about）+ 参数窗/走势窗/注塑窗/配置改名窗 Window.Icon 64（params/trend/stock/rename）
+#   功能区条带 16/24/64/96/128（cost/stock/params/sort/rename/update/about）+ 选项卡主图标 64/96/128（toolbox）
+#   任务窗格按钮 40（cost/stock/params/sort/rename/update/about）+ 参数窗/走势窗/注塑窗/配置改名窗/检查更新窗 Window.Icon 64（params/trend/stock/rename/update）
 $图标嵌入表 = @(
-    @(16, "cost"), @(16, "stock"), @(16, "params"), @(16, "sort"), @(16, "rename"), @(16, "about"),
-    @(24, "cost"), @(24, "stock"), @(24, "params"), @(24, "sort"), @(24, "rename"), @(24, "about"),
-    @(40, "cost"), @(40, "stock"), @(40, "params"), @(40, "sort"), @(40, "rename"), @(40, "about"),
-    @(64, "cost"), @(64, "stock"), @(64, "params"), @(64, "sort"), @(64, "rename"), @(64, "about"), @(64, "trend"), @(64, "toolbox"),
-    @(96, "cost"), @(96, "stock"), @(96, "params"), @(96, "sort"), @(96, "rename"), @(96, "about"), @(96, "toolbox"),
-    @(128, "cost"), @(128, "stock"), @(128, "params"), @(128, "sort"), @(128, "rename"), @(128, "about"), @(128, "toolbox")
+    @(16, "cost"), @(16, "stock"), @(16, "params"), @(16, "sort"), @(16, "rename"), @(16, "update"), @(16, "about"),
+    @(24, "cost"), @(24, "stock"), @(24, "params"), @(24, "sort"), @(24, "rename"), @(24, "update"), @(24, "about"),
+    @(40, "cost"), @(40, "stock"), @(40, "params"), @(40, "sort"), @(40, "rename"), @(40, "update"), @(40, "about"),
+    @(64, "cost"), @(64, "stock"), @(64, "params"), @(64, "sort"), @(64, "rename"), @(64, "update"), @(64, "about"), @(64, "trend"), @(64, "toolbox"),
+    @(96, "cost"), @(96, "stock"), @(96, "params"), @(96, "sort"), @(96, "rename"), @(96, "update"), @(96, "about"), @(96, "toolbox"),
+    @(128, "cost"), @(128, "stock"), @(128, "params"), @(128, "sort"), @(128, "rename"), @(128, "update"), @(128, "about"), @(128, "toolbox")
 )
 $图标根 = Join-Path $插件根 "src\sw\icons"
 $图标资源 = @()
@@ -98,6 +100,7 @@ $界面嵌入 = @(
     "/resource:$注塑界面资源,WpfInjectionWindow.xaml",
     "/resource:$注塑参数界面资源,WpfInjectionSettingsWindow.xaml",
     "/resource:$配置改名界面资源,WpfConfigRenameWindow.xaml",
+    "/resource:$更新界面资源,WpfUpdateWindow.xaml",
     "/resource:$应用图标资源,DpCostSw.appicon.png"
 )
 

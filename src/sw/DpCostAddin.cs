@@ -135,17 +135,20 @@ namespace DpCostSw
                         "CmdSort", "EnableSort", "按名称自然排序当前装配体的顶级零部件", "");
                     int i改名 = o应用.AddMenuItem4(i, iCookie, "配置改名(&R)...@" + s菜单, 4,
                         "CmdRenameConfig", "EnableRenameConfig", "列出当前零件/装配体的配置并批量改名（不自动保存）", "");
-                    int i关于 = o应用.AddMenuItem4(i, iCookie, "关于(&A)...@" + s菜单, 5,
+                    int i更新 = o应用.AddMenuItem4(i, iCookie, "检查更新(&U)...@" + s菜单, 5,
+                        "CmdCheckUpdate", "EnableAlways", "从项目 GitHub 批次 Release 检查并下载最新安装包", "");
+                    int i关于 = o应用.AddMenuItem4(i, iCookie, "关于(&A)...@" + s菜单, 6,
                         "CmdAbout", "EnableAlways", "关于 " + DpBrand.产品名 + " SolidWorks 插件", "");
                     if (i计算 >= 0) 记.l项ID.Add(i计算);
                     if (i注塑 >= 0) 记.l项ID.Add(i注塑);
                     if (i参数 >= 0) 记.l项ID.Add(i参数);
                     if (i排序 >= 0) 记.l项ID.Add(i排序);
                     if (i改名 >= 0) 记.l项ID.Add(i改名);
+                    if (i更新 >= 0) 记.l项ID.Add(i更新);
                     if (i关于 >= 0) 记.l项ID.Add(i关于);
                     l菜单.Add(记);
                     DpCostLog.写("菜单项（类型 " + i + "）：计算=" + i计算 + "，注塑=" + i注塑 + "，参数=" + i参数
-                        + "，排序=" + i排序 + "，配置改名=" + i改名 + "，关于=" + i关于);
+                        + "，排序=" + i排序 + "，配置改名=" + i改名 + "，检查更新=" + i更新 + "，关于=" + i关于);
                 }
                 catch (Exception ex)
                 {
@@ -258,12 +261,29 @@ namespace DpCostSw
             }
         }
 
+        public void CmdCheckUpdate()
+        {
+            try
+            {
+                DpUpdateClient 客户端 = new DpUpdateClient();
+                using (DpWpfUpdateWindow 窗 = new DpWpfUpdateWindow(客户端, 版本(), DpUpdateCore.当前批次))
+                    窗.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                DpCostLog.写("CmdCheckUpdate 失败：" + ex);
+                MessageBox.Show("打开检查更新失败：" + ex.Message, DpBrand.产品名 + " - 错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
         public void CmdAbout()
         {
             try
             {
+                string s版本 = 版本();
                 string s = DpBrand.产品名 + " · SolidWorks 插件\r\n\r\n"
-                    + "版本：" + 版本() + "\r\n"
+                    + "版本：" + s版本 + "（批次 " + DpUpdateCore.当前批次 + "）\r\n"
                     + "宿主：" + 环境信息() + "\r\n\r\n"
                     + "配置：" + DpCostStore.参数路径() + "\r\n"
                     + "日志：" + DpCostLog.日志路径();
