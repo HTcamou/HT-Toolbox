@@ -199,6 +199,8 @@ New-ItemProperty -Path $启动键 -Name "(default)" -Value 1 -PropertyType DWord
 
 $版本 = (Get-Item -LiteralPath $目标Dll).VersionInfo.FileVersion
 if ([string]::IsNullOrWhiteSpace($版本)) { $版本 = "0.0.0.0" }
+$版本段 = @($版本 -split "\.")
+if ($版本段.Count -ge 4 -and $版本段[3] -eq "0") { $版本 = ($版本段[0..2] -join ".") }
 $图标值 = if (Test-Path -LiteralPath $图标) { $图标 } else { "$目标Dll,0" }
 $卸载键值 = ('"{0}" /c ""{1}""' -f (Join-Path $env:WINDIR "System32\cmd.exe"), $卸载命令)
 $大小 = [int](((Get-ChildItem -LiteralPath $产品目录 -Recurse -File | Measure-Object -Property Length -Sum).Sum) / 1KB)

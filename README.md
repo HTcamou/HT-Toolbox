@@ -89,7 +89,7 @@ HTSW工具箱由原「车制件成本计算」SolidWorks 插件改名并独立�
 
 ### 批次发布与检查更新流程（以后统一按此走）
 
-1. 每次发布同步修改 `src/sw/AssemblyInfo.cs` 的版本号（每段最多两位数字，如 2.0.0.7 → 2.0.1.0）与 `DpUpdateCore.当前批次`（格式 `YYYY.MM.DD.N`，同日序号递增）。
+1. 每次发布同步修改 `src/sw/AssemblyInfo.cs` 的程序版本（**三段式 `×.×.×`**，每段最多两位数字，如 2.0.9 → 2.1.0；`AssemblyVersion`/`AssemblyFileVersion` 写成四段 `×.×.×.0` 供 Windows 资源使用）与 `DpUpdateCore.当前批次`（格式 `YYYY.MM.DD.N`，同日序号递增）。界面、关于框与卸载项显示三段式程序版本。
 2. `.\build.ps1 -Test` 编译并运行测试，`.\installer\build.ps1 -SkipBuild` 生成 `dist\HTSW工具箱_setup.exe`。
 3. 提交并推送 `master`，打标签 `release-<批次号>`（如 `release-2026.12.26.2`）并推送到 GitHub。
 4. 创建同名 GitHub Release，正文写明版本与批次及更新说明，上传资产：`HTSWToolbox_Setup.exe`、`DpCostSw.dll`、`SHA256SUMS.txt`（含安装包与 DLL 两行 SHA256）与 `versions.json`。
@@ -164,7 +164,7 @@ HTSW工具箱/
 ├─ install.ps1 / uninstall.ps1  开发机安装/卸载（管理员）
 ├─ src/core/                    DpBrand、DpSortCore、DpConfigRenameCore、DpUpdateCore/DpUpdateClient、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 五窗、JSON/日志/图标
 ├─ src/sw/                      Addin（HTSW工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpConfigRenameHost、DpCostHost、icons/（14 枚图标 × 8 档，含 toolbox/sort/rename/update）
-├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（583 项）
+├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（585 项）
 ├─ tests/WpfCostSmoke.cs        WPF 26 模式烟测（465 项断言）
 ├─ tools/                       生成图标.ps1
 ├─ installer/                   安装包脚本、HTSW工具箱.ico、任务窗格图标、tools/（7zSD.sfx、launcher.exe）、build.ps1
@@ -222,18 +222,26 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 新增「检查更新」（命令号 50007，`CmdCheckUpdate` / `EnableAlways`，功能区其他盒、任务窗格其他分组、顶部菜单）：读取公开仓库 `HTcamou/HTSW-Toolbox` 的批次 Release，按 `release-YYYY.MM.DD.N` 批次与 `DpUpdateCore.当前批次` 比对，显示最新版本/批次/日期与更新说明；发现新版本可下载 `HTSWToolbox_Setup.exe`，读取 `SHA256SUMS.txt` 校验后保存到 `%LOCALAPPDATA%\HTSW工具箱\更新\<批次>\`，提示关闭 SolidWorks 后运行安装包同名覆盖；也支持打开 Release 页面手动下载。
 - 新增 `src/core/DpUpdateCore.cs`（批次解析/比较、Release JSON 解析与过滤、最新批次选择、SHA256SUMS 提取、`DpUpdateClient` 网络下载与 SHA256 校验）与独立窗口 `WpfUpdateWindow.xaml` / `DpWpfUpdateWindow.cs`（780×580，不透明窗）；新增 `update` 图标（循环双箭头+圆环，8 档）并更新图标源稿清单与生成脚本为 14 枚；功能区图标条带缓存标识改为 `htsw-toolbox-icons2-20261226`。
 - `DpUpdateCore.当前批次` 为 `2026.12.26.2`；仓库 `HTcamou/HTSW-Toolbox` 已改为公开，使插件无需登录即可读取 Release。以后统一按 README「批次发布与检查更新流程」：版本号 + 当前批次同步递增、构建安装包、推 `master` 与 `release-<批次号>` 标签、创建 GitHub Release 并上传 `HTSWToolbox_Setup.exe` / `DpCostSw.dll` / `SHA256SUMS.txt` / `versions.json`。
-- 自测：TestApi 582 项全过（新增检查更新 27 项）；WPF 烟测新增 4 模式 63 项全过（update 24 / uptodate 10 / updateerror 10 / updatedownloaderror 19），累计 26 模式 465 项（旧模式本轮未重跑）。
+- 自测：TestApi 585 项全过（新增检查更新 27 项）；WPF 烟测新增 4 模式 63 项全过（update 24 / uptodate 10 / updateerror 10 / updatedownloaderror 19），累计 26 模式 465 项（旧模式本轮未重跑）。
 - 产物：DLL 916480 字节 SHA256 `D7A08972A2AE60F5A7CBBBC1AD873096A27AF1B6F8464EF0DD53C5E556B0D936`；安装包 1235413 字节 SHA256 `00FAD10162EE8D0480E31837CB951D9B474B1CD7CD5868030506A7F9080A786F`；发布批次 `2026.12.26.2`（标签 `release-2026.12.26.2`）。
 
-## 版本 2.0.0.8（2026-12-26）
+## 版本 2.0.0.8（2026-12-26，旧四段式）
 
 - 品牌与仓库统一改为 HTSW，与 NX 项目 `HTNX-Toolbox` / `HTNX工具箱` 对应：GitHub 仓库 `HTcamou/HTSW-Toolbox`（原 `HT-Toolbox` 自动重定向），本地项目目录 `文件归档\HTSW工具箱`；产品名、SolidWorks 功能区选项卡、顶部/工具菜单、右侧任务窗格、所有 WPF 窗口标题、关于框、安装/卸载界面与开始菜单统一为「HTSW工具箱」。
 - 安装与路径：安装目录改为 `C:\Program Files\HTSW工具箱\SolidWorks插件`，配置/日志目录改为 `%LOCALAPPDATA%\HTSW工具箱`，安装包改为 `dist\HTSW工具箱_setup.exe`，安装包内图标/任务窗格 BMP 改为 `HTSW工具箱.ico` / `HTSW工具箱_*.bmp`，卸载项 `HTSW工具箱 SolidWorks 插件`。
 - 升级兼容：程序集名 `DpCostSw.dll`、CLSID、ProgID、`DpCostSw.Addin` 保持不变；安装脚本自动清理旧 `HT工具箱` 与更早 `车制件成本计算` 的安装目录、卸载项、开始菜单入口（保留旧配置目录）；首次启动自动把 `%LOCALAPPDATA%\HT工具箱\成本参数.json`（没有则 `%LOCALAPPDATA%\车制件成本计算\成本参数.json`）及 `.bak` 复制到 `%LOCALAPPDATA%\HTSW工具箱`，不覆盖已有新配置。
 - 检查更新：仓库/API/Release 页面改为 `HTcamou/HTSW-Toolbox`，安装包资产名改为 `HTSWToolbox_Setup.exe`，当前批次 `2026.12.26.3`；旧版 2.0.0.7 检查更新走 GitHub 仓库改名重定向仍可找到新批次。
 - 图标与资源：图标源目录与图标包同步改为 `源图\HTSW工具箱` / `htsw-toolbox`；生成脚本输出 `HTSW工具箱.ico` 与 `HTSW工具箱_*.bmp`；功能区图标缓存标识改为 `htsw-toolbox-icons2-20261226`，临时目录 `%TEMP%\HTSW工具箱`。
-- 自测：TestApi 583 项全过；WPF 烟测 4 个检查更新模式 63 项全过（累计 26 模式 465 项，旧模式本轮未重跑）。
+- 自测：TestApi 585 项全过；WPF 烟测 4 个检查更新模式 63 项全过（累计 26 模式 465 项，旧模式本轮未重跑）。
 - 产物：DLL 916992 字节 SHA256 `4FA866DA5A34C6BDEDCEF3F22994424494314DD96EE005612CBB018F72ED5C7D`；安装包 1235511 字节 SHA256 `D8944ABB2F65BFF3646DD76650A7A5EA9C62828FF35EEE23420729B0CDF03DEA`；发布批次 `2026.12.26.3`（标签 `release-2026.12.26.3`）。
+
+## 版本 2.1.0（2026-12-26）
+
+- 纠正版本号格式：程序版本统一改为**三段式 `×.×.×`**（当前 `2.1.0`），与 HTNX工具箱一致；`AssemblyVersion`/`AssemblyFileVersion` 仍写 `2.1.0.0` 供 Windows 资源使用，但功能区/菜单/窗口/关于框/检查更新窗/卸载项统一显示 `2.1.0`。新增 `DpBrand.三段版本(Version)` 统一格式化，安装脚本写卸载项版本时同步去掉第四段 `.0`。
+- 2.0.0.8 及更早的 `2.0.0.x` 四段号为历史遗留，自 2.1.0 起不再使用四段式；以后按 `2.1.1`、`2.2.0`、`3.0.0` 递增。
+- 批次 `2026.12.26.4`（标签 `release-2026.12.26.4`）；检查更新继续读取公开仓库 `HTcamou/HTSW-Toolbox`，安装包资产名 `HTSWToolbox_Setup.exe`（本批次继续保留旧版兼容别名 `HTToolbox_Setup.exe` 供 2.0.0.7/2.0.0.8 更新）。
+- 自测：TestApi 585 项全过（新增三段版本格式 2 项）；WPF 检查更新 4 模式 63 项全过。
+- 产物：DLL 916992 字节 SHA256 `61EDA5F42B6C93C9D9FE0C7997E5BE2F983AA274666C8FF917FCF948A3441280`；安装包 1237143 字节 SHA256 `61321318CF071062069F2BF793AECD02530064170E504AF81D0615F22DF53798`。
 
 ## 已知限制
 

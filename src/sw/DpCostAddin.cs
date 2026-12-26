@@ -334,10 +334,9 @@ namespace DpCostSw
         {
             try
             {
-                string s版本 = Assembly.GetExecutingAssembly().GetName().Version.ToString();
-                return s版本;
+                return DpBrand.三段版本(Assembly.GetExecutingAssembly().GetName().Version);
             }
-            catch { return "2.0.0.0"; }
+            catch { return "2.1.0"; }
         }
 
         string 环境信息()

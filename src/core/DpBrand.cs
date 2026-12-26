@@ -15,5 +15,13 @@ namespace DpCostSw
         {
             return string.IsNullOrEmpty(s页面) ? 产品名 : 产品名 + " / " + s页面;
         }
+
+        // 程序版本统一按三段式 ×.×.× 展示；程序集/文件版本仍保留四段（构建号 0）供 Windows 资源使用。
+        public static string 三段版本(System.Version 版本)
+        {
+            if (版本 == null) return "";
+            int i构建 = 版本.Build < 0 ? 0 : 版本.Build;
+            return 版本.Major.ToString() + "." + 版本.Minor.ToString() + "." + i构建.ToString();
+        }
     }
 }

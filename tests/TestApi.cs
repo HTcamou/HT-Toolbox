@@ -1474,7 +1474,7 @@ namespace DpCostSw
 
         static void 测检查更新()
         {
-            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.26.3");
+            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.26.4");
             串("更新 批次解析 release", DpUpdateCore.解析批次("release-2026.12.26.1"), "2026.12.26.1");
             串("更新 批次解析补零", DpUpdateCore.解析批次("2026.2.3.4"), "2026.02.03.4");
             串("更新 批次解析拒绝非法", DpUpdateCore.解析批次("release-2026.13.01.1"), "");
@@ -1491,7 +1491,7 @@ namespace DpCostSw
             string sJson = @"[
               {""tag_name"":""release-2026.12.26.1"",""name"":""HTSW工具箱 2.0.0.6（发布批次 2026.12.26.1）"",""draft"":false,""prerelease"":false,""body"":""旧批次说明"",""html_url"":""https://github.com/HTcamou/HTSW-Toolbox/releases/tag/release-2026.12.26.1"",""published_at"":""2026-12-26T08:00:00Z"",""assets"":[{""name"":""HTSWToolbox_Setup.exe"",""browser_download_url"":""https://example.test/old/HTSWToolbox_Setup.exe"",""size"":100}]},
               {""tag_name"":""release-2026.12.26.2"",""name"":""HTSW工具箱 2.0.0.7（发布批次 2026.12.26.2）"",""draft"":false,""prerelease"":false,""body"":""新增检查更新"",""html_url"":""https://github.com/HTcamou/HTSW-Toolbox/releases/tag/release-2026.12.26.2"",""published_at"":""2026-12-26T10:00:00Z"",""assets"":[{""name"":""HTSWToolbox_Setup.exe"",""browser_download_url"":""https://example.test/new/HTSWToolbox_Setup.exe"",""size"":200},{""name"":""SHA256SUMS.txt"",""browser_download_url"":""https://example.test/new/SHA256SUMS.txt"",""size"":80}]},
-              {""tag_name"":""release-2026.12.26.3"",""name"":""HTSW工具箱 2.0.0.8 草稿"",""draft"":true,""prerelease"":false,""body"":""草稿""},
+              {""tag_name"":""release-2026.12.26.4"",""name"":""HTSW工具箱 2.0.0.8 草稿"",""draft"":true,""prerelease"":false,""body"":""草稿""},
               {""tag_name"":""release-2026.12.26.9"",""name"":""HTSW工具箱 2.0.0.9 预发布"",""draft"":false,""prerelease"":true,""body"":""预发布""},
               {""tag_name"":""v2026.12.27"",""name"":""非批次标签"",""draft"":false,""prerelease"":false,""body"":""忽略""}
             ]";
@@ -1511,7 +1511,7 @@ namespace DpCostSw
             真("更新 同批次无更新", r无更新.成功 && !r无更新.有更新 && r无更新.最新发布 != null);
             DpUpdateCheckResult r有更新 = DpUpdateCore.检查发布(sJson, "2.0.0.6", "2026.12.26.1");
             真("更新 旧批次有更新", r有更新.成功 && r有更新.有更新 && r有更新.最新发布.批次 == "2026.12.26.2");
-            DpUpdateCheckResult r更高 = DpUpdateCore.检查发布(sJson, "2.0.0.8", "2026.12.27.1");
+            DpUpdateCheckResult r更高 = DpUpdateCore.检查发布(sJson, "2.1.0", "2026.12.27.1");
             真("更新 本地高于在线无更新", r更高.成功 && !r更高.有更新);
             DpUpdateCheckResult r空 = DpUpdateCore.检查发布("[]", "2.0.0.7", "2026.12.26.2");
             真("更新 空列表失败", !r空.成功 && r空.错误.Contains("批次 Release"));
@@ -1534,6 +1534,8 @@ namespace DpCostSw
             串("窗口标题", DpBrand.窗口标题("成本测算"), "HTSW工具箱 / 成本测算");
             串("新配置目录名", DpBrand.配置目录名, "HTSW工具箱");
             串("旧配置目录名", DpBrand.旧配置目录名, "HT工具箱");
+            串("三段版本格式", DpBrand.三段版本(new Version(2, 1, 0, 0)), "2.1.0");
+            串("三段版本忽略构建号", DpBrand.三段版本(new Version(2, 1, 3, 8)), "2.1.3");
             串("最早配置目录名", DpBrand.最早配置目录名, "车制件成本计算");
 
             // 自然排序键
