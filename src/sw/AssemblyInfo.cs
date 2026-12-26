@@ -2,10 +2,10 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("HT工具箱 SolidWorks 插件")]
-[assembly: AssemblyDescription("HT工具箱：车制件与注塑件成本测算、电镀成本、行情走势与装配体零件自动排序")]
+[assembly: AssemblyDescription("HT工具箱：车制件与注塑件成本测算、电镀成本、行情走势、装配体零件自动排序与配置批量改名")]
 [assembly: AssemblyCompany("石家庄东普电子有限公司")]
 [assembly: AssemblyProduct("HT工具箱")]
 [assembly: AssemblyCopyright("Copyright © 2026")]
-[assembly: AssemblyVersion("2.0.0.5")]
-[assembly: AssemblyFileVersion("2.0.0.5")]
+[assembly: AssemblyVersion("2.0.0.6")]
+[assembly: AssemblyFileVersion("2.0.0.6")]
 [assembly: ComVisible(false)]

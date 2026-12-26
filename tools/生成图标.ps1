@@ -12,7 +12,7 @@ if ([string]::IsNullOrWhiteSpace($源目录)) {
     $源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HT工具箱"
 }
 if (-not (Test-Path -LiteralPath $源目录)) {
-    throw "找不到新图标源目录：$源目录；请先确认 图标2\源图\HT工具箱 下 12 张 1536×1536 透明 PNG 设计稿（或通过 -源目录 指定）。"
+    throw "找不到新图标源目录：$源目录；请先确认 图标2\源图\HT工具箱 下 13 张透明 PNG 设计稿（或通过 -源目录 指定）。"
 }
 foreach ($目录 in @($图标根, $核心目录, $安装器目录, $窗格目录)) {
     if (-not (Test-Path -LiteralPath $目录)) { New-Item -ItemType Directory -Path $目录 | Out-Null }
@@ -24,6 +24,7 @@ $映射 = [ordered]@{
     "cost"    = "成本计算.png"
     "params"  = "材料与参数.png"
     "sort"    = "零件自动排序.png"
+    "rename"  = "配置改名.png"
     "read"    = "图纸读取.png"
     "stock"   = "批量与料棒.png"
     "scrap"   = "废料回收.png"

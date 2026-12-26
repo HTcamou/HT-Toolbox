@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -39,6 +40,8 @@ namespace DpCostSw
             if (s模式 == "injection" || s模式 == "injectionfallback"
                 || s模式 == "injectionsettings" || s模式 == "injectionsettingsbad")
                 return 运行注塑烟测(s模式, s根);
+            if (s模式 == "configrename" || s模式 == "configrenameerror" || s模式 == "configrenameapplyerror")
+                return 运行配置改名烟测(s模式, s根);
             DpWpfCostWindow 成本窗实例 = null;
             DpWpfCostSettingsWindow 设置窗实例 = null;
             try
@@ -1198,6 +1201,378 @@ namespace DpCostSw
                 TextBlock 状态 = 根.FindName("TrendStatusText") as TextBlock;
                 SolidColorBrush 橙 = 状态 != null ? 状态.Foreground as SolidColorBrush : null;
                 真("断网走势窗 缓存状态为橙色", 橙 != null && 橙.Color == Color.FromRgb(0xB3, 0x6B, 0x00));
+            }
+        }
+
+        static void 存截图(Window w, string s截图)
+        {
+            if (string.IsNullOrEmpty(s截图) || w == null) return;
+            w.UpdateLayout();
+            RenderTargetBitmap rtb = new RenderTargetBitmap((int)Math.Ceiling(w.ActualWidth) * 2,
+                (int)Math.Ceiling(w.ActualHeight) * 2, 192, 192, PixelFormats.Pbgra32);
+            rtb.Render((Visual)w.Content);
+            PngBitmapEncoder enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(rtb));
+            using (FileStream fs = new FileStream(s截图, FileMode.Create, FileAccess.Write))
+                enc.Save(fs);
+        }
+
+        static int 取配置行数(FrameworkElement 根)
+        {
+            StackPanel p = 根 == null ? null : 根.FindName("RowsPanel") as StackPanel;
+            return p == null ? -1 : p.Children.Count;
+        }
+
+        static Grid 取配置行网格(FrameworkElement 根, int i行)
+        {
+            StackPanel p = 根 == null ? null : 根.FindName("RowsPanel") as StackPanel;
+            if (p == null || i行 < 0 || i行 >= p.Children.Count) return null;
+            Border b = p.Children[i行] as Border;
+            return b == null ? null : b.Child as Grid;
+        }
+
+        static TextBox 取行新名(FrameworkElement 根, int i行)
+        {
+            Grid g = 取配置行网格(根, i行);
+            return g != null && g.Children.Count >= 5 ? g.Children[3] as TextBox : null;
+        }
+
+        static TextBlock 取行状态框(FrameworkElement 根, int i行)
+        {
+            Grid g = 取配置行网格(根, i行);
+            return g != null && g.Children.Count >= 5 ? g.Children[4] as TextBlock : null;
+        }
+
+        static TextBlock 取行原名称框(FrameworkElement 根, int i行)
+        {
+            Grid g = 取配置行网格(根, i行);
+            return g != null && g.Children.Count >= 5 ? g.Children[2] as TextBlock : null;
+        }
+
+        static Border 取行当前徽标(FrameworkElement 根, int i行)
+        {
+            Grid g = 取配置行网格(根, i行);
+            return g != null && g.Children.Count >= 5 ? g.Children[1] as Border : null;
+        }
+
+        static string 取行状态(FrameworkElement 根, int i行)
+        {
+            TextBlock t = 取行状态框(根, i行);
+            return t == null ? "<无状态>" : (t.Text ?? "");
+        }
+
+        static string 取行原名(FrameworkElement 根, int i行)
+        {
+            TextBlock t = 取行原名称框(根, i行);
+            return t == null ? "<无原名>" : (t.Text ?? "");
+        }
+
+        static void 点按钮(FrameworkElement 根, string s名)
+        {
+            Button b = 根.FindName(s名) as Button;
+            if (b == null) { 失败("找不到按钮 " + s名); return; }
+            if (!b.IsEnabled) { 失败("按钮不可用 " + s名); return; }
+            b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        static int 运行配置改名烟测(string s模式, string s根)
+        {
+            i通过 = 0;
+            i失败 = 0;
+            模拟配置改名宿主 宿主 = new 模拟配置改名宿主("默认", "默认<派生>", "Config A", "Config B", "Alpha", "beta");
+            if (s模式 == "configrenameerror") 宿主.b读取失败 = true;
+            else if (s模式 == "configrenameapplyerror")
+            {
+                宿主 = new 模拟配置改名宿主("默认", "默认<派生>", "Config A");
+                宿主.b执行失败 = true;
+            }
+            try
+            {
+                Application o应用 = new Application();
+                DispatcherTimer o计时 = new DispatcherTimer();
+                o计时.Interval = TimeSpan.FromMilliseconds(1200);
+                o计时.Tick += delegate
+                {
+                    o计时.Stop();
+                    try
+                    {
+                        if (Application.Current.Windows.Count == 0) { 失败("没有窗口"); return; }
+                        Window w = Application.Current.Windows[0];
+                        FrameworkElement 根 = 找根(w);
+                        Console.WriteLine("窗口：" + (int)Math.Ceiling(w.ActualWidth) + "x" + (int)Math.Ceiling(w.ActualHeight));
+                        存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT"));
+                        真("配置改名窗口不透明", !w.AllowsTransparency);
+                        if (s模式 == "configrename") 断言配置改名主窗(w, 根, 宿主);
+                        else if (s模式 == "configrenameerror") 断言配置改名读取失败(w, 根);
+                        else 断言配置改名应用失败(w, 根, 宿主);
+                        存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT2"));
+                    }
+                    catch (Exception ex)
+                    {
+                        失败("配置改名烟测回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                    }
+                    try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); }
+                    catch { }
+                };
+                o计时.Start();
+                using (DpWpfConfigRenameWindow 窗 = new DpWpfConfigRenameWindow(宿主))
+                    窗.ShowDialog();
+                Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
+                Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
+                try { Directory.Delete(s根, true); } catch { }
+                return i失败 == 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("结果：失败\r\n" + ex);
+                return 1;
+            }
+        }
+
+        static void 断言配置改名主窗(Window w, FrameworkElement 根, 模拟配置改名宿主 宿主)
+        {
+            string s标题 = 取文本(根, "DocTitleText");
+            真("配置改名 文档标题显示", s标题.Contains("PDS120"));
+            串("配置改名 配置数量显示", 取文本(根, "ConfigCountText"), "共 6 个配置");
+            串("配置改名 活动配置显示", 取文本(根, "ActiveConfigText"), "当前：默认");
+            Border 活动徽标 = 根.FindName("ActiveBadge") as Border;
+            真("配置改名 活动徽标可见", 活动徽标 != null && 活动徽标.Visibility == Visibility.Visible);
+            真("配置改名 列出全部六行", 取配置行数(根) == 6);
+            真("配置改名 初始状态未修改", 取行状态(根, 0) == "未修改" && 取行状态(根, 5) == "未修改");
+            真("配置改名 初始原名称显示", 取行原名(根, 2) == "Config A");
+            真("配置改名 初始标记当前配置", 取行当前徽标(根, 0).Visibility == Visibility.Visible
+                && 取行当前徽标(根, 1).Visibility == Visibility.Collapsed);
+            Button 应用 = 根.FindName("ApplyButton") as Button;
+            真("配置改名 初始应用改名禁用", 应用 != null && !应用.IsEnabled);
+            真("配置改名 初始页脚无待改", 取文本(根, "FooterStatusText").Contains("没有需要改名"));
+
+            // 查找替换、加前后缀
+            ((TextBox)根.FindName("FindBox")).Text = "Config";
+            ((TextBox)根.FindName("ReplaceBox")).Text = "型号";
+            点按钮(根, "ReplaceButton");
+            真("配置改名 查找替换后新名", 取行新名(根, 2) != null && 取行新名(根, 2).Text == "型号 A"
+                && 取行新名(根, 3).Text == "型号 B");
+            真("配置改名 查找替换后状态待改", 取行状态(根, 2) == "待改名" && 取行状态(根, 0) == "未修改");
+            真("配置改名 查找替换后应用可用", 应用.IsEnabled);
+            真("配置改名 查找替换后页脚", 取文本(根, "FooterStatusText").Contains("更新 2 个"));
+
+            ((TextBox)根.FindName("PrefixBox")).Text = "P_";
+            点按钮(根, "PrefixButton");
+            真("配置改名 加前缀后新名", 取行新名(根, 0).Text == "P_默认" && 取行新名(根, 5).Text == "P_beta");
+            真("配置改名 加前缀后全部待改", 取行状态(根, 0) == "待改名" && 取行状态(根, 5) == "待改名");
+            ((TextBox)根.FindName("SuffixBox")).Text = "_V1";
+            点按钮(根, "SuffixButton");
+            真("配置改名 加后缀后新名", 取行新名(根, 2).Text == "P_型号 A_V1");
+            真("配置改名 加后缀后页脚", 取文本(根, "FooterStatusText").Contains("6 个配置"));
+
+            // 重名 / 空名 / 非法字符校验与拦截
+            取行新名(根, 1).Text = 取行新名(根, 0).Text;
+            真("配置改名 重名两行均标红状态", 取行状态(根, 0) == "名称重复" && 取行状态(根, 1) == "名称重复");
+            真("配置改名 重名时应用禁用", !应用.IsEnabled);
+            真("配置改名 重名页脚提示", 取文本(根, "FooterStatusText").Contains("配置名重复"));
+            TextBlock 状态0 = 取行状态框(根, 0);
+            SolidColorBrush 红刷 = 状态0 == null ? null : 状态0.Foreground as SolidColorBrush;
+            真("配置改名 错误状态为红色", 红刷 != null && 红刷.Color == Color.FromRgb(0xC9, 0x3E, 0x3E));
+
+            取行新名(根, 1).Text = "P_默认<派生>_V1";
+            取行新名(根, 2).Text = "";
+            真("配置改名 UI 名称为空拦截", 取行状态(根, 2) == "名称为空" && !应用.IsEnabled
+                && 取文本(根, "FooterStatusText").Contains("不能为空"));
+            取行新名(根, 2).Text = "A/B";
+            真("配置改名 UI 非法字符拦截", 取行状态(根, 2) == "非法字符" && !应用.IsEnabled
+                && 取文本(根, "FooterStatusText").Contains("不能包含"));
+            取行新名(根, 2).Text = "P_型号 A_V1";
+            真("配置改名 改回合法后恢复可应用", 取行状态(根, 2) == "待改名" && 应用.IsEnabled);
+
+            // 恢复原名
+            点按钮(根, "ResetButton");
+            真("配置改名 恢复原名内容", 取行新名(根, 0).Text == "默认" && 取行新名(根, 2).Text == "Config A"
+                && 取行新名(根, 1).Text == "默认<派生>");
+            真("配置改名 恢复原名状态", 取行状态(根, 0) == "未修改" && 取行状态(根, 2) == "未修改");
+            真("配置改名 恢复原名后应用禁用", !应用.IsEnabled);
+            真("配置改名 恢复原名页脚", 取文本(根, "FooterStatusText").Contains("恢复"));
+
+            // 表格逐行改：互换 Config A 与 Config B
+            取行新名(根, 2).Text = "Config B";
+            取行新名(根, 3).Text = "Config A";
+            真("配置改名 逐行互换后状态", 取行状态(根, 2) == "待改名" && 取行状态(根, 3) == "待改名"
+                && 取文本(根, "FooterStatusText").Contains("待改名 2 个"));
+            真("配置改名 逐行互换后可应用", 应用.IsEnabled);
+            点按钮(根, "ApplyButton");
+            真("配置改名 逐行互换已执行一次", 宿主.i执行次数 == 1);
+            真("配置改名 逐行互换宿主最终名", 宿主.l配置名[2] == "Config B" && 宿主.l配置名[3] == "Config A"
+                && 宿主.l配置名[0] == "默认");
+            真("配置改名 应用后表格原名刷新", 取行原名(根, 2) == "Config B" && 取行原名(根, 3) == "Config A");
+            真("配置改名 应用后表格新名保持", 取行新名(根, 2).Text == "Config B");
+            真("配置改名 应用后状态已改名未保存", 取行状态(根, 2) == "已改名（未保存）"
+                && 取行状态(根, 3) == "已改名（未保存）" && 取行状态(根, 0) == "未修改");
+            真("配置改名 应用后按钮禁用", !应用.IsEnabled);
+            真("配置改名 应用后页脚提示手动保存", 取文本(根, "FooterStatusText").Contains("已改名 2 个")
+                && 取文本(根, "FooterStatusText").Contains("手动保存"));
+
+            // 第二轮：批量加前缀并应用，活动配置随改名同步
+            ((TextBox)根.FindName("PrefixBox")).Text = "N_";
+            点按钮(根, "PrefixButton");
+            真("配置改名 第二轮待改六项", 取文本(根, "FooterStatusText").Contains("6 个配置加上前缀")
+                && 应用.IsEnabled && 取行状态(根, 0) == "待改名" && 取行状态(根, 2) == "待改名");
+            点按钮(根, "ApplyButton");
+            真("配置改名 第二轮执行成功", 宿主.i执行次数 == 2 && 宿主.l配置名[0] == "N_默认"
+                && 宿主.l配置名[2] == "N_Config B");
+            串("配置改名 第二轮后活动配置更新", 取文本(根, "ActiveConfigText"), "当前：N_默认");
+            真("配置改名 第二轮后当前徽标仍仅第一行", 取行当前徽标(根, 0).Visibility == Visibility.Visible
+                && 取行当前徽标(根, 1).Visibility == Visibility.Collapsed);
+            真("配置改名 第二轮后全部状态已改", 取行状态(根, 0) == "已改名（未保存）"
+                && 取行状态(根, 5) == "已改名（未保存）");
+            真("配置改名 第二轮后页脚六项", 取文本(根, "FooterStatusText").Contains("已改名 6 个"));
+            真("配置改名 第二轮后按钮禁用", !应用.IsEnabled);
+        }
+
+        static void 断言配置改名读取失败(Window w, FrameworkElement 根)
+        {
+            串("配置改名失败 标题", 取文本(根, "DocTitleText"), "未能读取当前文档的配置");
+            串("配置改名失败 数量清空", 取文本(根, "ConfigCountText"), "");
+            Border 活动徽标 = 根.FindName("ActiveBadge") as Border;
+            真("配置改名失败 活动徽标隐藏", 活动徽标 != null && 活动徽标.Visibility == Visibility.Collapsed);
+            真("配置改名失败 无配置行", 取配置行数(根) == 0);
+            真("配置改名失败 规则禁用", !((TextBox)根.FindName("FindBox")).IsEnabled
+                && !((TextBox)根.FindName("ReplaceBox")).IsEnabled
+                && !((TextBox)根.FindName("PrefixBox")).IsEnabled
+                && !((TextBox)根.FindName("SuffixBox")).IsEnabled
+                && !((Button)根.FindName("ReplaceButton")).IsEnabled
+                && !((Button)根.FindName("PrefixButton")).IsEnabled
+                && !((Button)根.FindName("SuffixButton")).IsEnabled
+                && !((Button)根.FindName("ResetButton")).IsEnabled
+                && !((Button)根.FindName("ApplyButton")).IsEnabled);
+            真("配置改名失败 页脚显示原因", 取文本(根, "FooterStatusText").Contains("当前文档没有读到配置"));
+            TextBlock 页脚 = 根.FindName("FooterStatusText") as TextBlock;
+            SolidColorBrush 红刷 = 页脚 == null ? null : 页脚.Foreground as SolidColorBrush;
+            真("配置改名失败 页脚为红色", 红刷 != null && 红刷.Color == Color.FromRgb(0xC9, 0x3E, 0x3E));
+        }
+
+        static void 断言配置改名应用失败(Window w, FrameworkElement 根, 模拟配置改名宿主 宿主)
+        {
+            真("配置改名失败恢复 初始三行", 取配置行数(根) == 3 && 取行状态(根, 0) == "未修改");
+            ((TextBox)根.FindName("FindBox")).Text = "Config";
+            ((TextBox)根.FindName("ReplaceBox")).Text = "型号";
+            点按钮(根, "ReplaceButton");
+            Button 应用 = 根.FindName("ApplyButton") as Button;
+            真("配置改名失败恢复 规则后待改", 取行状态(根, 2) == "待改名" && 应用.IsEnabled);
+            点按钮(根, "ApplyButton");
+            真("配置改名失败恢复 首次执行失败", 宿主.i执行次数 == 1 && 宿主.l配置名[2] == "Config A");
+            真("配置改名失败恢复 页脚报告失败并刷新", 取文本(根, "FooterStatusText").Contains("模拟改名失败")
+                && 取文本(根, "FooterStatusText").Contains("已刷新配置列表"));
+            真("配置改名失败恢复 列表刷新为原名", 取配置行数(根) == 3 && 取行原名(根, 2) == "Config A"
+                && 取行新名(根, 2).Text == "Config A" && 取行状态(根, 2) == "未修改");
+            真("配置改名失败恢复 应用按钮禁用", !应用.IsEnabled);
+            TextBlock 页脚 = 根.FindName("FooterStatusText") as TextBlock;
+            SolidColorBrush 红刷 = 页脚 == null ? null : 页脚.Foreground as SolidColorBrush;
+            真("配置改名失败恢复 页脚为红色", 红刷 != null && 红刷.Color == Color.FromRgb(0xC9, 0x3E, 0x3E));
+            // 排除故障后可重新应用
+            宿主.b执行失败 = false;
+            ((TextBox)根.FindName("FindBox")).Text = "Config";
+            ((TextBox)根.FindName("ReplaceBox")).Text = "型号";
+            点按钮(根, "ReplaceButton");
+            真("配置改名失败恢复 重试前可应用", 应用.IsEnabled && 取行状态(根, 2) == "待改名");
+            点按钮(根, "ApplyButton");
+            真("配置改名失败恢复 重试成功", 宿主.i执行次数 == 2 && 宿主.l配置名[2] == "型号 A");
+            真("配置改名失败恢复 成功后状态", 取行原名(根, 2) == "型号 A" && 取行状态(根, 2) == "已改名（未保存）"
+                && 取文本(根, "FooterStatusText").Contains("已改名 1 个"));
+            真("配置改名失败恢复 成功后按钮禁用", !应用.IsEnabled);
+        }
+
+        sealed class 模拟配置改名宿主 : Dp配置改名宿主
+        {
+            public string s文档名 = "PDS120-JW针基座 - 零件1";
+            public List<string> l配置名 = new List<string>();
+            public string s活动 = "";
+            public bool b读取失败 = false;
+            public string s读取错误 = "当前文档没有读到配置。";
+            public bool b执行失败 = false;
+            public int i读取次数 = 0, i执行次数 = 0;
+
+            public 模拟配置改名宿主(params string[] a配置名)
+            {
+                if (a配置名 != null)
+                {
+                    for (int i = 0; i < a配置名.Length; i++) l配置名.Add(a配置名[i]);
+                    if (l配置名.Count > 0) s活动 = l配置名[0];
+                }
+            }
+
+            public Dp配置快照 读取配置()
+            {
+                i读取次数++;
+                Dp配置快照 快 = new Dp配置快照();
+                if (b读取失败)
+                {
+                    快.b成功 = false;
+                    快.s错误 = s读取错误;
+                    return 快;
+                }
+                快.b成功 = true;
+                快.s文档名 = s文档名;
+                快.s活动配置 = s活动;
+                for (int i = 0; i < l配置名.Count; i++) 快.l配置名.Add(l配置名[i]);
+                return 快;
+            }
+
+            public Dp配置改名结果 执行改名(Dp配置快照 快照, IList<Dp配置改名项> l项)
+            {
+                i执行次数++;
+                Dp配置改名结果 r = new Dp配置改名结果();
+                Dp配置校验结果 校 = DpConfigRenameCore.校验(l项);
+                if (!校.b可执行)
+                {
+                    r.s错误 = 校.l错误.Count > 0 ? 校.l错误[0] : "没有需要改名的配置。";
+                    r.l最终配置名 = new List<string>(l配置名);
+                    r.s活动配置 = s活动;
+                    return r;
+                }
+                if (b执行失败)
+                {
+                    r.s错误 = "模拟改名失败";
+                    r.l最终配置名 = new List<string>(l配置名);
+                    r.s活动配置 = s活动;
+                    return r;
+                }
+                int i活动 = l配置名.IndexOf(s活动);
+                List<string> 当前 = new List<string>(l配置名);
+                List<Dp配置改名步骤> l步 = DpConfigRenameCore.规划改名步骤(l项,
+                    delegate { return "__SMOKE_TMP_" + Guid.NewGuid().ToString("N").Substring(0, 6); });
+                int i已 = 0;
+                for (int i = 0; i < l步.Count; i++)
+                {
+                    Dp配置改名步骤 步 = l步[i];
+                    if (步.i配置序号 < 0 || 步.i配置序号 >= 当前.Count || 当前[步.i配置序号] != 步.s从)
+                    {
+                        r.s错误 = "模拟步骤起点不匹配";
+                        r.l最终配置名 = new List<string>(l配置名);
+                        r.s活动配置 = s活动;
+                        return r;
+                    }
+                    当前[步.i配置序号] = 步.s到;
+                    if (!步.b临时) i已++;
+                }
+                for (int i = 0; i < l项.Count; i++)
+                {
+                    bool b找到 = false;
+                    for (int j = 0; j < 当前.Count; j++)
+                        if (当前[j] == (l项[i].s新名称 ?? "")) { b找到 = true; break; }
+                    if (!b找到)
+                    {
+                        r.s错误 = "模拟执行后缺少目标名：" + l项[i].s新名称;
+                        r.l最终配置名 = new List<string>(l配置名);
+                        r.s活动配置 = s活动;
+                        return r;
+                    }
+                }
+                l配置名 = 当前;
+                if (i活动 >= 0 && i活动 < l配置名.Count) s活动 = l配置名[i活动];
+                r.b成功 = true;
+                r.i已改数 = i已;
+                r.l最终配置名 = new List<string>(l配置名);
+                r.s活动配置 = s活动;
+                return r;
             }
         }
 

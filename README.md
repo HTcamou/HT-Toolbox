@@ -10,13 +10,14 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 | 成本核算 | 成本计算 | 读取当前图纸/选中零件，测算车制零件单只净成本与总价（含电镀、大盘价、走势） |
 | 成本核算 | 注塑成本 | 读取当前零件或手填几何，测算注塑件单件净成本（不含模具），并单列含模具摊销单件 |
 | 成本核算 | 材料与参数 | 车制材料库、镀种行情库、默认工艺、电镀默认参数、二道工序模板，以及注塑材料库/注塑工艺/机台费率；支持参数导入导出 |
+| 配置辅助 | 配置改名 | 列出当前零件/装配体的全部配置，查找替换、加前后缀、表格逐行改名；只改当前文件配置名，不自动保存 |
 | 装配辅助 | 零件自动排序 | 当前装配体顶级零部件按名称自然排序（移植自《零件自动排序优化》宏） |
 
 入口：
 
-- SolidWorks 顶部选项卡「HT工具箱」：成本核算功能盒（成本计算 / 注塑成本 / 材料与参数）、装配辅助、关于。
-- 右侧任务窗格「HT工具箱」：按「成本核算 / 装配辅助 / 其他」分组显示。
-- 顶部/工具菜单「HT工具箱」：成本计算、注塑成本、材料与参数、零件自动排序、关于。
+- SolidWorks 顶部选项卡「HT工具箱」：成本核算功能盒（成本计算 / 注塑成本 / 材料与参数）、配置辅助（配置改名）、装配辅助、关于。
+- 右侧任务窗格「HT工具箱」：按「成本核算 / 配置辅助 / 装配辅助 / 其他」分组显示。
+- 顶部/工具菜单「HT工具箱」：成本计算、注塑成本、材料与参数、零件自动排序、配置改名、关于。
 - 程序集名、CLSID 与安装注册标识沿用旧版，保证覆盖安装同一个加载项，不出现重复选项卡。
 
 ## 功能说明
@@ -60,6 +61,17 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 - 结束后重新读取真实模型顺序校验；未达标自动做兜底一轮；仍不达标会提示检查文件夹内/锁定/大型设计审阅模式等限制。
 - 结果框显示：顶级零部件总数、实际移动次数、排序耗时、重排耗时、重排失败次数（如有）、自动重排标记、顺序校验结果；同步写日志。无文档/非装配体/少于 2 个顶级零部件时给出明确提示。
 - 纯逻辑在 `src/core/DpSortCore.cs`（可自测），SolidWorks 调用在 `src/sw/DpSortHost.cs`。
+
+### 四、配置改名（配置辅助）
+
+入口在功能区「配置辅助」盒、任务窗格「配置辅助」分组及顶部/工具菜单（命令号 50006，`CmdRenameConfig` / `EnableRenameConfig`）；仅对当前打开的零件/装配体可用，工程图或无文档时按钮置灰。
+
+- **列出全部配置**：表格显示序号、当前配置标记、原配置名、可逐行编辑的新配置名、状态（未修改 / 待改名 / 已改名（未保存）/ 名称为空 / 非法字符 / 名称重复）；活动配置改名后「当前」标记与顶部活动配置徽标同步更新。
+- **批量规则**：查找替换（可勾选区分大小写，按字面替换，不解析正则）、加前缀、加后缀、恢复原名（只把「新配置名」恢复为当前原配置名，不撤销已应用的改名）。批量规则作用于「新配置名」，应用前仍可在表格逐行微调。
+- **校验与拦截**：拦截空白名称、`/`、`@`、换行/控制字符；查重忽略大小写（与 SolidWorks 规则一致）；任一行有错时禁用「应用改名」并在页脚提示原因，错误行标红。
+- **安全改名**：宿主使用 `IConfiguration.Name` 改名，保留配置注释/备选名/描述/BOM 标记/自定义属性/显示状态，派生子配置的父关系随父配置改名同步；名称互换或循环引用自动经临时名中转；每一步回读校验，任一步失败自动回滚已改项、刷新配置列表并保留错误提示。
+- **不自动保存**：应用改名后不保存文件，页面提示在 SolidWorks 中手动保存当前文件；不主动修改关联工程图和装配体文件，保存后请自行核对关联引用。
+- **实现**：纯逻辑在 `src/core/DpConfigRenameCore.cs`，SolidWorks 宿主在 `src/sw/DpConfigRenameHost.cs`，界面为独立窗口 `src/core/WpfConfigRenameWindow.xaml` / `DpWpfConfigRenameWindow.cs`（920×680，不透明窗 + ClearType，可按屏幕自适应）。
 
 ## 安装与升级
 
@@ -119,9 +131,9 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 
 ## 界面图标
 
-- 全部采用《图标设计需求》定稿的「图标2 · 甲·蓝底白符」12 枚图标：主标 `toolbox` 用于功能区页签/任务窗格抬头/安装包 ICO/应用图标；`cost`、`params`、`sort`、`about` 用于功能区与任务窗格按钮（`build.ps1` 嵌入 16/24/64/96/128 的 4 个命令图标、40 任务窗格图标及 64/96/128 的 `toolbox` 主图标）；`read`、`stock`、`scrap`、`turning`、`steps`、`plating`、`trend` 等延展出图保留在图标库。
-- 生成脚本 `tools\生成图标.ps1` 从 `文件归档\文件管理系统\项目图标\图标2\源图\HT工具箱\`（不进 Git）按 12 枚映射生成 12×8 档 PNG、`src\core\appicon.png`、`installer\appicon.png`、6 张任务窗格 BMP 与 `installer\HT工具箱.ico`。
-- 功能区图标条带缓存标识更新为 `ht-toolbox-icons2-20261223`，临时目录为 `%TEMP%\HT工具箱`。
+- 全部采用《图标设计需求》定稿的「图标2 · 甲·蓝底白符」图标：主标 `toolbox` 用于功能区页签/任务窗格抬头/安装包 ICO/应用图标；`cost`、`stock`、`params`、`sort`、`rename`、`about` 用于功能区与任务窗格按钮（`build.ps1` 嵌入 16/24/64/96/128 的 6 个命令图标、40 任务窗格图标及 64/96/128 的 `toolbox` 主图标）；`read`、`stock`、`scrap`、`turning`、`steps`、`plating`、`trend` 等延展出图保留在图标库；`rename` 为配置改名新图标（吊牌+铅笔，源稿 `配置改名.png`），同时用于配置改名窗标题栏图标。
+- 生成脚本 `tools\生成图标.ps1` 从 `文件归档\文件管理系统\项目图标\图标2\源图\HT工具箱\`（不进 Git）按 13 枚映射生成 13×8 档 PNG、`src\core\appicon.png`、`installer\appicon.png`、6 张任务窗格 BMP 与 `installer\HT工具箱.ico`。
+- 功能区图标条带缓存标识为 `ht-toolbox-icons2-20261224`，临时目录为 `%TEMP%\HT工具箱`。
 
 ## 目录结构
 
@@ -129,10 +141,10 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 HT工具箱/
 ├─ build.ps1                    编译 DpCostSw.dll；-Test 另编 TestApi.exe / WpfCostSmoke.exe
 ├─ install.ps1 / uninstall.ps1  开发机安装/卸载（管理员）
-├─ src/core/                    DpBrand、DpSortCore、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 三窗、JSON/日志/图标
-├─ src/sw/                      Addin（HT工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpCostHost、icons/（12 枚图标 × 8 档，含 toolbox/sort）
-├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑与配置迁移自测（422 项）
-├─ tests/WpfCostSmoke.cs        WPF 15 模式烟测（289 项断言）
+├─ src/core/                    DpBrand、DpSortCore、DpConfigRenameCore、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 四窗、JSON/日志/图标
+├─ src/sw/                      Addin（HT工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpConfigRenameHost、DpCostHost、icons/（13 枚图标 × 8 档，含 toolbox/sort/rename）
+├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名与配置迁移自测（555 项）
+├─ tests/WpfCostSmoke.cs        WPF 22 模式烟测（402 项断言）
 ├─ tools/                       生成图标.ps1
 ├─ installer/                   安装包脚本、HT工具箱.ico、任务窗格图标、tools/（7zSD.sfx、launcher.exe）、build.ps1
 ├─ README.md / 框架说明.md / versions.json
@@ -146,7 +158,7 @@ $run = "$env:TEMP\HTToolboxRun"; New-Item -ItemType Directory -Force $run | Out-
 Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 & "$run\TestApi.exe"
 & "$run\WpfCostSmoke.exe" main
-# 其余模式：fallback stock settings market plating gold area trend stale fix reload settingsbad nonrot trendcache injection injectionfallback injectionsettings injectionsettingsbad
+# 其余模式：fallback stock settings market plating gold area trend stale fix reload settingsbad nonrot trendcache injection injectionfallback injectionsettings injectionsettingsbad configrename configrenameerror configrenameapplyerror
 .\installer\build.ps1 -SkipBuild
 # 输出 dist\HT工具箱_setup.exe
 ```
@@ -175,6 +187,15 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 实网验证生意社塑料行情抓取成功（19 个品种，含 PP(拉丝) 10616.67、ABS 12150、PC 13470、PA66 17933.33、PMMA 14500、PS 10966.67 元/吨）；自测 TestApi 500 项全过；WPF 烟测 19 模式 336 项全过（新增 injection 30 / injectionfallback 6 / injectionsettings 8 / injectionsettingsbad 3）。
 - SolidWorks 2020 SP5 实机验证：v2.0.0.5 加载、功能区 3/3、任务窗格与菜单正常；打开 `PDS120-JW针基座.SLDPRT` 点击「注塑成本」自动匹配 PBT，读取体积 7.7424cm³、表面积 1.01819021dm²、包围盒 120.8×19.5×12.45mm，估算投影面积 17.667cm²、壁厚 1.520824mm、周期 16.626s、锁模力 7.11t、机台 80T/45 元/h，单件净成本 0.3720 元/只；主窗可打开注塑参数窗；已覆盖安装到本机 2.0.0.5。
 
+## 版本 2.0.0.6（2026-12-26）
+
+- 新增「配置改名」功能：只处理当前打开的零件/装配体，列出全部配置，支持查找替换（区分大小写）、加前后缀、恢复原名和表格逐行修改；仅改当前文件配置名，不自动保存，不改关联工程图/装配体。
+- 新增 `DpConfigRenameCore`（快照列表、批量规则、校验、互换/循环引用临时名步骤规划）、`DpConfigRenameHost`（`IModelDoc2.GetConfigurationNames` 读取配置、`IConfiguration.Name` 改名、回读校验、失败回滚、日志）与独立窗口 `WpfConfigRenameWindow`（920×680）。
+- 功能区新增「配置辅助」命令盒（命令号 50006，`CmdRenameConfig` / `EnableRenameConfig`，仅零件/装配体可用），任务窗格新增「配置辅助」分组，顶部菜单新增「配置改名」；新增 `rename` 图标（吊牌+铅笔，8 档）。
+- 自测：TestApi 555 项全过；WPF 烟测 22 模式 402 项全过（新增 configrename 46 / configrenameerror 8 / configrenameapplyerror 12）。
+- SolidWorks 2020 SP5 实机用临时零件验证：配置读取、全量加前后缀改名、双配置互换、仅改大小写、非法名拒绝、派生配置与父配置一起改名（父子关系保持）、配置注释/备选名/描述/BOM 标记保留。
+- 产物：DLL 833024 字节 SHA256 `09813A00CE5617A3F8820837F7891D1EC448798CC78E87B1818D39C0BCFBC9BF`；安装包 1179126 字节 SHA256 `CA2B2E0283E9D71916E0EE64D17E567A8FBABAB9254E39B3C24CB2EC2D71D290`；未覆盖安装（当时 SolidWorks 正在运行）。
+
 ## 已知限制
 
 - 0.1 档（如 Ø1.3）通常需定制采购，只做提示，不自动加价或加交期成本。
@@ -186,4 +207,5 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 零件自动排序只处理顶级零部件；文件夹内、锁定或大型设计审阅模式可能重排失败并在结果框提示；不移动子装配体内部件；不修改零件名称或属性。
 - 注塑成本第一版采用简化几何估算：投影面积按最短包围盒边与填充系数 0.75，平均壁厚按体积/表面积估算，适合报价初算，复杂结构需在界面手改投影面积、壁厚、周期等参数；材料库价、工艺参数与机台费率为默认参考值，请在「注塑参数」中按实际维护。
 - 塑料行情来源为生意社橡塑动态公开基准价，品种与上游一致才能自动匹配（POM/PBT 暂无基准价时用材料库价）；上游改版或断网时沿用上次缓存/库价；第一版暂不含压铸件成本。
+- 配置改名只处理当前打开的零件/装配体，不跨文件批量改名；改名后需在 SolidWorks 手动保存，关联工程图/装配体不会自动同步改名，保存后请自行核对引用。
 - WPF 窗口在无交互桌面会话里无法截图，烟测以控件文本与几何布局断言为准；界面观感需 SolidWorks 实机确认。

@@ -133,16 +133,19 @@ namespace DpCostSw
                         "CmdParams", "EnableAlways", "维护材料库、镀种行情库、默认工艺、电镀默认与工序模板", "");
                     int i排序 = o应用.AddMenuItem4(i, iCookie, "零件自动排序(&S)...@" + s菜单, 3,
                         "CmdSort", "EnableSort", "按名称自然排序当前装配体的顶级零部件", "");
-                    int i关于 = o应用.AddMenuItem4(i, iCookie, "关于(&A)...@" + s菜单, 4,
+                    int i改名 = o应用.AddMenuItem4(i, iCookie, "配置改名(&R)...@" + s菜单, 4,
+                        "CmdRenameConfig", "EnableRenameConfig", "列出当前零件/装配体的配置并批量改名（不自动保存）", "");
+                    int i关于 = o应用.AddMenuItem4(i, iCookie, "关于(&A)...@" + s菜单, 5,
                         "CmdAbout", "EnableAlways", "关于 " + DpBrand.产品名 + " SolidWorks 插件", "");
                     if (i计算 >= 0) 记.l项ID.Add(i计算);
                     if (i注塑 >= 0) 记.l项ID.Add(i注塑);
                     if (i参数 >= 0) 记.l项ID.Add(i参数);
                     if (i排序 >= 0) 记.l项ID.Add(i排序);
+                    if (i改名 >= 0) 记.l项ID.Add(i改名);
                     if (i关于 >= 0) 记.l项ID.Add(i关于);
                     l菜单.Add(记);
                     DpCostLog.写("菜单项（类型 " + i + "）：计算=" + i计算 + "，注塑=" + i注塑 + "，参数=" + i参数
-                        + "，排序=" + i排序 + "，关于=" + i关于);
+                        + "，排序=" + i排序 + "，配置改名=" + i改名 + "，关于=" + i关于);
                 }
                 catch (Exception ex)
                 {
@@ -239,6 +242,22 @@ namespace DpCostSw
             }
         }
 
+        public void CmdRenameConfig()
+        {
+            try
+            {
+                DpConfigRenameHost 宿主 = new DpConfigRenameHost(o应用);
+                using (DpWpfConfigRenameWindow 窗 = new DpWpfConfigRenameWindow(宿主))
+                    窗.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                DpCostLog.写("CmdRenameConfig 失败：" + ex);
+                MessageBox.Show("打开配置改名失败：" + ex.Message, DpBrand.产品名 + " - 错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
         public void CmdAbout()
         {
             try
@@ -270,6 +289,18 @@ namespace DpCostSw
                 IModelDoc2 o文档 = o应用 == null ? null : o应用.ActiveDoc as IModelDoc2;
                 if (o文档 == null) return 0;
                 return o文档.GetType() == (int)swDocumentTypes_e.swDocASSEMBLY ? 1 : 0;
+            }
+            catch { return 0; }
+        }
+
+        public int EnableRenameConfig()
+        {
+            try
+            {
+                IModelDoc2 o文档 = o应用 == null ? null : o应用.ActiveDoc as IModelDoc2;
+                if (o文档 == null) return 0;
+                int i类型 = o文档.GetType();
+                return i类型 == (int)swDocumentTypes_e.swDocPART || i类型 == (int)swDocumentTypes_e.swDocASSEMBLY ? 1 : 0;
             }
             catch { return 0; }
         }

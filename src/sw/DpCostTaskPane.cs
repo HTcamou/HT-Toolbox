@@ -79,6 +79,11 @@ namespace DpCostSw
                 参数.Click += delegate { 调用(o插件.CmdParams); };
                 布局.Controls.Add(建分组("成本核算", new Button[] { 计算, 注塑, 参数 }));
 
+                // ---- 配置辅助 ----
+                Button 改名 = 建按钮("配置改名", "列出当前零件/装配体的全部配置，支持查找替换、加前后缀和逐行改名（不自动保存）", "rename");
+                改名.Click += delegate { 调用(o插件.CmdRenameConfig); };
+                布局.Controls.Add(建分组("配置辅助", new Button[] { 改名 }));
+
                 // ---- 装配辅助 ----
                 Button 排序 = 建按钮("零件自动排序", "按名称自然排序当前装配体的顶级零部件", "sort");
                 排序.Click += delegate { 调用(o插件.CmdSort); };
@@ -91,11 +96,11 @@ namespace DpCostSw
 
                 Label 提示 = new Label
                 {
-                    Text = "成本只读测算，不改图纸属性；\r\n注塑成本自动估算投影面积/壁厚，可手改。",
+                    Text = "成本只读测算，不改图纸属性；\r\n注塑成本自动估算投影面积/壁厚，可手改；\r\n配置改名只改当前打开文件，不自动保存。",
                     ForeColor = Color.DimGray,
                     AutoSize = false,
                     Width = 282,
-                    Height = 42,
+                    Height = 58,
                     Margin = new Padding(2, 4, 0, 0)
                 };
                 布局.Controls.Add(提示);

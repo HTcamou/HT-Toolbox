@@ -53,6 +53,7 @@ namespace DpCostSw
                 测大盘();
                 测参数存储();
                 测注塑成本();
+                测配置改名();
                 测本轮修复();
                 测排序与品牌();
             }
@@ -1108,6 +1109,166 @@ namespace DpCostSw
                 Environment.SetEnvironmentVariable("DPCOST_CONFIG_DIR", s旧配置);
                 try { Directory.Delete(s根, true); } catch { }
             }
+        }
+
+        static Dp配置快照 造配置快照(string s活动, params string[] a配置)
+        {
+            Dp配置快照 快 = new Dp配置快照();
+            快.b成功 = true;
+            快.s文档名 = "测试零件.SLDPRT";
+            快.s活动配置 = s活动;
+            for (int i = 0; i < a配置.Length; i++) 快.l配置名.Add(a配置[i]);
+            return 快;
+        }
+
+        static void 测配置改名()
+        {
+            // 1) 从快照列出全部配置，只标记活动配置。
+            Dp配置快照 快 = 造配置快照("默认", "默认", "默认<派生>", "配置 1", "配置 2", "Alpha", "beta");
+            List<Dp配置改名项> l = DpConfigRenameCore.从快照(快);
+            真("配置改名 从快照数量", l.Count == 6);
+            真("配置改名 从快照新名等于原名", l[2].s新名称 == "配置 1" && l[5].s新名称 == "beta");
+            真("配置改名 只标记活动配置", l[0].b当前配置 && !l[1].b当前配置 && !l[5].b当前配置);
+            真("配置改名 空快照返回空列表", DpConfigRenameCore.从快照(null).Count == 0);
+
+            // 2) 查找替换：忽略大小写/区分大小写、字面替换（$ 不展开）。
+            int n = DpConfigRenameCore.应用查找替换(l, "配置", "型号", false);
+            真("配置改名 替换命中数", n == 2);
+            串("配置改名 替换第1项", l[2].s新名称, "型号 1");
+            串("配置改名 替换第2项", l[3].s新名称, "型号 2");
+            真("配置改名 大小写不敏感", DpConfigRenameCore.应用查找替换(l, "alpha", "ALPHA", false) == 1);
+            串("配置改名 alpha→ALPHA", l[4].s新名称, "ALPHA");
+            真("配置改名 大小写敏感不命中", DpConfigRenameCore.应用查找替换(l, "Beta", "ZZZ", true) == 0);
+            串("配置改名 beta 保持", l[5].s新名称, "beta");
+            真("配置改名 大小写敏感命中", DpConfigRenameCore.应用查找替换(l, "beta", "BETA", true) == 1);
+            串("配置改名 beta→BETA", l[5].s新名称, "BETA");
+            真("配置改名 空查找不修改", DpConfigRenameCore.应用查找替换(l, "", "X", false) == 0);
+            Dp配置改名项 项字面 = new Dp配置改名项();
+            项字面.s原名称 = "A"; 项字面.s新名称 = "A$1B";
+            真("配置改名 替换串中的 $ 按字面", DpConfigRenameCore.替换文本("A$1B", "A", "Z", false) == "Z$1B");
+            // 非重叠匹配：AAA 中替换 AA -> X 得到 XA。
+            串("配置改名 替换非重叠", DpConfigRenameCore.替换文本("AAAA", "AA", "X", false), "XX");
+
+            // 3) 前缀 / 后缀 / 恢复原名。
+            Dp配置改名项 l3项 = new Dp配置改名项();
+            l3项.s原名称 = "A"; l3项.s新名称 = "A";
+            List<Dp配置改名项> l3 = new List<Dp配置改名项> { l3项 };
+            真("配置改名 加前缀", DpConfigRenameCore.应用前缀(l3, "P_") == 1);
+            串("配置改名 加前缀结果", l3[0].s新名称, "P_A");
+            真("配置改名 加后缀", DpConfigRenameCore.应用后缀(l3, "_S") == 1);
+            串("配置改名 加后缀结果", l3[0].s新名称, "P_A_S");
+            DpConfigRenameCore.恢复原名(l3);
+            串("配置改名 恢复原名", l3[0].s新名称, "A");
+            真("配置改名 空前缀不修改", DpConfigRenameCore.应用前缀(l3, "") == 0);
+
+            // 4) 校验：空名、非法字符、前后空格允许、重名忽略大小写、待改/已改状态。
+            string s原因, s状态;
+            真("配置改名 合法名通过", DpConfigRenameCore.名称合法("  Sp  ", out s原因, out s状态));
+            真("配置改名 空名不合法", !DpConfigRenameCore.名称合法("   ", out s原因, out s状态) && s状态 == DpConfigRenameCore.s状态_名称为空);
+            真("配置改名 斜杠不合法", !DpConfigRenameCore.名称合法("A/B", out s原因, out s状态) && s状态 == DpConfigRenameCore.s状态_非法字符);
+            真("配置改名 @ 不合法", !DpConfigRenameCore.名称合法("A@B", out s原因, out s状态) && s状态 == DpConfigRenameCore.s状态_非法字符);
+            真("配置改名 换行不合法", !DpConfigRenameCore.名称合法("A\nB", out s原因, out s状态) && s状态 == DpConfigRenameCore.s状态_非法字符);
+
+            List<Dp配置改名项> l校 = DpConfigRenameCore.从快照(造配置快照("A", "A", "B", "C"));
+            Dp配置校验结果 r0 = DpConfigRenameCore.校验(l校);
+            真("配置改名 初始无错不可执行", r0.i错误数 == 0 && r0.i待改数 == 0 && !r0.b可执行);
+            真("配置改名 初始状态未修改", l校[0].s状态 == DpConfigRenameCore.s状态_未修改 && !l校[0].b有错误);
+            l校[1].s新名称 = "A"; // B -> A 与 A 重复
+            l校[2].s新名称 = "c"; // C -> c 仅大小写变化，允许
+            Dp配置校验结果 r1 = DpConfigRenameCore.校验(l校);
+            真("配置改名 重名忽略大小写标记两行", r1.i错误数 == 1 && l校[0].b有错误 && l校[1].b有错误
+                && l校[0].s状态 == DpConfigRenameCore.s状态_名称重复 && l校[1].s状态 == DpConfigRenameCore.s状态_名称重复);
+            真("配置改名 有错不可执行", !r1.b可执行 && r1.i待改数 == 1 && l校[2].s状态 == DpConfigRenameCore.s状态_待改名);
+            l校[1].s新名称 = "B"; l校[2].s新名称 = "C";
+            l校[0].s新名称 = "  A  ";
+            Dp配置校验结果 r2 = DpConfigRenameCore.校验(l校);
+            真("配置改名 前后空格合法且待改", r2.i错误数 == 0 && r2.i待改数 == 1 && r2.b可执行
+                && l校[0].s状态 == DpConfigRenameCore.s状态_待改名);
+            l校[0].s新名称 = "A"; l校[0].b已改 = true;
+            Dp配置校验结果 r3 = DpConfigRenameCore.校验(l校);
+            真("配置改名 已改回原名显示已改名", r3.i待改数 == 0 && !r3.b可执行 && l校[0].s状态 == DpConfigRenameCore.s状态_已改名);
+            l校[0].s新名称 = ""; l校[1].s新名称 = "B/C";
+            Dp配置校验结果 r4 = DpConfigRenameCore.校验(l校);
+            真("配置改名 空名与非法字符分别报错", r4.i错误数 == 2 && l校[0].s状态 == DpConfigRenameCore.s状态_名称为空
+                && l校[1].s状态 == DpConfigRenameCore.s状态_非法字符 && r4.l错误.Count == 2);
+
+            // 5) 改名步骤规划：链式腾挪、互换、三循环、仅改大小写、临时名冲突兜底。
+            List<Dp配置改名项> l链 = DpConfigRenameCore.从快照(造配置快照("A", "A", "B", "C"));
+            l链[0].s新名称 = "B"; l链[1].s新名称 = "C"; l链[2].s新名称 = "D";
+            Dp配置校验结果 r链 = DpConfigRenameCore.校验(l链);
+            真("配置改名 链式改名校验通过", r链.i错误数 == 0 && r链.i待改数 == 3);
+            List<Dp配置改名步骤> l链步 = DpConfigRenameCore.规划改名步骤(l链, null);
+            真("配置改名 链式三步无临时名", l链步.Count == 3 && !l链步[0].b临时 && !l链步[1].b临时 && !l链步[2].b临时);
+            串("配置改名 链式先腾 C", l链步[0].s从 + ">" + l链步[0].s到, "C>D");
+            串("配置改名 链式再腾 B", l链步[1].s从 + ">" + l链步[1].s到, "B>C");
+            串("配置改名 链式最后 A", l链步[2].s从 + ">" + l链步[2].s到, "A>B");
+
+            List<Dp配置改名项> l换 = DpConfigRenameCore.从快照(造配置快照("A", "A", "B"));
+            l换[0].s新名称 = "B"; l换[1].s新名称 = "A";
+            真("配置改名 互换校验通过", DpConfigRenameCore.校验(l换).b可执行);
+            List<Dp配置改名步骤> l换步 = DpConfigRenameCore.规划改名步骤(l换,
+                delegate { return "__TMP_HT_U"; });
+            真("配置改名 互换需三步且含临时名", l换步.Count == 3 && l换步[0].b临时 && !l换步[1].b临时 && !l换步[2].b临时);
+            // 模拟执行步骤得到最终名。
+            string[] l模拟名 = new string[] { "A", "B" };
+            for (int i = 0; i < l换步.Count; i++)
+            {
+                int i项 = l换步[i].i配置序号;
+                if (l模拟名[i项] != l换步[i].s从) { i失败++; Console.WriteLine("FAIL 配置改名 互换步骤起点不匹配"); }
+                l模拟名[i项] = l换步[i].s到;
+            }
+            真("配置改名 互换最终名正确", l模拟名[0] == "B" && l模拟名[1] == "A");
+
+            List<Dp配置改名项> l循 = DpConfigRenameCore.从快照(造配置快照("A", "A", "B", "C"));
+            l循[0].s新名称 = "B"; l循[1].s新名称 = "C"; l循[2].s新名称 = "A";
+            真("配置改名 三循环校验通过", DpConfigRenameCore.校验(l循).b可执行);
+            List<Dp配置改名步骤> l循步 = DpConfigRenameCore.规划改名步骤(l循, null);
+            真("配置改名 三循环需四步且一步临时", l循步.Count == 4);
+            int i临 = 0;
+            for (int i = 0; i < l循步.Count; i++) if (l循步[i].b临时) i临++;
+            真("配置改名 三循环仅一个临时步", i临 == 1);
+            string[] l循环名 = new string[] { "A", "B", "C" };
+            for (int i = 0; i < l循步.Count; i++) l循环名[l循步[i].i配置序号] = l循步[i].s到;
+            真("配置改名 三循环最终名正确", l循环名[0] == "B" && l循环名[1] == "C" && l循环名[2] == "A");
+
+            List<Dp配置改名项> l大小 = DpConfigRenameCore.从快照(造配置快照("Alpha1", "Alpha1"));
+            l大小[0].s新名称 = "ALPHA1";
+            真("配置改名 仅改大小写校验通过", DpConfigRenameCore.校验(l大小).b可执行);
+            List<Dp配置改名步骤> l大小步 = DpConfigRenameCore.规划改名步骤(l大小, null);
+            真("配置改名 仅改大小写直接一步", l大小步.Count == 1 && !l大小步[0].b临时 && l大小步[0].s到 == "ALPHA1");
+
+            List<Dp配置改名项> l临冲 = DpConfigRenameCore.从快照(造配置快照("A", "A", "B"));
+            l临冲[0].s新名称 = "B"; l临冲[1].s新名称 = "A";
+            int i调用 = 0;
+            List<Dp配置改名步骤> l临冲步 = DpConfigRenameCore.规划改名步骤(l临冲, delegate
+            {
+                i调用++;
+                if (i调用 == 1) return "B"; // 与现有配置冲突，应丢弃
+                if (i调用 == 2) return "A/B"; // 非法，应丢弃
+                return "__TMP_OK_HT";
+            });
+            真("配置改名 临时名冲突与非法时重试", i调用 == 3 && l临冲步.Count == 3 && l临冲步[0].b临时
+                && l临冲步[0].s到 == "__TMP_OK_HT");
+
+            // 6) 全链路：从快照、规则、校验到步骤模拟。
+            Dp配置快照 快链 = 造配置快照("A", "A", "A<派生>", "B", "C", "D");
+            List<Dp配置改名项> l全 = DpConfigRenameCore.从快照(快链);
+            真("配置改名 全链路替换", DpConfigRenameCore.应用查找替换(l全, "A", "X", false) == 2);
+            真("配置改名 全链路前缀", DpConfigRenameCore.应用前缀(l全, "P-") == 5);
+            真("配置改名 全链路后缀", DpConfigRenameCore.应用后缀(l全, "_1") == 5);
+            Dp配置校验结果 r全 = DpConfigRenameCore.校验(l全);
+            真("配置改名 全链路校验通过", r全.i错误数 == 0 && r全.i待改数 == 5 && r全.b可执行);
+            List<Dp配置改名步骤> l全步 = DpConfigRenameCore.规划改名步骤(l全, null);
+            真("配置改名 全链路五步无临时", l全步.Count == 5);
+            string[] l全名 = new string[] { "A", "A<派生>", "B", "C", "D" };
+            for (int i = 0; i < l全步.Count; i++)
+            {
+                int i项 = l全步[i].i配置序号;
+                if (l全名[i项] != l全步[i].s从) { i失败++; Console.WriteLine("FAIL 配置改名 全链路步骤起点不匹配"); }
+                l全名[i项] = l全步[i].s到;
+            }
+            真("配置改名 全链路最终名", l全名[0] == "P-X_1" && l全名[1] == "P-X<派生>_1"
+                && l全名[2] == "P-B_1" && l全名[3] == "P-C_1" && l全名[4] == "P-D_1");
         }
 
         static void 测本轮修复()

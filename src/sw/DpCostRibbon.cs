@@ -8,7 +8,7 @@ using SolidWorks.Interop.sldworks;
 namespace DpCostSw
 {
     // SolidWorks CommandManager 功能区：零件/装配体/工程图各一个「HT工具箱」选项卡。
-    // 按功能类型分成多个 CommandTabBox：成本核算（成本计算、注塑成本、材料与参数）、装配辅助（零件自动排序）、其他（关于）。
+    // 按功能类型分成多个 CommandTabBox：成本核算（成本计算、注塑成本、材料与参数）、配置辅助（配置改名）、装配辅助（零件自动排序）、其他（关于）。
     public class DpCostRibbon
     {
         const int i组ID = 2001;
@@ -57,7 +57,7 @@ namespace DpCostSw
                 bool b多图标 = false;
                 try
                 {
-                    // 顺序必须与下面 AddCommandItem2 的 ImageIndex 一致：成本计算、注塑成本、材料与参数、零件自动排序、关于。
+                    // 顺序必须与下面 AddCommandItem2 的 ImageIndex 一致：成本计算、注塑成本、材料与参数、零件自动排序、配置改名、关于。
                     o组.SmallIconList = 图标列表路径(16);
                     o组.LargeIconList = 图标列表路径(24);
                     b多图标 = true;
@@ -95,9 +95,10 @@ namespace DpCostSw
                 int i图注塑 = b多图标 ? 1 : 0;
                 int i图参数 = b多图标 ? 2 : 0;
                 int i图排序 = b多图标 ? 3 : 0;
-                int i图关于 = b多图标 ? 4 : 0;
+                int i图改名 = b多图标 ? 4 : 0;
+                int i图关于 = b多图标 ? 5 : 0;
 
-                // 命令号固定：50001 成本计算 / 50002 材料与参数 / 50003 关于 / 50004 零件自动排序 / 50005 注塑成本。
+                // 命令号固定：50001 成本计算 / 50002 材料与参数 / 50003 关于 / 50004 零件自动排序 / 50005 注塑成本 / 50006 配置改名。
                 int i返回计算 = o组.AddCommandItem2("成本计算", 0,
                     "计算当前图纸（车制零件）的成本价格", "成本计算", i图计算, "CmdCost", "EnableDoc", 50001, 3);
                 int i返回注塑 = o组.AddCommandItem2("注塑成本", 1,
@@ -106,7 +107,9 @@ namespace DpCostSw
                     "维护材料库、镀种行情库、默认工艺、电镀默认与工序模板", "材料与参数", i图参数, "CmdParams", "EnableAlways", 50002, 3);
                 int i返回排序 = o组.AddCommandItem2("零件自动排序", 3,
                     "按名称自然排序当前装配体的顶级零部件", "零件自动排序", i图排序, "CmdSort", "EnableSort", 50004, 3);
-                int i返回关于 = o组.AddCommandItem2("关于", 4,
+                int i返回改名 = o组.AddCommandItem2("配置改名", 4,
+                    "列出当前零件/装配体的全部配置，支持查找替换、加前后缀和逐行改名（不自动保存）", "配置改名", i图改名, "CmdRenameConfig", "EnableRenameConfig", 50006, 3);
+                int i返回关于 = o组.AddCommandItem2("关于", 5,
                     "版本、配置位置与日志位置", "关于", i图关于, "CmdAbout", "EnableAlways", 50003, 3);
 
                 bool b激活 = o组.Activate();
@@ -114,10 +117,12 @@ namespace DpCostSw
                 int i注塑 = o组.CommandID[i返回注塑];
                 int i参数 = o组.CommandID[i返回参数];
                 int i排序 = o组.CommandID[i返回排序];
+                int i改名 = o组.CommandID[i返回改名];
                 int i关于 = o组.CommandID[i返回关于];
                 DpCostLog.写("功能区按钮ID：成本计算=" + i计算 + "，注塑成本=" + i注塑 + "，材料与参数=" + i参数
-                    + "，零件自动排序=" + i排序 + "，关于=" + i关于
-                    + "（AddCommandItem2 返回 " + i返回计算 + "/" + i返回注塑 + "/" + i返回参数 + "/" + i返回排序 + "/" + i返回关于 + "）");
+                    + "，零件自动排序=" + i排序 + "，配置改名=" + i改名 + "，关于=" + i关于
+                    + "（AddCommandItem2 返回 " + i返回计算 + "/" + i返回注塑 + "/" + i返回参数 + "/" + i返回排序
+                    + "/" + i返回改名 + "/" + i返回关于 + "）");
 
                 // 注意：这里绝不调用 SetToolbarVisibility：SW2020 下用错状态容易导致每次强制弹出或启动崩溃。
                 // 工具栏仅通过 HasToolbar=true 注册，显示状态由 SolidWorks 保存和用户在「自定义 → 工具栏」勾选。
@@ -149,9 +154,10 @@ namespace DpCostSw
                         try { o页.Active = true; }
                         catch (Exception ex) { DpCostLog.写("激活功能区页失败（类型 " + i + "）：" + ex.Message); }
 
-                        // 不同功能类型分盒放置：成本核算 / 装配辅助 / 关于。
+                        // 不同功能类型分盒放置：成本核算 / 配置辅助 / 装配辅助 / 关于。
                         bool b加成功 = true;
                         b加成功 &= 加命令盒(o页, new int[] { i计算, i注塑, i参数 }, i);
+                        b加成功 &= 加命令盒(o页, new int[] { i改名 }, i);
                         b加成功 &= 加命令盒(o页, new int[] { i排序 }, i);
                         b加成功 &= 加命令盒(o页, new int[] { i关于 }, i);
                         if (b加成功) i成功页++;
@@ -200,9 +206,9 @@ namespace DpCostSw
             }
         }
 
-        static readonly string[] s图标名 = { "cost", "stock", "params", "sort", "about" };
+        static readonly string[] s图标名 = { "cost", "stock", "params", "sort", "rename", "about" };
 
-        // 把 5 枚同尺寸 PNG 横向拼成 SolidWorks 要求的图标条带。
+        // 把 6 枚同尺寸 PNG 横向拼成 SolidWorks 要求的图标条带。
         static string 图标列表路径(int i尺寸)
         {
             string s目录 = Path.Combine(Path.GetTempPath(), DpBrand.产品名);
