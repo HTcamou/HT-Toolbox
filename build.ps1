@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$SwRoot = "C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS",
     [string]$OutDir = "",
     [switch]$Test,
@@ -117,7 +117,7 @@ $参数 = @(
 if ($Debug) { $参数 = @("/debug:full", "/define:DEBUG") + $参数 }
 else { $参数 = @("/optimize+") + $参数 }
 
-Write-Host "编译 SolidWorks x64 HT工具箱：" -ForegroundColor Cyan
+Write-Host "编译 SolidWorks x64 HTSW工具箱：" -ForegroundColor Cyan
 Write-Host "  csc  : $csc"
 Write-Host "  互操作: $引用目录"
 Write-Host "  输出  : $输出"

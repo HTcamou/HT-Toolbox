@@ -7,13 +7,13 @@ using SolidWorks.Interop.sldworks;
 
 namespace DpCostSw
 {
-    // SolidWorks CommandManager 功能区：零件/装配体/工程图各一个「HT工具箱」选项卡。
+    // SolidWorks CommandManager 功能区：零件/装配体/工程图各一个「HTSW工具箱」选项卡。
     // 按功能类型分成多个 CommandTabBox：成本核算（成本计算、注塑成本、材料与参数）、配置辅助（配置改名）、装配辅助（零件自动排序）、其他（检查更新、关于）。
     public class DpCostRibbon
     {
         const int i组ID = 2001;
         const string s页名 = DpBrand.产品名;
-        const string s图标缓存标识 = "ht-toolbox-icons2-20261226";
+        const string s图标缓存标识 = "htsw-toolbox-icons2-20261226";
 
         readonly ISldWorks o应用;
         readonly int iCookie;
@@ -50,7 +50,7 @@ namespace DpCostSw
                 }
 
                 o组.HasMenu = true;
-                // 必须注册工具栏：否则「自定义 → 工具栏」列表里不会出现 HT工具箱。
+                // 必须注册工具栏：否则「自定义 → 工具栏」列表里不会出现 HTSW工具箱。
                 // 但不要调用 SetToolbarVisibility 强制显示：否则用户关掉后每次启动又会被拉出来（且 HasToolbar=false 时调用会崩）。
                 // 工具栏默认/上次显示状态交给 SolidWorks 自己记住，用户可在自定义里按需勾选。
                 o组.HasToolbar = true;
@@ -137,8 +137,8 @@ namespace DpCostSw
                 {
                     try
                     {
-                        // 清理旧版「成本计算 / 车制件成本计算」自定义页，避免升级后残留。
-                        foreach (string s旧页 in new string[] { s页名, "成本计算", DpBrand.旧产品名 })
+                        // 清理旧版「成本计算 / 车制件成本计算 / HT工具箱」自定义页，避免升级后残留。
+                        foreach (string s旧页 in new string[] { s页名, "成本计算", DpBrand.旧产品名, DpBrand.最早产品名 })
                         {
                             try
                             {

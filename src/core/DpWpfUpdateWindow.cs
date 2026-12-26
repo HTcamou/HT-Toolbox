@@ -14,7 +14,7 @@ using System.Xml;
 
 namespace DpCostSw
 {
-    // 检查更新窗口：通过项目批次 Release 检查最新批次，下载 HTToolbox_Setup.exe 并校验 SHA256。
+    // 检查更新窗口：通过项目批次 Release 检查最新批次，下载 HTSWToolbox_Setup.exe 并校验 SHA256。
     // 更新只走批次安装包同名覆盖，插件自身不直接替换 DLL。
     public sealed class DpWpfUpdateWindow : IDisposable
     {

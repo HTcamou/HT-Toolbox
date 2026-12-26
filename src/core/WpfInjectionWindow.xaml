@@ -231,7 +231,7 @@
       <Border x:Name="TitleBar" Grid.Row="0" BorderBrush="#EEF2F7" BorderThickness="0,0,0,1">
         <Grid>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-            <TextBlock Text="HT工具箱 / 注塑成本" FontSize="13" FontWeight="SemiBold"
+            <TextBlock Text="HTSW工具箱 / 注塑成本" FontSize="13" FontWeight="SemiBold"
                        Foreground="#26354A" VerticalAlignment="Center"/>
             <TextBlock x:Name="TitleHintText" Text="单件净成本（不含模具）" FontSize="10.5" Foreground="#8B99AA"
                        VerticalAlignment="Center" Margin="10,0,0,0"/>

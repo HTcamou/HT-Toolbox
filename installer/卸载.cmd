@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
-title HT工具箱 SolidWorks 插件卸载
+title HTSW工具箱 SolidWorks 插件卸载
 net session >nul 2>&1
 if errorlevel 1 (
   echo 正在请求管理员权限...

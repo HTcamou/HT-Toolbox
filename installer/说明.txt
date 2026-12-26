@@ -1,14 +1,14 @@
-HT工具箱 · SolidWorks 插件安装包
+HTSW工具箱 · SolidWorks 插件安装包
 
 适用：SolidWorks 2020 SP5 x64，Windows 10/11 x64。
-安装目录：C:\Program Files\HT工具箱\SolidWorks插件
-配置/日志：%LOCALAPPDATA%\HT工具箱（成本参数.json、日志\插件.log）
+安装目录：C:\Program Files\HTSW工具箱\SolidWorks插件
+配置/日志：%LOCALAPPDATA%\HTSW工具箱（成本参数.json、日志\插件.log）
 
 安装前：
 1. 保存并关闭 SolidWorks。
-2. 双击 HT工具箱_setup.exe；如系统弹出 UAC，请允许管理员权限。
+2. 双击 HTSW工具箱_setup.exe；如系统弹出 UAC，请允许管理员权限。
 3. 安装完成后会停留在“安装完成”提示，确认上方结果后按任意键关闭窗口；再启动 SolidWorks。
-4. 入口：顶部「HT工具箱」选项卡、菜单「工具 > HT工具箱」，右侧任务窗格「HT工具箱」为分组入口（成本核算 / 配置辅助 / 装配辅助 / 其他）；工具栏已注册在「自定义 → 工具栏」列表，可按需勾选显示，不再每次启动强制弹出。
+4. 入口：顶部「HTSW工具箱」选项卡、菜单「工具 > HTSW工具箱」，右侧任务窗格「HTSW工具箱」为分组入口（成本核算 / 配置辅助 / 装配辅助 / 其他）；工具栏已注册在「自定义 → 工具栏」列表，可按需勾选显示，不再每次启动强制弹出。
 
 分组与功能：
 【成本核算】
@@ -28,14 +28,14 @@ HT工具箱 · SolidWorks 插件安装包
 - 零件自动排序：对当前装配体顶级零部件按名称自然排序（零件2 在 零件10 前），只移动错位件、不移动子装配体内部件；结束后自动校验，失败自动兜底一轮；结果框显示件数、移动次数、耗时与校验结果。仅装配体中可用。
 
 【其他】
-- 检查更新：从项目公开仓库的 GitHub 批次 Release（release-YYYY.MM.DD.N）读取最新批次，与当前版本/批次比对；发现新版本时可下载该批次的 HTToolbox_Setup.exe 并按 SHA256SUMS.txt 校验 SHA256。更新只走批次安装包同名覆盖，不直接替换插件 DLL；下载完成后请保存并关闭 SolidWorks，再双击安装包覆盖安装（无需卸载旧版），也可点「打开 Release 页面」手动下载。
+- 检查更新：从项目公开仓库的 GitHub 批次 Release（release-YYYY.MM.DD.N）读取最新批次，与当前版本/批次比对；发现新版本时可下载该批次的 HTSWToolbox_Setup.exe 并按 SHA256SUMS.txt 校验 SHA256。更新只走批次安装包同名覆盖，不直接替换插件 DLL；下载完成后请保存并关闭 SolidWorks，再双击安装包覆盖安装（无需卸载旧版），也可点「打开 Release 页面」手动下载。
 - 关于：显示版本号、当前发布批次、SolidWorks 宿主版本、配置与日志路径。
 
 升级兼容：
-- 从旧版「车制件成本计算」升级：同 CLSID 覆盖注册；安装程序自动清理旧安装目录、旧卸载项与旧开始菜单入口；首次运行自动把旧配置目录的参数文件复制到 %LOCALAPPDATA%\HT工具箱，不覆盖已有新配置，旧配置目录保留。
+- 从旧版「HT工具箱」或更早「车制件成本计算」升级：同 CLSID 覆盖注册；安装程序自动清理旧安装目录、旧卸载项与旧开始菜单入口；首次运行自动把旧配置目录（%LOCALAPPDATA%\HT工具箱 或 %LOCALAPPDATA%\车制件成本计算）的参数文件复制到 %LOCALAPPDATA%\HTSW工具箱，不覆盖已有新配置，旧配置目录保留。
 
 卸载：
-打开开始菜单「HT工具箱」→「卸载 HT工具箱 SolidWorks 插件」，或 Windows 设置 > 应用 → HT工具箱 SolidWorks 插件 → 卸载；也可运行 C:\Program Files\HT工具箱\卸载.cmd。卸载前请关闭 SolidWorks。卸载会删除插件注册与安装目录，保留配置与日志。
+打开开始菜单「HTSW工具箱」→「卸载 HTSW工具箱 SolidWorks 插件」，或 Windows 设置 > 应用 → HTSW工具箱 SolidWorks 插件 → 卸载；也可运行 C:\Program Files\HTSW工具箱\卸载.cmd。卸载前请关闭 SolidWorks。卸载会删除插件注册与安装目录，保留配置与日志。
 
 注意：
 - 插件联网抓取长江有色公开行情、新浪财经公开期货日线与生意社橡塑公开基准价；抓取失败保留缓存/库价/手改价，不阻塞离线测算。
@@ -43,5 +43,5 @@ HT工具箱 · SolidWorks 插件安装包
 - 镀种加工费为参考值，请按实际镀厂报价在「材料与参数」中修改；1#铬无对应期货合约，镀铬需手填金属单价。
 - 只针对车制（回转体）零件口径；棒料 0.1 档通常需定制采购，仅提示不自动加价。
 - 配置改名只处理当前打开文件，不跨文件批量改名；改名后请手动保存并自行核对关联工程图/装配体引用。
-- 检查更新需联网访问 GitHub（https://github.com/HTcamou/HT-Toolbox/releases）；网络不可用时仍可打开 Release 页面手动下载。下载安装包后不会自动关闭 SolidWorks 或自动安装，请先保存关闭 SolidWorks 再运行安装包。
+- 检查更新需联网访问 GitHub（https://github.com/HTcamou/HTSW-Toolbox/releases）；网络不可用时仍可打开 Release 页面手动下载。下载安装包后不会自动关闭 SolidWorks 或自动安装，请先保存关闭 SolidWorks 再运行安装包。
 - 锡磷青铜默认匹配佛山现货「磷铜带」源报价不含税，如按含税口径核算请手改单价。

@@ -1,4 +1,4 @@
-﻿param([string]$源目录 = "")
+param([string]$源目录 = "")
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -9,16 +9,16 @@ $核心目录 = Join-Path $插件根 "src\core"
 $安装器目录 = Join-Path $插件根 "installer"
 $窗格目录 = Join-Path $安装器目录 "任务窗格图标"
 if ([string]::IsNullOrWhiteSpace($源目录)) {
-    $源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HT工具箱"
+    $源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HTSW工具箱"
 }
 if (-not (Test-Path -LiteralPath $源目录)) {
-    throw "找不到新图标源目录：$源目录；请先确认 图标2\源图\HT工具箱 下 14 张透明 PNG 设计稿（或通过 -源目录 指定）。"
+    throw "找不到新图标源目录：$源目录；请先确认 图标2\源图\HTSW工具箱 下 14 张透明 PNG 设计稿（或通过 -源目录 指定）。"
 }
 foreach ($目录 in @($图标根, $核心目录, $安装器目录, $窗格目录)) {
     if (-not (Test-Path -LiteralPath $目录)) { New-Item -ItemType Directory -Path $目录 | Out-Null }
 }
 
-# 设计稿（1536×1536 PNG） -> 插件内部图标 id（与 图标2\ht-toolbox\png 同名）
+# 设计稿（1536×1536 PNG） -> 插件内部图标 id（与 图标2\htsw-toolbox\png 同名）
 $映射 = [ordered]@{
     "toolbox" = "主图标.png"
     "cost"    = "成本计算.png"
@@ -92,7 +92,7 @@ try {
 
     # 任务窗格六尺寸 BMP（20/32/40/64/96/128）
     foreach ($尺寸 in @(20, 32, 40, 64, 96, 128)) {
-        $路径 = Join-Path $窗格目录 ("HT工具箱_{0}.bmp" -f $尺寸)
+        $路径 = Join-Path $窗格目录 ("HTSW工具箱_{0}.bmp" -f $尺寸)
         Save-Resized $主图 $尺寸 $路径 "Bmp"
     }
 
@@ -117,7 +117,7 @@ try {
         $帧列表 += ,@($尺寸, $ms.ToArray())
         $ms.Dispose()
     }
-    $ico路径 = Join-Path $安装器目录 "HT工具箱.ico"
+    $ico路径 = Join-Path $安装器目录 "HTSW工具箱.ico"
     $fs = [System.IO.File]::Create($ico路径)
     $bw = New-Object System.IO.BinaryWriter $fs
     $bw.Write([UInt16]0)
@@ -149,4 +149,4 @@ Write-Host "  源目录 -> $源目录"
 Write-Host ("  按钮/步骤图标 {0} 尺寸 × {1} 枚 -> {2}" -f $尺寸列表.Count, $映射.Count, $图标根)
 Write-Host "  窗口图标 -> $(Join-Path $核心目录 'appicon.png')"
 Write-Host "  任务窗格 BMP 6 张 -> $窗格目录"
-Write-Host "  安装包 ICO -> $(Join-Path $安装器目录 'HT工具箱.ico')"
+Write-Host "  安装包 ICO -> $(Join-Path $安装器目录 'HTSW工具箱.ico')"

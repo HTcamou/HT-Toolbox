@@ -1,9 +1,9 @@
-# HT工具箱 · SolidWorks 插件
+# HTSW工具箱 · SolidWorks 插件
 
-独立仓库：`https://github.com/HTcamou/HT-Toolbox`（2026-12-26 起公开，便于「检查更新」免登录读取批次 Release）
-项目目录：`C:\Users\Administrator\Documents\SynologyDrive\图纸资料\文件归档\HT工具箱`
+独立仓库：`https://github.com/HTcamou/HTSW-Toolbox`（2026-12-26 起公开，便于「检查更新」免登录读取批次 Release）
+项目目录：`C:\Users\Administrator\Documents\SynologyDrive\图纸资料\文件归档\HTSW工具箱`
 
-HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建库而来，按功能类型分组，后续同类能力继续往对应分组追加：
+HTSW工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建库而来，按功能类型分组，后续同类能力继续往对应分组追加：
 
 | 分组 | 功能 | 说明 |
 | --- | --- | --- |
@@ -16,9 +16,9 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 
 入口：
 
-- SolidWorks 顶部选项卡「HT工具箱」：成本核算功能盒（成本计算 / 注塑成本 / 材料与参数）、配置辅助（配置改名）、装配辅助（零件自动排序）、其他（检查更新 / 关于）。
-- 右侧任务窗格「HT工具箱」：按「成本核算 / 配置辅助 / 装配辅助 / 其他」分组显示。
-- 顶部/工具菜单「HT工具箱」：成本计算、注塑成本、材料与参数、零件自动排序、配置改名、检查更新、关于。
+- SolidWorks 顶部选项卡「HTSW工具箱」：成本核算功能盒（成本计算 / 注塑成本 / 材料与参数）、配置辅助（配置改名）、装配辅助（零件自动排序）、其他（检查更新 / 关于）。
+- 右侧任务窗格「HTSW工具箱」：按「成本核算 / 配置辅助 / 装配辅助 / 其他」分组显示。
+- 顶部/工具菜单「HTSW工具箱」：成本计算、注塑成本、材料与参数、零件自动排序、配置改名、检查更新、关于。
 - 程序集名、CLSID 与安装注册标识沿用旧版，保证覆盖安装同一个加载项，不出现重复选项卡。
 
 ## 功能说明
@@ -36,7 +36,7 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 - **镀种行情（期货连续合约 + 本地缓存）**：镀金/镀银/镀镍/镀锡/镀锌/镀铜分别映射沪金 AU0 / 沪银 AG0 / 沪镍 NI0 / 沪锡 SN0 / 沪锌 ZN0 / 沪铜 CU0 最新日线收盘价（镀铬无对应合约，提示手填单价）。按面积计价时自动计算单价：`厚度(μm) × 密度(g/cm³) × 0.01 × 金属价(元/kg) ÷ 1000 × 损耗系数 + 加工费(元/dm²)`。镀金厚度默认 0.1 μm，预设 0.025～3 μm 共 13 档，也可手输任意厚度；切换厚度/加工费/损耗/镀种自动重算。手改单价会转为手动，刷新不覆盖；「用镀种行情」可恢复。
 - **大盘参考走势（独立窗口）**：主窗「大盘走势」与电镀卡「镀种走势」打开同一个独立窗口，6 个期货连续合约下拉可切换，默认跟随当前材料/镀种映射；显示近 30 日折线、最新价、区间高低、涨跌与最新点标注。数据写入 `成本参数.json` 的 `走势缓存`；断网时用本地缓存绘制曲线并橙字提示，不出现空窗口。材料侧走势仅作趋势参考，成本仍按长江有色现货报价；镀种侧最新收盘价用于电镀金属成本。
 - **结果汇总**：右栏「总价」下方并排显示两张汇总卡——**加工成本**（单件车削加工 + 二道工序合计）与 **电镀成本**（单件电镀，批量费用已摊薄），均为 元/只、4 位小数；单只净成本、总价以及复制文本/CSV 同步包含。
-- **输出与安全**：支持复制结果、导出 CSV；参数与按图号记忆保存到 `%LOCALAPPDATA%\HT工具箱\成本参数.json`，正常保存前保留 `成本参数.json.bak`；参数窗支持导出/导入 JSON，未保存关闭二次确认，非法数字标红并提示；配置损坏自动从 `.bak` 恢复。
+- **输出与安全**：支持复制结果、导出 CSV；参数与按图号记忆保存到 `%LOCALAPPDATA%\HTSW工具箱\成本参数.json`，正常保存前保留 `成本参数.json.bak`；参数窗支持导出/导入 JSON，未保存关闭二次确认，非法数字标红并提示；配置损坏自动从 `.bak` 恢复。
 - **界面**：主窗 1040×680、参数窗 920×680、走势窗 860×620，按工作区自适应；不透明窗口 + Win11 原生圆角（硬件渲染 + ClearType）；标题栏与卡片标题采用纯文字，去掉看不清的小图标；大盘行情/模型提示自动换行，不截断。
 
 ### 二、注塑成本（成本核算）
@@ -78,9 +78,9 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 
 入口在功能区「其他」盒、任务窗格「其他」分组及顶部/工具菜单（命令号 50007，`CmdCheckUpdate` / `EnableAlways`）；不依赖打开文档。
 
-- **检查地址**：项目公开仓库 GitHub Releases API（`https://api.github.com/repos/HTcamou/HT-Toolbox/releases`），页面入口 `https://github.com/HTcamou/HT-Toolbox/releases`；只识别标签格式 `release-YYYY.MM.DD.N`、非草稿非预发布的批次 Release。
+- **检查地址**：项目公开仓库 GitHub Releases API（`https://api.github.com/repos/HTcamou/HTSW-Toolbox/releases`），页面入口 `https://github.com/HTcamou/HTSW-Toolbox/releases`；只识别标签格式 `release-YYYY.MM.DD.N`、非草稿非预发布的批次 Release。
 - **版本比对**：窗口显示当前程序版本与当前发布批次（`DpUpdateCore.当前批次`）、线上最新版本/批次/发布日期与 Release 说明；按批次日期和同日序号比较（`2026.12.26.10` 排在 `2026.12.26.9` 之后），高于当前批次才提示「发现新版本」。
-- **更新方式（只走安装包）**：发现新版本后点击「下载安装包」，下载该 Release 资产 `HTToolbox_Setup.exe` 到 `%LOCALAPPDATA%\HT工具箱\更新\<批次>\`（可用 `DPCOST_UPDATE_DIR` 覆盖测试目录），读取 `SHA256SUMS.txt` 校验 SHA256，校验不通过自动删除并报错。插件不直接替换自身 DLL，不自动关闭 SolidWorks，也不自动运行安装包。
+- **更新方式（只走安装包）**：发现新版本后点击「下载安装包」，下载该 Release 资产 `HTSWToolbox_Setup.exe` 到 `%LOCALAPPDATA%\HTSW工具箱\更新\<批次>\`（可用 `DPCOST_UPDATE_DIR` 覆盖测试目录），读取 `SHA256SUMS.txt` 校验 SHA256，校验不通过自动删除并报错。插件不直接替换自身 DLL，不自动关闭 SolidWorks，也不自动运行安装包。
 - **安装指引**：下载校验完成后状态区显示安装包路径与 SHA256，并提供「打开 Release 页面」「打开所在文件夹」「重新下载安装包」；请保存并关闭 SolidWorks，再双击安装包同名覆盖安装（无需卸载旧版）。
 - **失败兜底**：网络错误/HTTP 403/404/Release 缺少安装包或校验文件时窗口显示失败原因，仍可点击「打开 Release 页面」在浏览器手动下载。
 - **实现**：纯逻辑/网络在 `src/core/DpUpdateCore.cs`（`DpUpdateCore` / `DpUpdateClient`），界面为 `src/core/WpfUpdateWindow.xaml` / `DpWpfUpdateWindow.cs`（780×580，不透明窗 + ClearType）。
@@ -90,21 +90,21 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 ### 批次发布与检查更新流程（以后统一按此走）
 
 1. 每次发布同步修改 `src/sw/AssemblyInfo.cs` 的版本号（每段最多两位数字，如 2.0.0.7 → 2.0.1.0）与 `DpUpdateCore.当前批次`（格式 `YYYY.MM.DD.N`，同日序号递增）。
-2. `.\build.ps1 -Test` 编译并运行测试，`.\installer\build.ps1 -SkipBuild` 生成 `dist\HT工具箱_setup.exe`。
+2. `.\build.ps1 -Test` 编译并运行测试，`.\installer\build.ps1 -SkipBuild` 生成 `dist\HTSW工具箱_setup.exe`。
 3. 提交并推送 `master`，打标签 `release-<批次号>`（如 `release-2026.12.26.2`）并推送到 GitHub。
-4. 创建同名 GitHub Release，正文写明版本与批次及更新说明，上传资产：`HTToolbox_Setup.exe`、`DpCostSw.dll`、`SHA256SUMS.txt`（含安装包与 DLL 两行 SHA256）与 `versions.json`。
+4. 创建同名 GitHub Release，正文写明版本与批次及更新说明，上传资产：`HTSWToolbox_Setup.exe`、`DpCostSw.dll`、`SHA256SUMS.txt`（含安装包与 DLL 两行 SHA256）与 `versions.json`。
 5. 已安装插件通过「检查更新」读取公开批次 Release，比较 `DpUpdateCore.当前批次`，下载并校验安装包后由用户关闭 SolidWorks 运行安装包同名覆盖。
-6. 新客户机直接从批次 Release 下载 `HTToolbox_Setup.exe` 安装。
+6. 新客户机直接从批次 Release 下载 `HTSWToolbox_Setup.exe` 安装。
 
 ### 安装包（推荐）
 
 1. 保存并关闭 SolidWorks。
-2. 运行 `dist\HT工具箱_setup.exe`（管理员权限，若 UAC 弹出请允许）。
-3. 启动 SolidWorks 后，在顶部「HT工具箱」选项卡或右侧任务窗格使用；装配体功能需打开装配体。
+2. 运行 `dist\HTSW工具箱_setup.exe`（管理员权限，若 UAC 弹出请允许）。
+3. 启动 SolidWorks 后，在顶部「HTSW工具箱」选项卡或右侧任务窗格使用；装配体功能需打开装配体。
 
-- 安装目录：`C:\Program Files\HT工具箱\SolidWorks插件`
-- 卸载入口：开始菜单「HT工具箱」→「卸载 HT工具箱 SolidWorks 插件」，或 Windows 设置 > 应用 → `HT工具箱 SolidWorks 插件`
-- 配置/日志：`%LOCALAPPDATA%\HT工具箱\成本参数.json` 与 `日志\插件.log`
+- 安装目录：`C:\Program Files\HTSW工具箱\SolidWorks插件`
+- 卸载入口：开始菜单「HTSW工具箱」→「卸载 HTSW工具箱 SolidWorks 插件」，或 Windows 设置 > 应用 → `HTSW工具箱 SolidWorks 插件`
+- 配置/日志：`%LOCALAPPDATA%\HTSW工具箱\成本参数.json` 与 `日志\插件.log`
 - 从旧版升级：同 CLSID 覆盖注册；安装程序会清理 `C:\Program Files\车制件成本计算`、旧卸载项与旧开始菜单入口（旧配置目录保留）。首次运行新插件时自动把 `%LOCALAPPDATA%\车制件成本计算\成本参数.json`（及 `.bak`）复制到新配置目录，不覆盖新目录已有配置。
 
 ### 开发机直接安装
@@ -153,21 +153,21 @@ HT工具箱由原「车制件成本计算」SolidWorks 插件改名并独立建�
 ## 界面图标
 
 - 全部采用《图标设计需求》定稿的「图标2 · 甲·蓝底白符」图标：主标 `toolbox` 用于功能区页签/任务窗格抬头/安装包 ICO/应用图标；`cost`、`stock`、`params`、`sort`、`rename`、`update`、`about` 用于功能区与任务窗格按钮（`build.ps1` 嵌入 16/24/64/96/128 的 7 个命令图标、40 任务窗格图标及 64/96/128 的 `toolbox` 主图标）；`read`、`stock`、`scrap`、`turning`、`steps`、`plating`、`trend` 等延展出图保留在图标库；`rename` 为配置改名图标（吊牌+铅笔，源稿 `配置改名.png`），`update` 为检查更新图标（循环双箭头+圆环，源稿 `检查更新.png`），分别用于对应窗口标题栏图标。
-- 生成脚本 `tools\生成图标.ps1` 从 `文件归档\文件管理系统\项目图标\图标2\源图\HT工具箱\`（不进 Git）按 14 枚映射生成 14×8 档 PNG、`src\core\appicon.png`、`installer\appicon.png`、6 张任务窗格 BMP 与 `installer\HT工具箱.ico`。
-- 功能区图标条带缓存标识为 `ht-toolbox-icons2-20261226`，临时目录为 `%TEMP%\HT工具箱`。
+- 生成脚本 `tools\生成图标.ps1` 从 `文件归档\文件管理系统\项目图标\图标2\源图\HTSW工具箱\`（不进 Git）按 14 枚映射生成 14×8 档 PNG、`src\core\appicon.png`、`installer\appicon.png`、6 张任务窗格 BMP 与 `installer\HTSW工具箱.ico`。
+- 功能区图标条带缓存标识为 `htsw-toolbox-icons2-20261226`，临时目录为 `%TEMP%\HTSW工具箱`。
 
 ## 目录结构
 
 ```
-HT工具箱/
+HTSW工具箱/
 ├─ build.ps1                    编译 DpCostSw.dll；-Test 另编 TestApi.exe / WpfCostSmoke.exe
 ├─ install.ps1 / uninstall.ps1  开发机安装/卸载（管理员）
 ├─ src/core/                    DpBrand、DpSortCore、DpConfigRenameCore、DpUpdateCore/DpUpdateClient、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 五窗、JSON/日志/图标
-├─ src/sw/                      Addin（HT工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpConfigRenameHost、DpCostHost、icons/（14 枚图标 × 8 档，含 toolbox/sort/rename/update）
-├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（582 项）
+├─ src/sw/                      Addin（HTSW工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpConfigRenameHost、DpCostHost、icons/（14 枚图标 × 8 档，含 toolbox/sort/rename/update）
+├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（583 项）
 ├─ tests/WpfCostSmoke.cs        WPF 26 模式烟测（465 项断言）
 ├─ tools/                       生成图标.ps1
-├─ installer/                   安装包脚本、HT工具箱.ico、任务窗格图标、tools/（7zSD.sfx、launcher.exe）、build.ps1
+├─ installer/                   安装包脚本、HTSW工具箱.ico、任务窗格图标、tools/（7zSD.sfx、launcher.exe）、build.ps1
 ├─ README.md / 框架说明.md / versions.json
 ```
 
@@ -175,29 +175,29 @@ HT工具箱/
 
 ```powershell
 .\build.ps1 -Test
-$run = "$env:TEMP\HTToolboxRun"; New-Item -ItemType Directory -Force $run | Out-Null
+$run = "$env:TEMP\HTSWToolboxRun"; New-Item -ItemType Directory -Force $run | Out-Null
 Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 & "$run\TestApi.exe"
 & "$run\WpfCostSmoke.exe" main
 # 其余模式：fallback stock settings market plating gold area trend stale fix reload settingsbad nonrot trendcache injection injectionfallback injectionsettings injectionsettingsbad configrename configrenameerror configrenameapplyerror update uptodate updateerror updatedownloaderror
 .\installer\build.ps1 -SkipBuild
-# 输出 dist\HT工具箱_setup.exe
+# 输出 dist\HTSW工具箱_setup.exe
 ```
 
 > 开发机若从 SynologyDrive 直接运行测试 exe 可能因写 `%TEMP%` 失败，先复制到英文临时目录再运行。
 
 ## 版本 2.0.0.0（2026-12-23）
 
-- 产品对外名称统一为「HT工具箱」：窗口标题、功能区、菜单、任务窗格、安装/卸载脚本、安装包（`HT工具箱_setup.exe`）、安装目录 `C:\Program Files\HT工具箱\SolidWorks插件`、配置/日志目录 `%LOCALAPPDATA%\HT工具箱`；程序集与 CLSID 保持兼容，旧版配置首次启动自动迁移。
+- 产品对外名称统一为「HTSW工具箱」：窗口标题、功能区、菜单、任务窗格、安装/卸载脚本、安装包（`HTSW工具箱_setup.exe`）、安装目录 `C:\Program Files\HTSW工具箱\SolidWorks插件`、配置/日志目录 `%LOCALAPPDATA%\HTSW工具箱`；程序集与 CLSID 保持兼容，旧版配置首次启动自动迁移。
 - 任务窗格与功能区按功能类型分组（成本核算 / 装配辅助 / 关于）；任务窗格使用独立 `GroupBox` 分组，新增功能只需向对应分组追加按钮。
 - 新增「零件自动排序」功能：VBA 优化版宏完整移植为 C#（`DpSortCore` + `DpSortHost`），新增 `sort` 图标，并在功能区/菜单/任务窗格提供入口；仅装配体可用。
-- 独立 GitHub 私有仓库 `HTcamou/HT-Toolbox`，工程从 `文件管理系统\插件客户端\sw_cost_plugin` 迁移到 `文件归档\HT工具箱`。
+- 独立 GitHub 私有仓库 `HTcamou/HTSW-Toolbox`，工程从 `文件管理系统\插件客户端\sw_cost_plugin` 迁移到 `文件归档\HTSW工具箱`。
 - 自测：TestApi 422 项全过；WPF 烟测 15 模式 289 项全过。
 
 ## 版本 2.0.0.4（2026-12-23）
 
 - 界面图标整体更换为「图标2 · 甲·蓝底白符」12 枚新图标：主标 `toolbox`、功能区/任务窗格 `cost/params/sort/about`，并同步生成任务窗格 BMP、安装包 ICO 与 `appicon.png`；删除会覆盖新 `sort` 图标的旧 `tools\生成排序图标.ps1`。
-- `tools\生成图标.ps1` 的默认源目录改为 `文件归档\文件管理系统\项目图标\图标2\源图\HT工具箱\`，12 枚图标 8 档全量生成；`build.ps1` 嵌入 `toolbox` 64/96/128，功能区条带缓存标识改为 `ht-toolbox-icons2-20261223`。
+- `tools\生成图标.ps1` 的默认源目录改为 `文件归档\文件管理系统\项目图标\图标2\源图\HTSW工具箱\`，12 枚图标 8 档全量生成；`build.ps1` 嵌入 `toolbox` 64/96/128，功能区条带缓存标识改为 `htsw-toolbox-icons2-20261223`。
 - 自测：TestApi 422 项全过；WPF 烟测 15 模式 289 项全过；SolidWorks 2020 SP5 实机加载、功能区/任务窗格新图标显示正常。
 
 ## 版本 2.0.0.5（2026-12-24）
@@ -219,11 +219,21 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 
 ## 版本 2.0.0.7（2026-12-26）
 
-- 新增「检查更新」（命令号 50007，`CmdCheckUpdate` / `EnableAlways`，功能区其他盒、任务窗格其他分组、顶部菜单）：读取公开仓库 `HTcamou/HT-Toolbox` 的批次 Release，按 `release-YYYY.MM.DD.N` 批次与 `DpUpdateCore.当前批次` 比对，显示最新版本/批次/日期与更新说明；发现新版本可下载 `HTToolbox_Setup.exe`，读取 `SHA256SUMS.txt` 校验后保存到 `%LOCALAPPDATA%\HT工具箱\更新\<批次>\`，提示关闭 SolidWorks 后运行安装包同名覆盖；也支持打开 Release 页面手动下载。
-- 新增 `src/core/DpUpdateCore.cs`（批次解析/比较、Release JSON 解析与过滤、最新批次选择、SHA256SUMS 提取、`DpUpdateClient` 网络下载与 SHA256 校验）与独立窗口 `WpfUpdateWindow.xaml` / `DpWpfUpdateWindow.cs`（780×580，不透明窗）；新增 `update` 图标（循环双箭头+圆环，8 档）并更新图标源稿清单与生成脚本为 14 枚；功能区图标条带缓存标识改为 `ht-toolbox-icons2-20261226`。
-- `DpUpdateCore.当前批次` 为 `2026.12.26.2`；仓库 `HTcamou/HT-Toolbox` 已改为公开，使插件无需登录即可读取 Release。以后统一按 README「批次发布与检查更新流程」：版本号 + 当前批次同步递增、构建安装包、推 `master` 与 `release-<批次号>` 标签、创建 GitHub Release 并上传 `HTToolbox_Setup.exe` / `DpCostSw.dll` / `SHA256SUMS.txt` / `versions.json`。
+- 新增「检查更新」（命令号 50007，`CmdCheckUpdate` / `EnableAlways`，功能区其他盒、任务窗格其他分组、顶部菜单）：读取公开仓库 `HTcamou/HTSW-Toolbox` 的批次 Release，按 `release-YYYY.MM.DD.N` 批次与 `DpUpdateCore.当前批次` 比对，显示最新版本/批次/日期与更新说明；发现新版本可下载 `HTSWToolbox_Setup.exe`，读取 `SHA256SUMS.txt` 校验后保存到 `%LOCALAPPDATA%\HTSW工具箱\更新\<批次>\`，提示关闭 SolidWorks 后运行安装包同名覆盖；也支持打开 Release 页面手动下载。
+- 新增 `src/core/DpUpdateCore.cs`（批次解析/比较、Release JSON 解析与过滤、最新批次选择、SHA256SUMS 提取、`DpUpdateClient` 网络下载与 SHA256 校验）与独立窗口 `WpfUpdateWindow.xaml` / `DpWpfUpdateWindow.cs`（780×580，不透明窗）；新增 `update` 图标（循环双箭头+圆环，8 档）并更新图标源稿清单与生成脚本为 14 枚；功能区图标条带缓存标识改为 `htsw-toolbox-icons2-20261226`。
+- `DpUpdateCore.当前批次` 为 `2026.12.26.2`；仓库 `HTcamou/HTSW-Toolbox` 已改为公开，使插件无需登录即可读取 Release。以后统一按 README「批次发布与检查更新流程」：版本号 + 当前批次同步递增、构建安装包、推 `master` 与 `release-<批次号>` 标签、创建 GitHub Release 并上传 `HTSWToolbox_Setup.exe` / `DpCostSw.dll` / `SHA256SUMS.txt` / `versions.json`。
 - 自测：TestApi 582 项全过（新增检查更新 27 项）；WPF 烟测新增 4 模式 63 项全过（update 24 / uptodate 10 / updateerror 10 / updatedownloaderror 19），累计 26 模式 465 项（旧模式本轮未重跑）。
 - 产物：DLL 916480 字节 SHA256 `D7A08972A2AE60F5A7CBBBC1AD873096A27AF1B6F8464EF0DD53C5E556B0D936`；安装包 1235413 字节 SHA256 `00FAD10162EE8D0480E31837CB951D9B474B1CD7CD5868030506A7F9080A786F`；发布批次 `2026.12.26.2`（标签 `release-2026.12.26.2`）。
+
+## 版本 2.0.0.8（2026-12-26）
+
+- 品牌与仓库统一改为 HTSW，与 NX 项目 `HTNX-Toolbox` / `HTNX工具箱` 对应：GitHub 仓库 `HTcamou/HTSW-Toolbox`（原 `HT-Toolbox` 自动重定向），本地项目目录 `文件归档\HTSW工具箱`；产品名、SolidWorks 功能区选项卡、顶部/工具菜单、右侧任务窗格、所有 WPF 窗口标题、关于框、安装/卸载界面与开始菜单统一为「HTSW工具箱」。
+- 安装与路径：安装目录改为 `C:\Program Files\HTSW工具箱\SolidWorks插件`，配置/日志目录改为 `%LOCALAPPDATA%\HTSW工具箱`，安装包改为 `dist\HTSW工具箱_setup.exe`，安装包内图标/任务窗格 BMP 改为 `HTSW工具箱.ico` / `HTSW工具箱_*.bmp`，卸载项 `HTSW工具箱 SolidWorks 插件`。
+- 升级兼容：程序集名 `DpCostSw.dll`、CLSID、ProgID、`DpCostSw.Addin` 保持不变；安装脚本自动清理旧 `HT工具箱` 与更早 `车制件成本计算` 的安装目录、卸载项、开始菜单入口（保留旧配置目录）；首次启动自动把 `%LOCALAPPDATA%\HT工具箱\成本参数.json`（没有则 `%LOCALAPPDATA%\车制件成本计算\成本参数.json`）及 `.bak` 复制到 `%LOCALAPPDATA%\HTSW工具箱`，不覆盖已有新配置。
+- 检查更新：仓库/API/Release 页面改为 `HTcamou/HTSW-Toolbox`，安装包资产名改为 `HTSWToolbox_Setup.exe`，当前批次 `2026.12.26.3`；旧版 2.0.0.7 检查更新走 GitHub 仓库改名重定向仍可找到新批次。
+- 图标与资源：图标源目录与图标包同步改为 `源图\HTSW工具箱` / `htsw-toolbox`；生成脚本输出 `HTSW工具箱.ico` 与 `HTSW工具箱_*.bmp`；功能区图标缓存标识改为 `htsw-toolbox-icons2-20261226`，临时目录 `%TEMP%\HTSW工具箱`。
+- 自测：TestApi 583 项全过；WPF 烟测 4 个检查更新模式 63 项全过（累计 26 模式 465 项，旧模式本轮未重跑）。
+- 产物：DLL 916992 字节 SHA256 `4FA866DA5A34C6BDEDCEF3F22994424494314DD96EE005612CBB018F72ED5C7D`；安装包 1235511 字节 SHA256 `D8944ABB2F65BFF3646DD76650A7A5EA9C62828FF35EEE23420729B0CDF03DEA`；发布批次 `2026.12.26.3`（标签 `release-2026.12.26.3`）。
 
 ## 已知限制
 

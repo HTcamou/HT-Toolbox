@@ -7,7 +7,7 @@ using SolidWorks.Interop.sldworks;
 
 namespace DpCostSw
 {
-    // SolidWorks 右侧任务窗格：HT工具箱分组入口。
+    // SolidWorks 右侧任务窗格：HTSW工具箱分组入口。
     // 功能按类别放在独立分组里（成本核算 / 装配辅助 / 其他），后续新增功能直接往对应分组加按钮。
     public class DpCostTaskPane : IDisposable
     {

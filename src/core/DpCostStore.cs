@@ -91,7 +91,7 @@ namespace DpCostSw
                 DpBrand.配置目录名);
         }
 
-        // 首次以 HT工具箱 启动时，把旧目录（车制件成本计算）的参数文件复制到新目录；
+        // 首次以 HTSW工具箱 启动时，把旧目录（HT工具箱 / 车制件成本计算）的参数文件复制到新目录；
         // 不覆盖新目录已有配置，也不删除旧目录，便于回退。
         public static bool 迁移旧配置(string s旧目录, string s新目录)
         {
@@ -122,11 +122,17 @@ namespace DpCostSw
                 string s环境 = Environment.GetEnvironmentVariable("DPCOST_CONFIG_DIR");
                 if (!string.IsNullOrEmpty(s环境)) return;
                 string s新目录 = 配置目录();
-                string s旧目录 = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    DpBrand.旧配置目录名);
-                if (迁移旧配置(s旧目录, s新目录))
-                    DpCostLog.写("已将旧配置迁移到：" + s新目录);
+                string s本地 = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string[] a旧目录名 = new string[] { DpBrand.旧配置目录名, DpBrand.最早配置目录名 };
+                for (int i = 0; i < a旧目录名.Length; i++)
+                {
+                    string s旧目录 = Path.Combine(s本地, a旧目录名[i]);
+                    if (迁移旧配置(s旧目录, s新目录))
+                    {
+                        DpCostLog.写("已将旧配置从「" + a旧目录名[i] + "」迁移到：" + s新目录);
+                        break;
+                    }
+                }
             }
             catch (Exception ex)
             {

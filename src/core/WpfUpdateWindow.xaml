@@ -165,7 +165,7 @@
         <Grid>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
             <Image x:Name="BrandIcon" Width="18" Height="18" Margin="0,0,8,0"/>
-            <TextBlock Text="HT工具箱 / 检查更新" FontSize="13" FontWeight="SemiBold" Foreground="#26354A" VerticalAlignment="Center"/>
+            <TextBlock Text="HTSW工具箱 / 检查更新" FontSize="13" FontWeight="SemiBold" Foreground="#26354A" VerticalAlignment="Center"/>
             <TextBlock Text="从项目批次 Release 获取最新安装包" FontSize="10.5" Foreground="#8B99AA" VerticalAlignment="Center" Margin="10,0,0,0"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">

@@ -931,7 +931,7 @@ namespace DpCostSw
             string s坏文件 = Path.Combine(Path.GetDirectoryName(DpCostStore.参数路径()), "坏参数.json");
             File.WriteAllText(s坏文件, "{\"hello\":1}", Encoding.UTF8);
             DpCostStoreData d坏导;
-            真("导入非参数文件被拒绝", !DpCostStore.导入文件(s坏文件, out d坏导, out s导入错) && s导入错.Contains("HT工具箱"));
+            真("导入非参数文件被拒绝", !DpCostStore.导入文件(s坏文件, out d坏导, out s导入错) && s导入错.Contains("HTSW工具箱"));
             File.WriteAllText(s坏文件, "{ 这不是 JSON", Encoding.UTF8);
             真("导入损坏 JSON 被拒绝", !DpCostStore.导入文件(s坏文件, out d坏导, out s导入错) && s导入错.Contains("解析失败"));
             真("导入不存在文件被拒绝", !DpCostStore.导入文件(s坏文件 + ".missing", out d坏导, out s导入错));
@@ -1474,7 +1474,7 @@ namespace DpCostSw
 
         static void 测检查更新()
         {
-            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.26.2");
+            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.26.3");
             串("更新 批次解析 release", DpUpdateCore.解析批次("release-2026.12.26.1"), "2026.12.26.1");
             串("更新 批次解析补零", DpUpdateCore.解析批次("2026.2.3.4"), "2026.02.03.4");
             串("更新 批次解析拒绝非法", DpUpdateCore.解析批次("release-2026.13.01.1"), "");
@@ -1484,15 +1484,15 @@ namespace DpCostSw
             真("更新 比较批次相同", DpUpdateCore.比较批次("2026.12.26.2", "2026.12.26.2") == 0);
             真("更新 比较批次日期优先", DpUpdateCore.比较批次("2026.12.27.1", "2026.12.26.9") > 0);
             真("更新 比较批次非法小于合法", DpUpdateCore.比较批次("bad", "2026.12.26.1") < 0);
-            串("更新 标题解析版本", DpUpdateCore.解析版本号("HT工具箱 2.0.0.7（发布批次 2026.12.26.2）"), "2.0.0.7");
+            串("更新 标题解析版本", DpUpdateCore.解析版本号("HTSW工具箱 2.0.0.7（发布批次 2026.12.26.2）"), "2.0.0.7");
             串("更新 说明解析版本", DpUpdateCore.解析版本号("本次更新到 2.1.0，修复若干问题"), "2.1.0");
 
             string s哈希 = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
             string sJson = @"[
-              {""tag_name"":""release-2026.12.26.1"",""name"":""HT工具箱 2.0.0.6（发布批次 2026.12.26.1）"",""draft"":false,""prerelease"":false,""body"":""旧批次说明"",""html_url"":""https://github.com/HTcamou/HT-Toolbox/releases/tag/release-2026.12.26.1"",""published_at"":""2026-12-26T08:00:00Z"",""assets"":[{""name"":""HTToolbox_Setup.exe"",""browser_download_url"":""https://example.test/old/HTToolbox_Setup.exe"",""size"":100}]},
-              {""tag_name"":""release-2026.12.26.2"",""name"":""HT工具箱 2.0.0.7（发布批次 2026.12.26.2）"",""draft"":false,""prerelease"":false,""body"":""新增检查更新"",""html_url"":""https://github.com/HTcamou/HT-Toolbox/releases/tag/release-2026.12.26.2"",""published_at"":""2026-12-26T10:00:00Z"",""assets"":[{""name"":""HTToolbox_Setup.exe"",""browser_download_url"":""https://example.test/new/HTToolbox_Setup.exe"",""size"":200},{""name"":""SHA256SUMS.txt"",""browser_download_url"":""https://example.test/new/SHA256SUMS.txt"",""size"":80}]},
-              {""tag_name"":""release-2026.12.26.3"",""name"":""HT工具箱 2.0.0.8 草稿"",""draft"":true,""prerelease"":false,""body"":""草稿""},
-              {""tag_name"":""release-2026.12.26.9"",""name"":""HT工具箱 2.0.0.9 预发布"",""draft"":false,""prerelease"":true,""body"":""预发布""},
+              {""tag_name"":""release-2026.12.26.1"",""name"":""HTSW工具箱 2.0.0.6（发布批次 2026.12.26.1）"",""draft"":false,""prerelease"":false,""body"":""旧批次说明"",""html_url"":""https://github.com/HTcamou/HTSW-Toolbox/releases/tag/release-2026.12.26.1"",""published_at"":""2026-12-26T08:00:00Z"",""assets"":[{""name"":""HTSWToolbox_Setup.exe"",""browser_download_url"":""https://example.test/old/HTSWToolbox_Setup.exe"",""size"":100}]},
+              {""tag_name"":""release-2026.12.26.2"",""name"":""HTSW工具箱 2.0.0.7（发布批次 2026.12.26.2）"",""draft"":false,""prerelease"":false,""body"":""新增检查更新"",""html_url"":""https://github.com/HTcamou/HTSW-Toolbox/releases/tag/release-2026.12.26.2"",""published_at"":""2026-12-26T10:00:00Z"",""assets"":[{""name"":""HTSWToolbox_Setup.exe"",""browser_download_url"":""https://example.test/new/HTSWToolbox_Setup.exe"",""size"":200},{""name"":""SHA256SUMS.txt"",""browser_download_url"":""https://example.test/new/SHA256SUMS.txt"",""size"":80}]},
+              {""tag_name"":""release-2026.12.26.3"",""name"":""HTSW工具箱 2.0.0.8 草稿"",""draft"":true,""prerelease"":false,""body"":""草稿""},
+              {""tag_name"":""release-2026.12.26.9"",""name"":""HTSW工具箱 2.0.0.9 预发布"",""draft"":false,""prerelease"":true,""body"":""预发布""},
               {""tag_name"":""v2026.12.27"",""name"":""非批次标签"",""draft"":false,""prerelease"":false,""body"":""忽略""}
             ]";
             List<DpReleaseInfo> l发布 = DpUpdateCore.解析发布列表(sJson);
@@ -1504,7 +1504,7 @@ namespace DpCostSw
                 && 最新.查找资产(DpUpdateCore.安装包资产名).下载地址.Contains("/new/")
                 && 最新.查找资产(DpUpdateCore.校验资产名) != null
                 && 最新.查找资产(DpUpdateCore.校验资产名).大小 == 80);
-            真("更新 资产大小写不敏感", 最新 != null && 最新.查找资产("httoolbox_setup.exe") != null
+            真("更新 资产大小写不敏感", 最新 != null && 最新.查找资产("htswtoolbox_setup.exe") != null
                 && 最新.查找资产("not_exists.exe") == null);
 
             DpUpdateCheckResult r无更新 = DpUpdateCore.检查发布(sJson, "2.0.0.7", "2026.12.26.2");
@@ -1518,22 +1518,23 @@ namespace DpCostSw
             DpUpdateCheckResult r坏 = DpUpdateCore.检查发布("{bad", "2.0.0.7", "2026.12.26.2");
             真("更新 坏 JSON 失败", !r坏.成功 && r坏.错误.Length > 0);
 
-            string s求和 = "HTToolbox_Setup.exe  " + s哈希.ToLowerInvariant() + "\r\nDpCostSw.dll  AABB\r\n";
-            串("更新 提取校验值", DpUpdateCore.提取校验值(s求和, "HTToolbox_Setup.exe"), s哈希);
-            串("更新 提取校验值 git 格式", DpUpdateCore.提取校验值(s哈希.ToLowerInvariant() + " *HTToolbox_Setup.exe\n", "httoolbox_setup.exe"), s哈希);
+            string s求和 = "HTSWToolbox_Setup.exe  " + s哈希.ToLowerInvariant() + "\r\nDpCostSw.dll  AABB\r\n";
+            串("更新 提取校验值", DpUpdateCore.提取校验值(s求和, "HTSWToolbox_Setup.exe"), s哈希);
+            串("更新 提取校验值 git 格式", DpUpdateCore.提取校验值(s哈希.ToLowerInvariant() + " *HTSWToolbox_Setup.exe\n", "htswtoolbox_setup.exe"), s哈希);
             串("更新 提取校验值缺失", DpUpdateCore.提取校验值(s求和, "Other.exe"), "");
-            串("更新 提取校验值空文本", DpUpdateCore.提取校验值("", "HTToolbox_Setup.exe"), "");
+            串("更新 提取校验值空文本", DpUpdateCore.提取校验值("", "HTSWToolbox_Setup.exe"), "");
             真("更新 摘要包含标题说明", DpUpdateCore.摘要文本(最新).Contains("2.0.0.7") && DpUpdateCore.摘要文本(最新).Contains("新增检查更新"));
-            真("更新 发布页地址", DpUpdateCore.发布页面地址.StartsWith("https://github.com/HTcamou/HT-Toolbox/releases"));
+            真("更新 发布页地址", DpUpdateCore.发布页面地址.StartsWith("https://github.com/HTcamou/HTSW-Toolbox/releases"));
         }
 
         static void 测排序与品牌()
         {
             // 品牌与配置目录
-            串("品牌名", DpBrand.产品名, "HT工具箱");
-            串("窗口标题", DpBrand.窗口标题("成本测算"), "HT工具箱 / 成本测算");
-            串("新配置目录名", DpBrand.配置目录名, "HT工具箱");
-            串("旧配置目录名", DpBrand.旧配置目录名, "车制件成本计算");
+            串("品牌名", DpBrand.产品名, "HTSW工具箱");
+            串("窗口标题", DpBrand.窗口标题("成本测算"), "HTSW工具箱 / 成本测算");
+            串("新配置目录名", DpBrand.配置目录名, "HTSW工具箱");
+            串("旧配置目录名", DpBrand.旧配置目录名, "HT工具箱");
+            串("最早配置目录名", DpBrand.最早配置目录名, "车制件成本计算");
 
             // 自然排序键
             串("自然排序键 零件2", DpSortCore.自然排序键("零件2"), "零件00000002");
@@ -1603,7 +1604,7 @@ namespace DpCostSw
             // 旧配置迁移：只复制一次，不覆盖新目录已有文件
             string s迁移根 = Path.Combine(Path.GetTempPath(), "DpCostMigrate_" + Guid.NewGuid().ToString("N"));
             string s旧 = Path.Combine(s迁移根, "车制件成本计算");
-            string s新 = Path.Combine(s迁移根, "HT工具箱");
+            string s新 = Path.Combine(s迁移根, "HTSW工具箱");
             try
             {
                 Directory.CreateDirectory(s旧);

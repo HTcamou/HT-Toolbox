@@ -1498,8 +1498,8 @@ namespace DpCostSw
                 服务.b下载失败 = true;
                 服务.s下载错误 = "安装包 SHA256 校验失败，已删除下载文件。";
             }
-            string s当前版本 = "2.0.0.7";
-            string s当前批次 = s模式 == "uptodate" ? "2026.12.26.2" : "2026.12.25.1";
+            string s当前版本 = "2.0.0.8";
+            string s当前批次 = s模式 == "uptodate" ? "2026.12.26.3" : "2026.12.25.1";
             try
             {
                 Application o应用 = new Application();
@@ -1586,10 +1586,10 @@ namespace DpCostSw
             ProgressBar 进度 = 根.FindName("CheckProgress") as ProgressBar;
             真("检查更新 完成后进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
             真("检查更新 标题发现新版本", 取文本(根, "StatusTitleText").Contains("发现新版本")
-                && 取文本(根, "StatusTitleText").Contains("2026.12.26.2"));
+                && 取文本(根, "StatusTitleText").Contains("2026.12.26.3"));
             串("检查更新 徽标发现新版本", 取文本(根, "StatusBadgeText"), "发现新版本");
-            真("检查更新 最新信息", 取文本(根, "LatestInfoText").Contains("最新版本：2.0.0.7")
-                && 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.2")
+            真("检查更新 最新信息", 取文本(根, "LatestInfoText").Contains("最新版本：2.0.0.8")
+                && 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.3")
                 && 取文本(根, "LatestInfoText").Contains("2026-12-26"));
             真("检查更新 更新说明显示", 取文本(根, "NotesText").Contains("新增检查更新")
                 && 取文本(根, "NotesText").Contains("下载安装包"));
@@ -1611,7 +1611,7 @@ namespace DpCostSw
             真("检查更新 无更新进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
             串("检查更新 无更新标题", 取文本(根, "StatusTitleText"), "已是最新版本");
             串("检查更新 无更新徽标", 取文本(根, "StatusBadgeText"), "已是最新");
-            真("检查更新 无更新最新信息", 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.2"));
+            真("检查更新 无更新最新信息", 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.3"));
             Button 下载 = 根.FindName("DownloadButton") as Button;
             真("检查更新 无更新下载按钮隐藏", 下载 != null && 下载.Visibility == Visibility.Collapsed);
             Button 打开发布页 = 根.FindName("OpenReleaseButton") as Button;
@@ -1642,7 +1642,7 @@ namespace DpCostSw
             真("检查更新 下载调用一次", 服务.i下载次数 == 1);
             串("检查更新 下载成功标题", 取文本(根, "StatusTitleText"), "安装包已下载并校验");
             串("检查更新 下载成功徽标", 取文本(根, "StatusBadgeText"), "已下载");
-            string s期望路径 = Path.Combine(s根, "更新", "2026.12.26.2", "HTToolbox_Setup.exe");
+            string s期望路径 = Path.Combine(s根, "更新", "2026.12.26.3", "HTSWToolbox_Setup.exe");
             串("检查更新 下载路径", 服务.s下载目标根, Path.Combine(s根, "更新"));
             真("检查更新 下载路径文本可见", 取文本(根, "DownloadPathText").Contains(s期望路径)
                 && 取文本(根, "DownloadPathText").Contains("ABC") && 取文本(根, "DownloadPathText").Contains("SHA256"));
@@ -1698,14 +1698,14 @@ namespace DpCostSw
                     return r;
                 }
                 DpReleaseInfo p = new DpReleaseInfo();
-                p.标签 = "release-2026.12.26.2";
-                p.批次 = "2026.12.26.2";
-                p.标题 = "HT工具箱 2.0.0.7（发布批次 2026.12.26.2）";
-                p.版本 = "2.0.0.7";
+                p.标签 = "release-2026.12.26.3";
+                p.批次 = "2026.12.26.3";
+                p.标题 = "HTSW工具箱 2.0.0.8（发布批次 2026.12.26.3）";
+                p.版本 = "2.0.0.8";
                 p.说明 = "新增检查更新：读取项目批次 Release，下载安装包并校验 SHA256。\r\n以后统一走安装包同名覆盖。";
-                p.页面地址 = "https://github.com/HTcamou/HT-Toolbox/releases/tag/release-2026.12.26.2";
+                p.页面地址 = "https://github.com/HTcamou/HTSW-Toolbox/releases/tag/release-2026.12.26.3";
                 p.发布时间 = "2026-12-26T10:00:00Z";
-                p.资产.Add(new DpReleaseAsset { 名称 = DpUpdateCore.安装包资产名, 下载地址 = "https://example.test/HTToolbox_Setup.exe", 大小 = 123456 });
+                p.资产.Add(new DpReleaseAsset { 名称 = DpUpdateCore.安装包资产名, 下载地址 = "https://example.test/HTSWToolbox_Setup.exe", 大小 = 123456 });
                 p.资产.Add(new DpReleaseAsset { 名称 = DpUpdateCore.校验资产名, 下载地址 = "https://example.test/SHA256SUMS.txt", 大小 = 80 });
                 r.成功 = true;
                 r.最新发布 = p;

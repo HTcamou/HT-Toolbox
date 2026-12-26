@@ -68,13 +68,13 @@ namespace DpCostSw
     // 检查更新的纯逻辑：解析 GitHub Releases JSON、比较批次、提取校验值。
     public static class DpUpdateCore
     {
-        public const string 仓库 = "HTcamou/HT-Toolbox";
-        public const string 发布页面地址 = "https://github.com/HTcamou/HT-Toolbox/releases";
-        public const string 发布接口地址 = "https://api.github.com/repos/HTcamou/HT-Toolbox/releases?per_page=100";
-        public const string 安装包资产名 = "HTToolbox_Setup.exe";
+        public const string 仓库 = "HTcamou/HTSW-Toolbox";
+        public const string 发布页面地址 = "https://github.com/HTcamou/HTSW-Toolbox/releases";
+        public const string 发布接口地址 = "https://api.github.com/repos/HTcamou/HTSW-Toolbox/releases?per_page=100";
+        public const string 安装包资产名 = "HTSWToolbox_Setup.exe";
         public const string 校验资产名 = "SHA256SUMS.txt";
         // 当前安装包对应的发布批次；以后每个批次发布前同步更新这里。
-        public const string 当前批次 = "2026.12.26.2";
+        public const string 当前批次 = "2026.12.26.3";
 
         static readonly Regex o批次 = new Regex(@"^(?:release-)?(\d{4})\.(\d{1,2})\.(\d{1,2})\.(\d+)$",
             RegexOptions.CultureInvariant);
@@ -361,7 +361,7 @@ namespace DpCostSw
             o请求.Method = "GET";
             o请求.Timeout = 超时毫秒;
             o请求.ReadWriteTimeout = 超时毫秒;
-            o请求.UserAgent = "HTToolbox-UpdateCheck/1.0";
+            o请求.UserAgent = "HTSWToolbox-UpdateCheck/1.0";
             o请求.Accept = "application/vnd.github+json, application/json, */*";
             using (HttpWebResponse o响应 = (HttpWebResponse)o请求.GetResponse())
             using (System.IO.Stream o流 = o响应.GetResponseStream())
@@ -376,7 +376,7 @@ namespace DpCostSw
             o请求.Method = "GET";
             o请求.Timeout = 60000;
             o请求.ReadWriteTimeout = 60000;
-            o请求.UserAgent = "HTToolbox-UpdateCheck/1.0";
+            o请求.UserAgent = "HTSWToolbox-UpdateCheck/1.0";
             o请求.Accept = "application/octet-stream, */*";
             using (HttpWebResponse o响应 = (HttpWebResponse)o请求.GetResponse())
             using (System.IO.Stream o进 = o响应.GetResponseStream())

@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $插件根 = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $插件根 "dist"
 $stage = Join-Path $PSScriptRoot "_stage"
-$输出 = Join-Path $dist "HT工具箱_setup.exe"
+$输出 = Join-Path $dist "HTSW工具箱_setup.exe"
 $七压 = "C:\Program Files\7-Zip\7z.exe"
 $七壳 = Join-Path $PSScriptRoot "tools\7zSD.sfx"
 $启动壳 = Join-Path $PSScriptRoot "tools\launcher.exe"
@@ -37,8 +37,8 @@ $卸载命令 = Join-Path $PSScriptRoot "卸载.cmd"
 if (-not (Test-Path -LiteralPath $卸载命令)) { throw "找不到卸载.cmd。" }
 $卸载命令文本 = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($卸载命令))
 if ($卸载命令文本 -match "(?<!\r)\n") { throw "卸载.cmd 必须是 CRLF，否则 launcher 调用会出现 9009。" }
-$图标 = Join-Path $PSScriptRoot "HT工具箱.ico"
-if (-not (Test-Path -LiteralPath $图标)) { throw "找不到 HT工具箱.ico。" }
+$图标 = Join-Path $PSScriptRoot "HTSW工具箱.ico"
+if (-not (Test-Path -LiteralPath $图标)) { throw "找不到 HTSW工具箱.ico。" }
 $任务窗格图标目录 = Join-Path $PSScriptRoot "任务窗格图标"
 if (-not (Test-Path -LiteralPath $任务窗格图标目录)) { throw "找不到 任务窗格图标 目录。" }
 
@@ -47,7 +47,7 @@ New-Item -ItemType Directory -Path (Join-Path $stage "payload") -Force | Out-Nul
 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "安装.cmd") -Destination $stage -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "卸载.cmd") -Destination $stage -Force
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot "HT工具箱.ico") -Destination $stage -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "HTSW工具箱.ico") -Destination $stage -Force
 Copy-Item -LiteralPath $任务窗格图标目录 -Destination (Join-Path $stage "任务窗格图标") -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "安装.ps1") -Destination $stage -Force
 # 包内 卸载.cmd 调 %~dp0卸载.ps1，安装包必须一起带
@@ -73,7 +73,7 @@ finally { Pop-Location }
 $配置 = Join-Path $stage "sfx.txt"
 $配置文本 = @"
 ;!@Install@!UTF-8!
-Title="HT工具箱 SolidWorks 插件安装"
+Title="HTSW工具箱 SolidWorks 插件安装"
 RunProgram="launcher.exe"
 Directory=""
 Progress="no"

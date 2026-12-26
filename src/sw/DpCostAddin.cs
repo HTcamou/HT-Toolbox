@@ -10,7 +10,7 @@ using SolidWorks.Interop.swconst;
 namespace DpCostSw
 {
     // SolidWorks Add-in 入口。GUID / ProgId 必须与安装脚本里的注册信息一致。
-    // 产品对外名称为 HT工具箱；程序集与 CLSID 沿用旧标识，保证覆盖安装无重复加载项。
+    // 产品对外名称为 HTSW工具箱；程序集与 CLSID 沿用旧标识，保证覆盖安装无重复加载项。
     [ComVisible(true)]
     [Guid("B43914BF-D9D8-49AE-BC57-C39EBC709C62")]
     [ProgId("DpCostSw.Addin")]
