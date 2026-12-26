@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -74,7 +76,7 @@ namespace DpCostSw
         public const string 安装包资产名 = "HTSWToolbox_Setup.exe";
         public const string 校验资产名 = "SHA256SUMS.txt";
         // 当前安装包对应的发布批次；以后每个批次发布前同步更新这里。
-        public const string 当前批次 = "2026.12.26.4";
+        public const string 当前批次 = "2026.12.26.5";
 
         static readonly Regex o批次 = new Regex(@"^(?:release-)?(\d{4})\.(\d{1,2})\.(\d{1,2})\.(\d+)$",
             RegexOptions.CultureInvariant);
@@ -269,6 +271,87 @@ namespace DpCostSw
                 s += "\r\n\r\n" + 发布.说明.Trim();
             }
             return s.Trim();
+        }
+
+        // 当前宿主进程是否在运行（插件运行在 SLDWORKS.exe 内，下载完成后需等它退出再安装）。
+        public static bool 宿主在运行()
+        {
+            try
+            {
+                Process[] a进程 = Process.GetProcessesByName("SLDWORKS");
+                if (a进程 == null) return false;
+                bool b在 = a进程.Length > 0;
+                for (int i = 0; i < a进程.Length; i++)
+                {
+                    try { a进程[i].Dispose(); } catch { }
+                }
+                return b在;
+            }
+            catch { return false; }
+        }
+
+        public static void 启动安装程序(string 安装包路径)
+        {
+            if (string.IsNullOrWhiteSpace(安装包路径) || !File.Exists(安装包路径))
+                throw new InvalidOperationException("安装包不存在：" + (安装包路径 ?? ""));
+            ProcessStartInfo o启动 = new ProcessStartInfo(安装包路径);
+            o启动.Arguments = "-Yes";
+            o启动.UseShellExecute = true;
+            o启动.Verb = "RunAs";
+            Process.Start(o启动);
+        }
+
+        // 生成独立 PowerShell 守护脚本内容：等待宿主 PID 退出后以管理员权限启动批次安装包；关闭更新窗写入取消文件则放弃安装。
+        public static string 生成等待安装脚本(string 取消文件, string 日志文件)
+        {
+            return string.Join("\r\n", new string[]
+            {
+                "param([string]$SetupPath, [string]$CancelFile, [string]$LogFile, [int]$WaitPid)",
+                "$ErrorActionPreference = 'SilentlyContinue'",
+                "function Write-Log([string]$m) { try { Add-Content -LiteralPath $LogFile -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {} }",
+                "Write-Log ('watcher started pid=' + $WaitPid)",
+                "while (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) {",
+                "  if (Test-Path -LiteralPath $CancelFile) { Write-Log 'cancelled'; exit 0 }",
+                "  Start-Sleep -Milliseconds 400",
+                "}",
+                "if (Test-Path -LiteralPath $CancelFile) { Write-Log 'cancelled'; exit 0 }",
+                "Start-Sleep -Milliseconds 700",
+                "try {",
+                "  Start-Process -FilePath $SetupPath -ArgumentList '-Yes' -Verb RunAs",
+                "  Write-Log ('installer started: ' + $SetupPath)",
+                "} catch {",
+                "  Write-Log ('installer failed: ' + $_.Exception.Message)",
+                "}",
+                ""
+            });
+        }
+
+        // 下载校验后拉起独立隐藏 PowerShell 守护进程，返回取消文件路径；关闭更新窗时写入该文件取消自动安装。
+        public static string 启动等待安装(string 安装包路径)
+        {
+            if (string.IsNullOrWhiteSpace(安装包路径) || !File.Exists(安装包路径))
+                throw new InvalidOperationException("安装包不存在：" + (安装包路径 ?? ""));
+            string s目录 = Path.Combine(下载根目录(), "等待安装");
+            if (!Directory.Exists(s目录)) Directory.CreateDirectory(s目录);
+            string s脚本 = Path.Combine(s目录, "等待关闭安装.ps1");
+            string s取消 = Path.Combine(s目录, "等待关闭安装.cancel");
+            string s日志 = Path.Combine(s目录, "等待关闭安装.log");
+            try { if (File.Exists(s取消)) File.Delete(s取消); } catch { }
+            File.WriteAllText(s脚本, 生成等待安装脚本(s取消, s日志), new UTF8Encoding(false));
+
+            string s系统 = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            string s程序 = Path.Combine(s系统, @"WindowsPowerShell\v1.0\powershell.exe");
+            if (!File.Exists(s程序)) s程序 = "powershell.exe";
+            ProcessStartInfo o启动 = new ProcessStartInfo(s程序);
+            o启动.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""
+                + s脚本 + "\" -SetupPath \"" + 安装包路径 + "\" -CancelFile \"" + s取消
+                + "\" -LogFile \"" + s日志 + "\" -WaitPid "
+                + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture);
+            o启动.UseShellExecute = false;
+            o启动.CreateNoWindow = true;
+            o启动.WindowStyle = ProcessWindowStyle.Hidden;
+            Process.Start(o启动);
+            return s取消;
         }
     }
 

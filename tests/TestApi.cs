@@ -1474,7 +1474,7 @@ namespace DpCostSw
 
         static void 测检查更新()
         {
-            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.26.4");
+            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.26.5");
             串("更新 批次解析 release", DpUpdateCore.解析批次("release-2026.12.26.1"), "2026.12.26.1");
             串("更新 批次解析补零", DpUpdateCore.解析批次("2026.2.3.4"), "2026.02.03.4");
             串("更新 批次解析拒绝非法", DpUpdateCore.解析批次("release-2026.13.01.1"), "");
@@ -1525,6 +1525,9 @@ namespace DpCostSw
             串("更新 提取校验值空文本", DpUpdateCore.提取校验值("", "HTSWToolbox_Setup.exe"), "");
             真("更新 摘要包含标题说明", DpUpdateCore.摘要文本(最新).Contains("2.0.0.7") && DpUpdateCore.摘要文本(最新).Contains("新增检查更新"));
             真("更新 发布页地址", DpUpdateCore.发布页面地址.StartsWith("https://github.com/HTcamou/HTSW-Toolbox/releases"));
+            string s守护脚本 = DpUpdateCore.生成等待安装脚本("C:\\tmp\\c.cancel", "C:\\tmp\\w.log");
+            真("更新 守护脚本等待宿主PID", s守护脚本.Contains("WaitPid") && s守护脚本.Contains("Get-Process -Id $WaitPid"));
+            真("更新 守护脚本支持取消与提权安装", s守护脚本.Contains("$CancelFile") && s守护脚本.Contains("-ArgumentList '-Yes' -Verb RunAs"));
         }
 
         static void 测排序与品牌()

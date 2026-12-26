@@ -161,7 +161,7 @@
         <RowDefinition Height="56"/>
       </Grid.RowDefinitions>
 
-      <Border x:Name="TitleBar" Grid.Row="0" BorderBrush="#EEF2F7" BorderThickness="0,0,0,1">
+      <Border x:Name="TitleBar" Grid.Row="0" Background="Transparent" BorderBrush="#EEF2F7" BorderThickness="0,0,0,1">
         <Grid>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
             <Image x:Name="BrandIcon" Width="18" Height="18" Margin="0,0,8,0"/>
@@ -219,7 +219,7 @@
           <StackPanel>
             <TextBlock Text="安装方式（批次安装包同名覆盖）" FontSize="12" FontWeight="SemiBold" Foreground="#26354A" Margin="0,0,0,7"/>
             <TextBlock x:Name="DownloadHintText" FontSize="11.5" Foreground="#5B6F87" TextWrapping="Wrap"
-                       Text="下载最新批次安装包并校验 SHA256；下载完成后请保存并关闭 SolidWorks，再双击安装包覆盖安装，无需卸载旧版。"/>
+                       Text="下载最新批次安装包并校验 SHA256；下载完成后请保存并关闭 SolidWorks，关闭后会自动启动安装程序同名覆盖安装，无需卸载旧版；等待期间关闭本窗口会取消自动安装。"/>
             <TextBlock x:Name="DownloadPathText" FontSize="11" Foreground="#266FD3" TextWrapping="Wrap"
                        Margin="0,6,0,0" Visibility="Collapsed"/>
           </StackPanel>

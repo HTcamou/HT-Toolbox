@@ -266,8 +266,8 @@ namespace DpCostSw
             try
             {
                 DpUpdateClient 客户端 = new DpUpdateClient();
-                using (DpWpfUpdateWindow 窗 = new DpWpfUpdateWindow(客户端, 版本(), DpUpdateCore.当前批次))
-                    窗.ShowDialog();
+                // 非模态独立 STA 线程窗口：不阻塞/不禁用 SolidWorks，下载后用户可正常关闭 SolidWorks 自动安装。
+                DpWpfUpdateWindow.打开独立(客户端, 版本(), DpUpdateCore.当前批次);
             }
             catch (Exception ex)
             {
@@ -336,7 +336,7 @@ namespace DpCostSw
             {
                 return DpBrand.三段版本(Assembly.GetExecutingAssembly().GetName().Version);
             }
-            catch { return "2.1.0"; }
+            catch { return "2.1.1"; }
         }
 
         string 环境信息()

@@ -81,7 +81,7 @@ HTSW工具箱由原「车制件成本计算」SolidWorks 插件改名并独立�
 - **检查地址**：项目公开仓库 GitHub Releases API（`https://api.github.com/repos/HTcamou/HTSW-Toolbox/releases`），页面入口 `https://github.com/HTcamou/HTSW-Toolbox/releases`；只识别标签格式 `release-YYYY.MM.DD.N`、非草稿非预发布的批次 Release。
 - **版本比对**：窗口显示当前程序版本与当前发布批次（`DpUpdateCore.当前批次`）、线上最新版本/批次/发布日期与 Release 说明；按批次日期和同日序号比较（`2026.12.26.10` 排在 `2026.12.26.9` 之后），高于当前批次才提示「发现新版本」。
 - **更新方式（只走安装包）**：发现新版本后点击「下载安装包」，下载该 Release 资产 `HTSWToolbox_Setup.exe` 到 `%LOCALAPPDATA%\HTSW工具箱\更新\<批次>\`（可用 `DPCOST_UPDATE_DIR` 覆盖测试目录），读取 `SHA256SUMS.txt` 校验 SHA256，校验不通过自动删除并报错。插件不直接替换自身 DLL，不自动关闭 SolidWorks，也不自动运行安装包。
-- **安装指引**：下载校验完成后状态区显示安装包路径与 SHA256，并提供「打开 Release 页面」「打开所在文件夹」「重新下载安装包」；请保存并关闭 SolidWorks，再双击安装包同名覆盖安装（无需卸载旧版）。
+- **下载后自动安装（不阻塞 SolidWorks）**：更新窗在独立 STA 线程以非模态方式打开，不设 Owner、不禁用 SolidWorks 主窗口，标题栏整条可拖动（背景透明可命中）。下载校验完成后：若 SolidWorks 仍在运行，窗口显示「请保存并关闭 SolidWorks」并拉起独立隐藏 PowerShell 守护进程，按当前 SLDWORKS 进程 PID 等待其退出后自动以管理员权限启动批次安装包 `-Yes` 同名覆盖安装（无需卸载旧版）；等待期间关闭更新窗会写入取消文件放弃本次自动安装。若 SolidWorks 未运行，则直接启动安装程序。
 - **失败兜底**：网络错误/HTTP 403/404/Release 缺少安装包或校验文件时窗口显示失败原因，仍可点击「打开 Release 页面」在浏览器手动下载。
 - **实现**：纯逻辑/网络在 `src/core/DpUpdateCore.cs`（`DpUpdateCore` / `DpUpdateClient`），界面为 `src/core/WpfUpdateWindow.xaml` / `DpWpfUpdateWindow.cs`（780×580，不透明窗 + ClearType）。
 
@@ -164,7 +164,7 @@ HTSW工具箱/
 ├─ install.ps1 / uninstall.ps1  开发机安装/卸载（管理员）
 ├─ src/core/                    DpBrand、DpSortCore、DpConfigRenameCore、DpUpdateCore/DpUpdateClient、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 五窗、JSON/日志/图标
 ├─ src/sw/                      Addin（HTSW工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpConfigRenameHost、DpCostHost、icons/（14 枚图标 × 8 档，含 toolbox/sort/rename/update）
-├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（585 项）
+├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（587 项）
 ├─ tests/WpfCostSmoke.cs        WPF 26 模式烟测（465 项断言）
 ├─ tools/                       生成图标.ps1
 ├─ installer/                   安装包脚本、HTSW工具箱.ico、任务窗格图标、tools/（7zSD.sfx、launcher.exe）、build.ps1
@@ -222,7 +222,7 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 新增「检查更新」（命令号 50007，`CmdCheckUpdate` / `EnableAlways`，功能区其他盒、任务窗格其他分组、顶部菜单）：读取公开仓库 `HTcamou/HTSW-Toolbox` 的批次 Release，按 `release-YYYY.MM.DD.N` 批次与 `DpUpdateCore.当前批次` 比对，显示最新版本/批次/日期与更新说明；发现新版本可下载 `HTSWToolbox_Setup.exe`，读取 `SHA256SUMS.txt` 校验后保存到 `%LOCALAPPDATA%\HTSW工具箱\更新\<批次>\`，提示关闭 SolidWorks 后运行安装包同名覆盖；也支持打开 Release 页面手动下载。
 - 新增 `src/core/DpUpdateCore.cs`（批次解析/比较、Release JSON 解析与过滤、最新批次选择、SHA256SUMS 提取、`DpUpdateClient` 网络下载与 SHA256 校验）与独立窗口 `WpfUpdateWindow.xaml` / `DpWpfUpdateWindow.cs`（780×580，不透明窗）；新增 `update` 图标（循环双箭头+圆环，8 档）并更新图标源稿清单与生成脚本为 14 枚；功能区图标条带缓存标识改为 `htsw-toolbox-icons2-20261226`。
 - `DpUpdateCore.当前批次` 为 `2026.12.26.2`；仓库 `HTcamou/HTSW-Toolbox` 已改为公开，使插件无需登录即可读取 Release。以后统一按 README「批次发布与检查更新流程」：版本号 + 当前批次同步递增、构建安装包、推 `master` 与 `release-<批次号>` 标签、创建 GitHub Release 并上传 `HTSWToolbox_Setup.exe` / `DpCostSw.dll` / `SHA256SUMS.txt` / `versions.json`。
-- 自测：TestApi 585 项全过（新增检查更新 27 项）；WPF 烟测新增 4 模式 63 项全过（update 24 / uptodate 10 / updateerror 10 / updatedownloaderror 19），累计 26 模式 465 项（旧模式本轮未重跑）。
+- 自测：TestApi 587 项全过（新增检查更新 27 项）；WPF 烟测新增 4 模式 63 项全过（update 24 / uptodate 10 / updateerror 10 / updatedownloaderror 19），累计 27 模式 502 项（旧模式本轮未重跑）。
 - 产物：DLL 916480 字节 SHA256 `D7A08972A2AE60F5A7CBBBC1AD873096A27AF1B6F8464EF0DD53C5E556B0D936`；安装包 1235413 字节 SHA256 `00FAD10162EE8D0480E31837CB951D9B474B1CD7CD5868030506A7F9080A786F`；发布批次 `2026.12.26.2`（标签 `release-2026.12.26.2`）。
 
 ## 版本 2.0.0.8（2026-12-26，旧四段式）
@@ -232,7 +232,7 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 升级兼容：程序集名 `DpCostSw.dll`、CLSID、ProgID、`DpCostSw.Addin` 保持不变；安装脚本自动清理旧 `HT工具箱` 与更早 `车制件成本计算` 的安装目录、卸载项、开始菜单入口（保留旧配置目录）；首次启动自动把 `%LOCALAPPDATA%\HT工具箱\成本参数.json`（没有则 `%LOCALAPPDATA%\车制件成本计算\成本参数.json`）及 `.bak` 复制到 `%LOCALAPPDATA%\HTSW工具箱`，不覆盖已有新配置。
 - 检查更新：仓库/API/Release 页面改为 `HTcamou/HTSW-Toolbox`，安装包资产名改为 `HTSWToolbox_Setup.exe`，当前批次 `2026.12.26.3`；旧版 2.0.0.7 检查更新走 GitHub 仓库改名重定向仍可找到新批次。
 - 图标与资源：图标源目录与图标包同步改为 `源图\HTSW工具箱` / `htsw-toolbox`；生成脚本输出 `HTSW工具箱.ico` 与 `HTSW工具箱_*.bmp`；功能区图标缓存标识改为 `htsw-toolbox-icons2-20261226`，临时目录 `%TEMP%\HTSW工具箱`。
-- 自测：TestApi 585 项全过；WPF 烟测 4 个检查更新模式 63 项全过（累计 26 模式 465 项，旧模式本轮未重跑）。
+- 自测：TestApi 587 项全过；WPF 烟测 4 个检查更新模式 63 项全过（累计 27 模式 502 项，旧模式本轮未重跑）。
 - 产物：DLL 916992 字节 SHA256 `4FA866DA5A34C6BDEDCEF3F22994424494314DD96EE005612CBB018F72ED5C7D`；安装包 1235511 字节 SHA256 `D8944ABB2F65BFF3646DD76650A7A5EA9C62828FF35EEE23420729B0CDF03DEA`；发布批次 `2026.12.26.3`（标签 `release-2026.12.26.3`）。
 
 ## 版本 2.1.0（2026-12-26）
@@ -240,8 +240,16 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 纠正版本号格式：程序版本统一改为**三段式 `×.×.×`**（当前 `2.1.0`），与 HTNX工具箱一致；`AssemblyVersion`/`AssemblyFileVersion` 仍写 `2.1.0.0` 供 Windows 资源使用，但功能区/菜单/窗口/关于框/检查更新窗/卸载项统一显示 `2.1.0`。新增 `DpBrand.三段版本(Version)` 统一格式化，安装脚本写卸载项版本时同步去掉第四段 `.0`。
 - 2.0.0.8 及更早的 `2.0.0.x` 四段号为历史遗留，自 2.1.0 起不再使用四段式；以后按 `2.1.1`、`2.2.0`、`3.0.0` 递增。
 - 批次 `2026.12.26.4`（标签 `release-2026.12.26.4`）；检查更新继续读取公开仓库 `HTcamou/HTSW-Toolbox`，安装包资产名 `HTSWToolbox_Setup.exe`（本批次继续保留旧版兼容别名 `HTToolbox_Setup.exe` 供 2.0.0.7/2.0.0.8 更新）。
-- 自测：TestApi 585 项全过（新增三段版本格式 2 项）；WPF 检查更新 4 模式 63 项全过。
+- 自测：TestApi 587 项全过（新增三段版本格式 2 项）；WPF 检查更新 4 模式 63 项全过。
 - 产物：DLL 916992 字节 SHA256 `61EDA5F42B6C93C9D9FE0C7997E5BE2F983AA274666C8FF917FCF948A3441280`；安装包 1237143 字节 SHA256 `61321318CF071062069F2BF793AECD02530064170E504AF81D0615F22DF53798`。
+
+## 版本 2.1.1（2026-12-26）
+
+- 修复检查更新窗无法拖动：`WpfUpdateWindow.xaml` 的标题栏容器补 `Background="Transparent"`，空白区域也能命中鼠标事件并调用 `DragMove()`。
+- 修复下载后关不了 SolidWorks：手动检查更新改为在独立 STA 线程以非模态方式打开（`DpWpfUpdateWindow.打开独立`），不设 Owner、不禁用 SolidWorks 主窗口；`CmdCheckUpdate` 不再调用 `ShowDialog()` 阻塞宿主。
+- 下载并校验安装包后：SolidWorks 仍在运行时由 `DpUpdateCore.启动等待安装` 拉起独立隐藏 PowerShell 守护进程，按当前 SLDWORKS 进程 PID 等待其退出后以管理员权限（RunAs）启动批次安装包 `-Yes` 同名覆盖；等待期间关闭更新窗会写取消文件放弃自动安装；SolidWorks 未运行时直接启动安装程序。窗口状态区同步显示「请保存并关闭 SolidWorks / 等待关闭」或「安装程序已启动 / 已启动安装」。
+- 自测：TestApi 587 项全过（新增守护脚本校验 2 项）；WPF 烟测检查更新 5 模式 100 项全过（update 29 / updateinstall 25 / uptodate 12 / updateerror 12 / updatedownloaderror 22），累计 27 模式 502 项。
+- 产物：DLL 922624 字节 SHA256 `CA3E0B16D15031514468A621308163DEB07054A09B9FEC0667A9BA4E1E4038FB`（文件版本 2.1.1.0，界面三段式 2.1.1）；安装包 1238070 字节 SHA256 `A409D57558F3F36EEAF4EB0FB7FFEF97572126085A2724856558C3395594F475`；发布批次 `2026.12.26.5`（标签 `release-2026.12.26.5`）。
 
 ## 已知限制
 

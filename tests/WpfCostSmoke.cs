@@ -42,7 +42,7 @@ namespace DpCostSw
                 return 运行注塑烟测(s模式, s根);
             if (s模式 == "configrename" || s模式 == "configrenameerror" || s模式 == "configrenameapplyerror")
                 return 运行配置改名烟测(s模式, s根);
-            if (s模式 == "update" || s模式 == "uptodate" || s模式 == "updateerror" || s模式 == "updatedownloaderror")
+            if (s模式 == "update" || s模式 == "updateinstall" || s模式 == "uptodate" || s模式 == "updateerror" || s模式 == "updatedownloaderror")
                 return 运行检查更新烟测(s模式, s根);
             DpWpfCostWindow 成本窗实例 = null;
             DpWpfCostSettingsWindow 设置窗实例 = null;
@@ -1498,8 +1498,17 @@ namespace DpCostSw
                 服务.b下载失败 = true;
                 服务.s下载错误 = "安装包 SHA256 校验失败，已删除下载文件。";
             }
-            string s当前版本 = "2.1.0";
-            string s当前批次 = s模式 == "uptodate" ? "2026.12.26.4" : "2026.12.25.1";
+            string s当前版本 = "2.1.1";
+            string s当前批次 = s模式 == "uptodate" ? "2026.12.26.5" : "2026.12.25.1";
+            string s更新根 = Path.Combine(s根, "更新");
+            Directory.CreateDirectory(s更新根);
+            string s取消路径 = Path.Combine(s根, "等待取消.cancel");
+            bool b宿主在 = s模式 != "updateinstall";
+            int i等待启动 = 0, i直接安装 = 0;
+            string s启动路径 = "";
+            Func<bool> f宿主 = delegate { return b宿主在; };
+            Func<string, string> f等待 = delegate(string p) { i等待启动++; s启动路径 = p; return s取消路径; };
+            Action<string> f安装 = delegate(string p) { i直接安装++; s启动路径 = p; };
             try
             {
                 Application o应用 = new Application();
@@ -1515,6 +1524,9 @@ namespace DpCostSw
                         FrameworkElement 根 = 找根(w);
                         Console.WriteLine("窗口：" + (int)Math.Ceiling(w.ActualWidth) + "x" + (int)Math.Ceiling(w.ActualHeight));
                         真("检查更新窗口不透明", !w.AllowsTransparency);
+                        真("检查更新 独立窗口显示在任务栏且无宿主 Owner", w.ShowInTaskbar);
+                        Border 标题栏 = 根.FindName("TitleBar") as Border;
+                        真("检查更新 标题栏可拖动命中（背景非空）", 标题栏 != null && 标题栏.Background != null);
                         串("检查更新 当前信息", 取文本(根, "CurrentInfoText"),
                             "当前版本：" + s当前版本 + "（批次 " + s当前批次 + "）");
                         真("检查更新 检查一次", 服务.i检查次数 == 1);
@@ -1549,7 +1561,8 @@ namespace DpCostSw
                                 Window w2 = Application.Current.Windows[0];
                                 FrameworkElement 根2 = 找根(w2);
                                 if (s模式 == "updatedownloaderror") 断言下载失败(w2, 根2, 服务);
-                                else 断言下载成功(w2, 根2, 服务, s根);
+                                else if (s模式 == "updateinstall") 断言下载后直接安装(w2, 根2, 服务, s根, i直接安装, s启动路径);
+                                else 断言下载后等待关闭(w2, 根2, 服务, s根, i等待启动, s启动路径);
                                 存截图(w2, Environment.GetEnvironmentVariable("DPCOST_SHOT2"));
                             }
                             catch (Exception ex)
@@ -1567,8 +1580,25 @@ namespace DpCostSw
                     }
                 };
                 o计时.Start();
-                using (DpWpfUpdateWindow 窗 = new DpWpfUpdateWindow(服务, s当前版本, s当前批次))
+                using (DpWpfUpdateWindow 窗 = new DpWpfUpdateWindow(服务, s当前版本, s当前批次,
+                    f宿主, f等待, f安装, true))
                     窗.ShowDialog();
+                if (s模式 == "update")
+                {
+                    真("检查更新 等待安装守护调用一次", i等待启动 == 1 && i直接安装 == 0);
+                    string s期望路径 = Path.Combine(s根, "更新", "2026.12.26.5", "HTSWToolbox_Setup.exe");
+                    串("检查更新 守护等待安装包路径", s启动路径, s期望路径);
+                    真("检查更新 等待期间关闭窗口写入取消文件", File.Exists(s取消路径)
+                        && File.ReadAllText(s取消路径).Contains("cancel"));
+                }
+                else if (s模式 == "updateinstall")
+                {
+                    真("检查更新 未运行SW直接启动安装一次", i直接安装 == 1 && i等待启动 == 0);
+                }
+                else if (s模式 == "updatedownloaderror")
+                {
+                    真("检查更新 下载失败不启动安装", i直接安装 == 0 && i等待启动 == 0);
+                }
                 Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
                 Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
                 try { Directory.Delete(s根, true); } catch { }
@@ -1586,10 +1616,10 @@ namespace DpCostSw
             ProgressBar 进度 = 根.FindName("CheckProgress") as ProgressBar;
             真("检查更新 完成后进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
             真("检查更新 标题发现新版本", 取文本(根, "StatusTitleText").Contains("发现新版本")
-                && 取文本(根, "StatusTitleText").Contains("2026.12.26.4"));
+                && 取文本(根, "StatusTitleText").Contains("2026.12.26.5"));
             串("检查更新 徽标发现新版本", 取文本(根, "StatusBadgeText"), "发现新版本");
-            真("检查更新 最新信息", 取文本(根, "LatestInfoText").Contains("最新版本：2.1.0")
-                && 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.4")
+            真("检查更新 最新信息", 取文本(根, "LatestInfoText").Contains("最新版本：2.1.1")
+                && 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.5")
                 && 取文本(根, "LatestInfoText").Contains("2026-12-26"));
             真("检查更新 更新说明显示", 取文本(根, "NotesText").Contains("新增检查更新")
                 && 取文本(根, "NotesText").Contains("下载安装包"));
@@ -1611,7 +1641,7 @@ namespace DpCostSw
             真("检查更新 无更新进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
             串("检查更新 无更新标题", 取文本(根, "StatusTitleText"), "已是最新版本");
             串("检查更新 无更新徽标", 取文本(根, "StatusBadgeText"), "已是最新");
-            真("检查更新 无更新最新信息", 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.4"));
+            真("检查更新 无更新最新信息", 取文本(根, "LatestInfoText").Contains("批次 2026.12.26.5"));
             Button 下载 = 根.FindName("DownloadButton") as Button;
             真("检查更新 无更新下载按钮隐藏", 下载 != null && 下载.Visibility == Visibility.Collapsed);
             Button 打开发布页 = 根.FindName("OpenReleaseButton") as Button;
@@ -1637,12 +1667,12 @@ namespace DpCostSw
                 && 红刷 != null && 红刷.Color == Color.FromRgb(0xC9, 0x3E, 0x3E));
         }
 
-        static void 断言下载成功(Window w, FrameworkElement 根, 模拟更新服务 服务, string s根)
+        static void 断言下载后等待关闭(Window w, FrameworkElement 根, 模拟更新服务 服务, string s根, int i等待启动, string s启动路径)
         {
             真("检查更新 下载调用一次", 服务.i下载次数 == 1);
-            串("检查更新 下载成功标题", 取文本(根, "StatusTitleText"), "安装包已下载并校验");
-            串("检查更新 下载成功徽标", 取文本(根, "StatusBadgeText"), "已下载");
-            string s期望路径 = Path.Combine(s根, "更新", "2026.12.26.4", "HTSWToolbox_Setup.exe");
+            串("检查更新 等待关闭标题", 取文本(根, "StatusTitleText"), "请保存并关闭 SolidWorks");
+            串("检查更新 等待关闭徽标", 取文本(根, "StatusBadgeText"), "等待关闭");
+            string s期望路径 = Path.Combine(s根, "更新", "2026.12.26.5", "HTSWToolbox_Setup.exe");
             串("检查更新 下载路径", 服务.s下载目标根, Path.Combine(s根, "更新"));
             真("检查更新 下载路径文本可见", 取文本(根, "DownloadPathText").Contains(s期望路径)
                 && 取文本(根, "DownloadPathText").Contains("ABC") && 取文本(根, "DownloadPathText").Contains("SHA256"));
@@ -1651,11 +1681,29 @@ namespace DpCostSw
             Button 打开目录 = 根.FindName("OpenFolderButton") as Button;
             真("检查更新 打开目录按钮可见", 打开目录 != null && 打开目录.Visibility == Visibility.Visible && 打开目录.IsEnabled);
             Button 下载 = 根.FindName("DownloadButton") as Button;
-            真("检查更新 下载成功可重新下载", 下载 != null && 下载.Visibility == Visibility.Visible
-                && 下载.IsEnabled && (string)下载.Content == "重新下载安装包");
-            真("检查更新 下载成功提示关闭SW后安装", 取文本(根, "DownloadHintText").Contains("关闭 SolidWorks")
-                && 取文本(根, "DownloadHintText").Contains("同名覆盖"));
-            真("检查更新 下载成功页脚", 取文本(根, "FooterStatusText").Contains("已下载并校验"));
+            真("检查更新 等待关闭时下载按钮隐藏", 下载 != null && 下载.Visibility == Visibility.Collapsed);
+            真("检查更新 等待提示自动安装并可取消", 取文本(根, "DownloadHintText").Contains("自动启动安装程序")
+                && 取文本(根, "DownloadHintText").Contains("关闭本窗口将取消"));
+            真("检查更新 等待页脚", 取文本(根, "FooterStatusText").Contains("等待 SolidWorks 关闭")
+                && 取文本(根, "FooterStatusText").Contains("关闭本窗口取消"));
+            ProgressBar 进度 = 根.FindName("CheckProgress") as ProgressBar;
+            真("检查更新 下载完成进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
+        }
+
+        static void 断言下载后直接安装(Window w, FrameworkElement 根, 模拟更新服务 服务, string s根, int i直接安装, string s启动路径)
+        {
+            真("检查更新 下载调用一次", 服务.i下载次数 == 1);
+            串("检查更新 直接安装标题", 取文本(根, "StatusTitleText"), "安装程序已启动");
+            串("检查更新 直接安装徽标", 取文本(根, "StatusBadgeText"), "已启动安装");
+            string s期望路径 = Path.Combine(s根, "更新", "2026.12.26.5", "HTSWToolbox_Setup.exe");
+            真("检查更新 直接启动安装程序一次", i直接安装 == 1 && s启动路径 == s期望路径);
+            真("检查更新 直接安装提示", 取文本(根, "DownloadHintText").Contains("安装程序已启动")
+                && 取文本(根, "DownloadHintText").Contains("重新打开 SolidWorks"));
+            Button 下载 = 根.FindName("DownloadButton") as Button;
+            真("检查更新 直接安装后下载按钮隐藏", 下载 != null && 下载.Visibility == Visibility.Collapsed);
+            Button 打开目录 = 根.FindName("OpenFolderButton") as Button;
+            真("检查更新 直接安装打开目录可见", 打开目录 != null && 打开目录.Visibility == Visibility.Visible);
+            真("检查更新 直接安装页脚", 取文本(根, "FooterStatusText").Contains("安装程序已启动"));
             ProgressBar 进度 = 根.FindName("CheckProgress") as ProgressBar;
             真("检查更新 下载完成进度条隐藏", 进度 != null && 进度.Visibility == Visibility.Collapsed);
         }
@@ -1698,12 +1746,12 @@ namespace DpCostSw
                     return r;
                 }
                 DpReleaseInfo p = new DpReleaseInfo();
-                p.标签 = "release-2026.12.26.4";
-                p.批次 = "2026.12.26.4";
-                p.标题 = "HTSW工具箱 2.1.0（发布批次 2026.12.26.4）";
-                p.版本 = "2.1.0";
+                p.标签 = "release-2026.12.26.5";
+                p.批次 = "2026.12.26.5";
+                p.标题 = "HTSW工具箱 2.1.1（发布批次 2026.12.26.5）";
+                p.版本 = "2.1.1";
                 p.说明 = "新增检查更新：读取项目批次 Release，下载安装包并校验 SHA256。\r\n以后统一走安装包同名覆盖。";
-                p.页面地址 = "https://github.com/HTcamou/HTSW-Toolbox/releases/tag/release-2026.12.26.4";
+                p.页面地址 = "https://github.com/HTcamou/HTSW-Toolbox/releases/tag/release-2026.12.26.5";
                 p.发布时间 = "2026-12-26T10:00:00Z";
                 p.资产.Add(new DpReleaseAsset { 名称 = DpUpdateCore.安装包资产名, 下载地址 = "https://example.test/HTSWToolbox_Setup.exe", 大小 = 123456 });
                 p.资产.Add(new DpReleaseAsset { 名称 = DpUpdateCore.校验资产名, 下载地址 = "https://example.test/SHA256SUMS.txt", 大小 = 80 });

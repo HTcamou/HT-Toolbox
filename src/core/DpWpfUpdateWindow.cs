@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Threading;
 using System.Xml;
 
 namespace DpCostSw
@@ -27,6 +28,10 @@ namespace DpCostSw
         readonly Dp更新服务 o服务;
         readonly string s当前版本;
         readonly string s当前批次;
+        readonly Func<bool> f宿主在运行;
+        readonly Func<string, string> f启动等待安装;
+        readonly Action<string> f启动安装程序;
+        readonly bool b独立线程;
         readonly Window 窗;
         readonly Grid 根;
         readonly TextBlock StatusTitleText, CurrentInfoText, LatestInfoText, StatusBadgeText,
@@ -40,9 +45,19 @@ namespace DpCostSw
         bool b检查中 = false;
         bool b下载中 = false;
         bool b已关闭 = false;
+        bool b等待宿主关闭 = false;
+        bool b安装已启动 = false;
         string s下载路径 = "";
+        string s取消安装文件 = "";
 
         public DpWpfUpdateWindow(Dp更新服务 服务, string 当前版本, string 当前批次)
+            : this(服务, 当前版本, 当前批次, DpUpdateCore.宿主在运行, DpUpdateCore.启动等待安装,
+                DpUpdateCore.启动安装程序, false)
+        {
+        }
+
+        public DpWpfUpdateWindow(Dp更新服务 服务, string 当前版本, string 当前批次,
+            Func<bool> 宿主在运行, Func<string, string> 启动等待安装, Action<string> 启动安装程序, bool 独立线程)
         {
             if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
                 throw new InvalidOperationException("WPF 检查更新窗必须在 STA 线程打开。");
@@ -50,6 +65,10 @@ namespace DpCostSw
             o服务 = 服务;
             s当前版本 = 当前版本 ?? "";
             s当前批次 = 当前批次 ?? "";
+            f宿主在运行 = 宿主在运行;
+            f启动等待安装 = 启动等待安装;
+            f启动安装程序 = 启动安装程序;
+            b独立线程 = 独立线程;
 
             根 = 加载界面();
             StatusTitleText = 查找<TextBlock>("StatusTitleText");
@@ -85,18 +104,21 @@ namespace DpCostSw
             窗.AllowsTransparency = false;
             窗.Background = Brushes.White;
             窗.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            窗.ShowInTaskbar = false;
+            窗.ShowInTaskbar = b独立线程;
             Grid 画布 = new Grid();
             画布.Background = Brushes.White;
             画布.Children.Add(根);
             窗.Content = 画布;
             DpWpfWindowChrome.启用圆角(窗);
             DpCostWindowIcon.应用(窗, 根, "update");
-            IntPtr h宿主 = Process.GetCurrentProcess().MainWindowHandle;
-            if (h宿主 != IntPtr.Zero)
+            if (!b独立线程)
             {
-                new WindowInteropHelper(窗).Owner = h宿主;
-                窗.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                IntPtr h宿主 = Process.GetCurrentProcess().MainWindowHandle;
+                if (h宿主 != IntPtr.Zero)
+                {
+                    new WindowInteropHelper(窗).Owner = h宿主;
+                    窗.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                }
             }
 
             FrameworkElement o标题栏 = 根.FindName("TitleBar") as FrameworkElement;
@@ -117,7 +139,16 @@ namespace DpCostSw
             CurrentInfoText.Text = "当前版本：" + s当前版本 + "（批次 " + s当前批次 + "）";
             NotesText.Text = "";
             窗.Loaded += delegate { 开始检查(); };
-            窗.Closed += delegate { b已关闭 = true; };
+            窗.Closed += delegate
+            {
+                b已关闭 = true;
+                取消等待安装();
+                if (b独立线程)
+                {
+                    try { Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Background); }
+                    catch { }
+                }
+            };
         }
 
         public bool? ShowDialog()
@@ -125,9 +156,43 @@ namespace DpCostSw
             return 窗.ShowDialog();
         }
 
+        // 非模态独立 STA 线程打开：不阻塞 SolidWorks 主线程、不设 Owner 禁用宿主主窗口，
+        // 用户可以先把安装包下完，再正常保存并关闭 SolidWorks，由后台守护进程继续自动安装。
+        public static void 打开独立(Dp更新服务 服务, string 当前版本, string 当前批次)
+        {
+            Thread o线程 = new Thread(delegate()
+            {
+                try
+                {
+                    DpWpfUpdateWindow 窗 = new DpWpfUpdateWindow(服务, 当前版本, 当前批次,
+                        DpUpdateCore.宿主在运行, DpUpdateCore.启动等待安装, DpUpdateCore.启动安装程序, true);
+                    窗.窗.Show();
+                    Dispatcher.Run();
+                }
+                catch (Exception ex)
+                {
+                    try { DpCostLog.写("独立检查更新窗打开失败：" + ex.Message); } catch { }
+                }
+            });
+            o线程.SetApartmentState(ApartmentState.STA);
+            o线程.IsBackground = true;
+            o线程.Start();
+        }
+
+        void 取消等待安装()
+        {
+            try
+            {
+                if (b等待宿主关闭 && !b安装已启动 && s取消安装文件.Length > 0)
+                    File.WriteAllText(s取消安装文件, "cancel", new System.Text.UTF8Encoding(false));
+            }
+            catch { }
+        }
+
         public void Dispose()
         {
-            try { if (窗.IsVisible) 窗.Close(); } catch { }
+            b已关闭 = true;
+            try { if (窗 != null && 窗.IsVisible) 窗.Close(); } catch { }
         }
 
         Grid 加载界面()
@@ -229,7 +294,7 @@ namespace DpCostSw
                 {
                     设状态("发现新版本 · 批次 " + o最新发布.批次, "发现新版本", 刷橙);
                     DownloadHintText.Text = "点击「下载安装包」获取该批次 " + DpUpdateCore.安装包资产名
-                        + " 并校验 SHA256；下载完成后请保存并关闭 SolidWorks，再双击安装包同名覆盖安装，无需卸载旧版。";
+                        + " 并校验 SHA256；下载完成后请保存并关闭 SolidWorks，关闭后会自动启动安装程序同名覆盖安装，无需卸载旧版；等待期间关闭本窗口会取消自动安装。";
                     DownloadButton.Content = "下载安装包";
                     DownloadButton.Visibility = Visibility.Visible;
                     DownloadButton.IsEnabled = true;
@@ -306,14 +371,58 @@ namespace DpCostSw
                     return;
                 }
                 s下载路径 = 结.安装包路径 ?? "";
-                设状态("安装包已下载并校验", "已下载", 刷绿);
-                DownloadHintText.Text = "安装包已下载并校验 SHA256。请保存并关闭 SolidWorks，然后双击安装包同名覆盖安装（无需卸载旧版）。";
                 DownloadPathText.Text = "安装包：" + s下载路径 + "\r\nSHA256：" + (结.校验值 ?? "");
                 DownloadPathText.Visibility = Visibility.Visible;
                 OpenFolderButton.Visibility = Visibility.Visible;
-                DownloadButton.Content = "重新下载安装包";
-                DownloadButton.IsEnabled = true;
-                设页脚("已下载并校验，关闭 SolidWorks 后运行安装包。", false);
+
+                bool b宿主在 = f宿主在运行 != null && f宿主在运行();
+                if (b宿主在)
+                {
+                    // 插件在 SLDWORKS.exe 进程内，不能自己等自己退出；交给独立隐藏守护进程等待 SW 关闭后启动安装包。
+                    try
+                    {
+                        s取消安装文件 = f启动等待安装 == null ? "" : (f启动等待安装(s下载路径) ?? "");
+                        b等待宿主关闭 = true;
+                        if (b已关闭) { 取消等待安装(); return; }
+                        设状态("请保存并关闭 SolidWorks", "等待关闭", 刷橙);
+                        DownloadHintText.Text = "安装包已下载并校验 SHA256。请保存并关闭 SolidWorks，关闭后会自动启动安装程序同名覆盖安装（无需卸载旧版）。关闭本窗口将取消本次自动安装。";
+                        DownloadButton.Visibility = Visibility.Collapsed;
+                        设页脚("等待 SolidWorks 关闭，关闭后自动继续安装（关闭本窗口取消）…", false);
+                        return;
+                    }
+                    catch (Exception ex启动)
+                    {
+                        设状态("自动安装启动失败", "启动失败", 刷红);
+                        DownloadHintText.Text = "安装包已下载并校验 SHA256，但启动自动安装守护进程失败：" + ex启动.Message
+                            + "\r\n请保存并关闭 SolidWorks 后点击「打开所在文件夹」手动运行安装包。";
+                        DownloadButton.Content = "重新下载安装包";
+                        DownloadButton.Visibility = Visibility.Visible;
+                        DownloadButton.IsEnabled = true;
+                        设页脚("自动安装启动失败：" + ex启动.Message, true);
+                        return;
+                    }
+                }
+
+                // SolidWorks 未运行：直接以管理员权限启动批次安装包（-Yes 同名覆盖）。
+                try
+                {
+                    if (f启动安装程序 != null) f启动安装程序(s下载路径);
+                    b安装已启动 = true;
+                    设状态("安装程序已启动", "已启动安装", 刷绿);
+                    DownloadHintText.Text = "安装程序已启动，请按提示完成安装；安装完成后重新打开 SolidWorks 即可。";
+                    DownloadButton.Visibility = Visibility.Collapsed;
+                    设页脚("安装程序已启动，请按提示完成安装。", false);
+                }
+                catch (Exception ex安装)
+                {
+                    设状态("启动安装程序失败", "启动失败", 刷红);
+                    DownloadHintText.Text = "安装包已下载并校验 SHA256，但启动安装程序失败：" + ex安装.Message
+                        + "\r\n请点击「打开所在文件夹」手动运行安装包。";
+                    DownloadButton.Content = "重新下载安装包";
+                    DownloadButton.Visibility = Visibility.Visible;
+                    DownloadButton.IsEnabled = true;
+                    设页脚("启动安装程序失败：" + ex安装.Message, true);
+                }
             }
             catch (Exception ex)
             {
