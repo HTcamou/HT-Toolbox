@@ -19,11 +19,18 @@ namespace DpCostSw
     // 更新只走批次安装包同名覆盖，插件自身不直接替换 DLL。
     public sealed class DpWpfUpdateWindow : IDisposable
     {
-        static readonly Brush 刷蓝 = new SolidColorBrush(Color.FromRgb(0x26, 0x6F, 0xD3));
-        static readonly Brush 刷绿 = new SolidColorBrush(Color.FromRgb(0x2A, 0x8A, 0x4B));
-        static readonly Brush 刷橙 = new SolidColorBrush(Color.FromRgb(0xB8, 0x6A, 0x0B));
-        static readonly Brush 刷红 = new SolidColorBrush(Color.FromRgb(0xC9, 0x3E, 0x3E));
-        static readonly Brush 刷普通 = new SolidColorBrush(Color.FromRgb(0x7C, 0x8D, 0xA3));
+        // 检查更新窗每次在独立 STA 线程打开，静态 Brush 若不冻结会在第二次打开时报跨线程 Freezable 异常。
+        static Brush 冻结刷(byte r, byte g, byte b)
+        {
+            SolidColorBrush o刷 = new SolidColorBrush(Color.FromRgb(r, g, b));
+            o刷.Freeze();
+            return o刷;
+        }
+        static readonly Brush 刷蓝 = 冻结刷(0x26, 0x6F, 0xD3);
+        static readonly Brush 刷绿 = 冻结刷(0x2A, 0x8A, 0x4B);
+        static readonly Brush 刷橙 = 冻结刷(0xB8, 0x6A, 0x0B);
+        static readonly Brush 刷红 = 冻结刷(0xC9, 0x3E, 0x3E);
+        static readonly Brush 刷普通 = 冻结刷(0x7C, 0x8D, 0xA3);
 
         readonly Dp更新服务 o服务;
         readonly string s当前版本;
@@ -109,6 +116,23 @@ namespace DpCostSw
             画布.Background = Brushes.White;
             画布.Children.Add(根);
             窗.Content = 画布;
+            // 独立线程 UI 异常兜底：只记录并改为失败提示，绝不让异常冒泡终止 SolidWorks 宿主。
+            窗.Dispatcher.UnhandledException += delegate(object o发送者, DispatcherUnhandledExceptionEventArgs e)
+            {
+                try { DpCostLog.写("检查更新窗界面异常：" + (e.Exception == null ? "" : e.Exception.ToString())); } catch { }
+                e.Handled = true;
+                try
+                {
+                    if (!b已关闭)
+                    {
+                        b检查中 = false;
+                        b下载中 = false;
+                        CheckProgress.Visibility = Visibility.Collapsed;
+                        显示检查失败("界面异常：" + (e.Exception == null ? "" : e.Exception.Message));
+                    }
+                }
+                catch { }
+            };
             DpWpfWindowChrome.启用圆角(窗);
             DpCostWindowIcon.应用(窗, 根, "update");
             if (!b独立线程)

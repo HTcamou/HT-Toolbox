@@ -336,7 +336,7 @@ namespace DpCostSw
             {
                 return DpBrand.三段版本(Assembly.GetExecutingAssembly().GetName().Version);
             }
-            catch { return "2.1.2"; }
+            catch { return "2.1.3"; }
         }
 
         string 环境信息()

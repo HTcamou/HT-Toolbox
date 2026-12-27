@@ -164,7 +164,7 @@ HTSW工具箱/
 ├─ install.ps1 / uninstall.ps1  开发机安装/卸载（管理员）
 ├─ src/core/                    DpBrand、DpSortCore、DpConfigRenameCore、DpUpdateCore/DpUpdateClient、DpCostCalc、DpCostGeometry、DpCostStore、DpCostMarket、WPF 五窗、JSON/日志/图标
 ├─ src/sw/                      Addin（HTSW工具箱菜单/回调）、Ribbon（分盒功能区）、TaskPane（分组任务窗格）、DpSortHost、DpConfigRenameHost、DpCostHost、icons/（14 枚图标 × 8 档，含 toolbox/sort/rename/update）
-├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（588 项）
+├─ tests/TestApi.cs             核心/存储/行情/几何/电镀/镀种/走势缓存/排序逻辑/配置改名/检查更新与配置迁移自测（594 项）
 ├─ tests/WpfCostSmoke.cs        WPF 26 模式烟测（465 项断言）
 ├─ tools/                       生成图标.ps1
 ├─ installer/                   安装包脚本、HTSW工具箱.ico、任务窗格图标、tools/（7zSD.sfx、launcher.exe）、build.ps1
@@ -257,6 +257,13 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 命令号（50001 / 50005）、回调名（CmdCost / CmdInjection）、图标与内部类名保持不变。
 - 自测：TestApi 588 项全过（新增注塑窗标题断言）；WPF 烟测 main 69 / injection 30 / 检查更新 5 模式 100 项全过（累计 27 模式 502 项）。
 - 产物：DLL 923136 字节 SHA256 `D8D554B6376549BC78F167F8A539F8EB8981EBD0F43D36800C1140832B4CB76C`（文件版本 2.1.2.0，界面三段式 2.1.2）；安装包 1233899 字节 SHA256 `6EDAAEF8E3129E41F8329F1DF8E4755950AFF5893BC2D27A1A13367B9EC68F24`；发布批次 `2026.12.27.1`（标签 `release-2026.12.27.1`）。
+## 版本 2.1.3（2026-12-27）
+
+- 修复连续第二次点「检查更新」导致 SolidWorks 崩溃（WER 异常码 `c000041d`，STATUS_FATAL_USER_CALLBACK_EXCEPTION）。根因：更新窗在独立 STA 线程打开，但 `DpWpfUpdateWindow` 的 5 个静态 `SolidColorBrush` 未冻结；第二次打开换到新 STA 线程后，访问第一次线程创建的 Freezable 抛「无法使用 DependencyObject，它属于其父 Freezable 之外的其他线程」，异常在 `async void 开始检查()` 的 UI 初始化段未被捕获，冒泡终止宿主进程。
+- 修复：5 个静态颜色刷全部 `Freeze()`（`冻结刷` 辅助）；`DpWpfConfigRenameWindow` 的 4 个静态刷子一并冻结；独立更新窗挂 `Dispatcher.UnhandledException` 兜底，记录日志并转为「检查更新失败」界面提示，`e.Handled = true`，不再让界面异常终止 SolidWorks。
+- 回归：新增 TestApi 冻结刷子反射断言 6 项；独立探针在同一进程先后两次调用 `DpWpfUpdateWindow.打开独立` 并正常关闭、重开成功（修复前稳定复现 `c000041d` 崩溃，修复后退出码 0）。
+- 自测：TestApi 594 项全过；WPF 检查更新 5 模式 100 项全过；两次打开探针通过。
+- 产物：DLL 923648 字节 SHA256 `F5E084246D612F57CBC485B968A363D8F638E87D5764734A0CA734409A52040E`（文件版本 2.1.3.0，界面三段式 2.1.3）；安装包 1236051 字节 SHA256 `FB00EFAA456436466A2902F7BA1BECCB4F0FF29B40C62E5DF0FA64724D08BD53`；发布批次 `2026.12.27.2`（标签 `release-2026.12.27.2`）。
 ## 已知限制
 
 - 0.1 档（如 Ø1.3）通常需定制采购，只做提示，不自动加价或加交期成本。

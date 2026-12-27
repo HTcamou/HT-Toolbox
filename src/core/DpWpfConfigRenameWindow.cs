@@ -19,10 +19,16 @@ namespace DpCostSw
     // 只改当前文档的配置名称，不修改关联工程图/装配体文件，也不自动保存文档。
     public sealed class DpWpfConfigRenameWindow : IDisposable
     {
-        static readonly Brush 刷错误 = new SolidColorBrush(Color.FromRgb(0xC9, 0x3E, 0x3E));
-        static readonly Brush 刷待改 = new SolidColorBrush(Color.FromRgb(0x26, 0x6F, 0xD3));
-        static readonly Brush 刷已改 = new SolidColorBrush(Color.FromRgb(0x2A, 0x8A, 0x4B));
-        static readonly Brush 刷普通 = new SolidColorBrush(Color.FromRgb(0x7C, 0x8D, 0xA3));
+        static Brush 冻结刷(byte r, byte g, byte b)
+        {
+            SolidColorBrush o刷 = new SolidColorBrush(Color.FromRgb(r, g, b));
+            o刷.Freeze();
+            return o刷;
+        }
+        static readonly Brush 刷错误 = 冻结刷(0xC9, 0x3E, 0x3E);
+        static readonly Brush 刷待改 = 冻结刷(0x26, 0x6F, 0xD3);
+        static readonly Brush 刷已改 = 冻结刷(0x2A, 0x8A, 0x4B);
+        static readonly Brush 刷普通 = 冻结刷(0x7C, 0x8D, 0xA3);
 
         readonly Dp配置改名宿主 o宿主;
         readonly Window 窗;

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text;
+using System.Windows.Media;
 
 namespace DpCostSw
 {
@@ -55,6 +57,7 @@ namespace DpCostSw
                 测注塑成本();
                 测配置改名();
                 测检查更新();
+                测更新窗冻结刷();
                 测本轮修复();
                 测排序与品牌();
             }
@@ -1474,7 +1477,7 @@ namespace DpCostSw
 
         static void 测检查更新()
         {
-            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.27.1");
+            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.27.2");
             串("更新 批次解析 release", DpUpdateCore.解析批次("release-2026.12.26.1"), "2026.12.26.1");
             串("更新 批次解析补零", DpUpdateCore.解析批次("2026.2.3.4"), "2026.02.03.4");
             串("更新 批次解析拒绝非法", DpUpdateCore.解析批次("release-2026.13.01.1"), "");
@@ -1530,12 +1533,26 @@ namespace DpCostSw
             真("更新 守护脚本支持取消与提权安装", s守护脚本.Contains("$CancelFile") && s守护脚本.Contains("-ArgumentList '-Yes' -Verb RunAs"));
         }
 
+        static void 测更新窗冻结刷()
+        {
+            // 检查更新窗每次在独立 STA 线程打开；静态 Brush 未冻结会在第二次打开时抛跨线程 Freezable 异常导致 SolidWorks 崩溃。
+            int i检查 = 0;
+            foreach (FieldInfo f in typeof(DpWpfUpdateWindow).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public))
+            {
+                if (!typeof(Brush).IsAssignableFrom(f.FieldType)) continue;
+                i检查++;
+                Brush b = f.GetValue(null) as Brush;
+                真("更新窗静态刷子已冻结 " + f.Name, b != null && b.IsFrozen);
+            }
+            真("更新窗静态刷子数量", i检查 >= 5);
+        }
+
         static void 测排序与品牌()
         {
             // 品牌与配置目录
             串("品牌名", DpBrand.产品名, "HTSW工具箱");
             串("窗口标题 车制", DpBrand.窗口标题("车制成本计算"), "HTSW工具箱 / 车制成本计算");
-           串("窗口标题 注塑", DpBrand.窗口标题("注塑成本计算"), "HTSW工具箱 / 注塑成本计算");
+            串("窗口标题 注塑", DpBrand.窗口标题("注塑成本计算"), "HTSW工具箱 / 注塑成本计算");
             串("新配置目录名", DpBrand.配置目录名, "HTSW工具箱");
             串("旧配置目录名", DpBrand.旧配置目录名, "HT工具箱");
             串("三段版本格式", DpBrand.三段版本(new Version(2, 1, 0, 0)), "2.1.0");
