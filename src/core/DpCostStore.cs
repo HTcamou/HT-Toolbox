@@ -893,6 +893,13 @@ namespace DpCostSw
                 o.a塑料材料库.Add(m);
             }
             if (o.a塑料材料库.Count == 0) o.a塑料材料库 = DpInjectionCalc.默认塑料材料库();
+            else if (DpInjectionCalc.找材料(o.a塑料材料库, "PPS") == null)
+            {
+                // 2.1.5 起默认库新增 PPS：已有配置加载时补一条默认 PPS，不覆盖用户已改材料。
+                List<DpInjectionMaterial> l默认塑料 = DpInjectionCalc.默认塑料材料库();
+                DpInjectionMaterial pps默认 = DpInjectionCalc.找材料(l默认塑料, "PPS");
+                if (pps默认 != null) o.a塑料材料库.Add(pps默认);
+            }
 
             o.o注塑默认 = DpInjectionCalc.默认注塑参数();
             if (d.ContainsKey("注塑默认"))

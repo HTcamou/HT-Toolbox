@@ -165,6 +165,7 @@ namespace DpCostSw
             l.Add(建材料("PBT", 8.83, 1.31, "", new string[] { "PBT", "聚对苯二甲酸丁二醇酯" }));
             l.Add(建材料("PMMA", 14.50, 1.18, "PMMA", new string[] { "PMMA", "亚克力", "有机玻璃", "Acrylic" }));
             l.Add(建材料("PS", 10.97, 1.05, "PS", new string[] { "PS", "聚苯乙烯", "Polystyrene" }));
+            l.Add(建材料("PPS", 28.50, 1.35, "PPS", new string[] { "PPS", "聚苯硫醚", "Polyphenylene Sulfide", "PolyphenyleneSulfide", "Ryton", "Fortron" }));
             return l;
         }
 
@@ -189,6 +190,7 @@ namespace DpCostSw
             if (s == "pa6" || s.Contains("尼龙6")) return "PA6";
             if (s == "pmma" || s.Contains("亚克力")) return "PMMA";
             if (s == "ps" || s.Contains("聚苯乙烯")) return "PS";
+            if (s == "pps" || s.Contains("聚苯硫醚")) return "PPS";
             return "";
         }
 
@@ -241,22 +243,33 @@ namespace DpCostSw
                     for (int j = 0; j < m.a别名.Count; j++)
                         if (DpCostCalc.归一(m.a别名[j]) == s归一) return m;
             }
+            // 包含匹配取最长命中：避免 PPS、PPS-GF40 之类的材质名先被较短的 PP 别名截走。
+            DpInjectionMaterial o最佳 = null;
+            int i最佳长度 = 0;
             for (int i = 0; i < a材料.Count; i++)
             {
                 DpInjectionMaterial m = a材料[i];
                 if (m == null) continue;
                 string s名 = DpCostCalc.归一(m.s名称);
-                if (s名.Length >= 2 && s归一.Contains(s名)) return m;
+                if (s名.Length >= 2 && s名.Length > i最佳长度 && s归一.Contains(s名))
+                {
+                    o最佳 = m;
+                    i最佳长度 = s名.Length;
+                }
                 if (m.a别名 != null)
                 {
                     for (int j = 0; j < m.a别名.Count; j++)
                     {
                         string s别 = DpCostCalc.归一(m.a别名[j]);
-                        if (s别.Length >= 2 && s归一.Contains(s别)) return m;
+                        if (s别.Length >= 2 && s别.Length > i最佳长度 && s归一.Contains(s别))
+                        {
+                            o最佳 = m;
+                            i最佳长度 = s别.Length;
+                        }
                     }
                 }
             }
-            return null;
+            return o最佳;
         }
 
         public static DpInjectionMaterial 找材料(IList<DpInjectionMaterial> a材料, string s名称)

@@ -944,7 +944,7 @@ namespace DpCostSw
         {
             // 默认塑料材料库与匹配
             List<DpInjectionMaterial> l材 = DpInjectionCalc.默认塑料材料库();
-            真("注塑 默认材料数", l材.Count == 9);
+            真("注塑 默认材料数", l材.Count == 10);
             串("注塑 默认 PP 单价", DpCostCalc.精度文本(DpInjectionCalc.找材料(l材, "PP").n单价, 2), "10.62");
             近似("注塑 默认 PP 密度", DpInjectionCalc.找材料(l材, "PP").n密度, 0.91, 1e-9);
             真("注塑 默认材料含 POM/PBT", DpInjectionCalc.找材料(l材, "POM") != null && DpInjectionCalc.找材料(l材, "PBT") != null);
@@ -954,6 +954,14 @@ namespace DpCostSw
             真("注塑 未知材质不匹配", DpInjectionCalc.匹配材料(l材, "HT250") == null);
             串("注塑 PP 默认生意社品种", DpInjectionCalc.找材料(l材, "PP").s行情品种, "PP(拉丝)");
             串("注塑 POM 无行情品种", DpInjectionCalc.找材料(l材, "POM").s行情品种, "");
+            真("注塑 默认材料含 PPS", DpInjectionCalc.找材料(l材, "PPS") != null);
+            串("注塑 材质匹配 PPS", DpInjectionCalc.匹配材料(l材, "PPS").s名称, "PPS");
+            串("注塑 材质匹配 pps 小写", DpInjectionCalc.匹配材料(l材, "pps").s名称, "PPS");
+            串("注塑 材质匹配 PPS-GF40", DpInjectionCalc.匹配材料(l材, "PPS-GF40").s名称, "PPS");
+            串("注塑 材质匹配 聚苯硫醚", DpInjectionCalc.匹配材料(l材, "聚苯硫醚").s名称, "PPS");
+            串("注塑 默认 PPS 单价", DpCostCalc.精度文本(DpInjectionCalc.找材料(l材, "PPS").n单价, 2), "28.5");
+            近似("注塑 默认 PPS 密度", DpInjectionCalc.找材料(l材, "PPS").n密度, 1.35, 1e-9);
+            串("注塑 PPS 行情品种", DpInjectionCalc.找材料(l材, "PPS").s行情品种, "PPS");
 
             // 几何估算
             近似("注塑 自动投影方向取最短边", DpInjectionCalc.解析投影方向(100, 100, 2, -1), 2, 1e-9);
@@ -1054,7 +1062,7 @@ namespace DpCostSw
             try
             {
                 DpCostStoreData d = DpCostStore.加载();
-                真("注塑 默认配置材料数", d.a塑料材料库.Count == 9);
+                真("注塑 默认配置材料数", d.a塑料材料库.Count == 10);
                 真("注塑 默认配置机台数", d.a注塑机台.Count == 10);
                 d.a塑料材料库[0].n单价 = 11.11;
                 d.a注塑机台[2].n小时费率 = 66;
@@ -1105,8 +1113,13 @@ namespace DpCostSw
                 // 旧版配置（无任何注塑节点）加载后应有默认注塑库且车制库正常
                 File.WriteAllText(DpCostStore.参数路径(), "{\"材料库\":[{\"名称\":\"紫铜\",\"单价\":115,\"密度\":8.9,\"行情品种\":\"\"}]}", Encoding.UTF8);
                 DpCostStoreData d旧 = DpCostStore.加载();
-                真("注塑 旧配置补默认材料库", d旧.a塑料材料库.Count == 9 && d旧.a注塑机台.Count == 10);
+                真("注塑 旧配置补默认材料库", d旧.a塑料材料库.Count == 10 && d旧.a注塑机台.Count == 10);
                 真("注塑 旧配置保留车制材料", d旧.a材料库.Count == 1 && d旧.a材料库[0].s名称 == "紫铜");
+                // 已有塑料材料库但没有 PPS 时，加载自动补默认 PPS，不覆盖用户改过的材料
+                File.WriteAllText(DpCostStore.参数路径(), "{\"塑料材料库\":[{\"名称\":\"PP\",\"单价\":9.9,\"密度\":0.91,\"别名\":[\"PP\"],\"行情品种\":\"PP(拉丝)\"}]}", Encoding.UTF8);
+                DpCostStoreData d补 = DpCostStore.加载();
+                真("注塑 已有配置补 PPS 材料数", d补.a塑料材料库.Count == 2 && DpInjectionCalc.找材料(d补.a塑料材料库, "PPS") != null);
+                近似("注塑 已有配置补 PPS 保留用户单价", d补.a塑料材料库[0].n单价, 9.9, 1e-9);
             }
             finally
             {
@@ -1477,7 +1490,7 @@ namespace DpCostSw
 
         static void 测检查更新()
         {
-            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.27.3");
+            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.27.4");
             串("更新 批次解析 release", DpUpdateCore.解析批次("release-2026.12.26.1"), "2026.12.26.1");
             串("更新 批次解析补零", DpUpdateCore.解析批次("2026.2.3.4"), "2026.02.03.4");
             串("更新 批次解析拒绝非法", DpUpdateCore.解析批次("release-2026.13.01.1"), "");
