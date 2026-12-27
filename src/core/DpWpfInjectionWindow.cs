@@ -264,7 +264,7 @@ namespace DpCostSw
             PlatingLossBox.Text = "1";
 
             窗 = new Window();
-            窗.Title = DpBrand.窗口标题("注塑成本");
+            窗.Title = DpBrand.窗口标题("注塑成本计算");
             double n工作宽 = SystemParameters.WorkArea.Width;
             double n工作高 = SystemParameters.WorkArea.Height;
             double n初宽 = Math.Min(1040, Math.Max(520, n工作宽 - 24));

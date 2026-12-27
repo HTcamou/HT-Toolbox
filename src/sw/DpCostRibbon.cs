@@ -41,8 +41,8 @@ namespace DpCostSw
 
                 int i错误 = 0;
                 o组 = o命令.CreateCommandGroup2(i组ID, DpBrand.产品名,
-                    "成本测算与装配辅助工具箱",
-                    DpBrand.产品名 + "：车制件成本、注塑件成本、电镀与行情、装配体零件自动排序", -1, true, ref i错误);
+                    "车制/注塑成本计算与装配辅助工具箱",
+                    DpBrand.产品名 + "：车制成本计算、注塑成本计算、电镀与行情、装配体零件自动排序", -1, true, ref i错误);
                 if (o组 == null)
                 {
                     DpCostLog.写("CreateCommandGroup2 失败，错误码 " + i错误);
@@ -100,10 +100,10 @@ namespace DpCostSw
                 int i图关于 = b多图标 ? 6 : 0;
 
                 // 命令号固定：50001 成本计算 / 50002 材料与参数 / 50003 关于 / 50004 零件自动排序 / 50005 注塑成本 / 50006 配置改名 / 50007 检查更新。
-                int i返回计算 = o组.AddCommandItem2("成本计算", 0,
-                    "计算当前图纸（车制零件）的成本价格", "成本计算", i图计算, "CmdCost", "EnableDoc", 50001, 3);
-                int i返回注塑 = o组.AddCommandItem2("注塑成本", 1,
-                    "估算注塑件单件净成本：材料、成型机台、后处理、电镀与模具摊销", "注塑成本", i图注塑, "CmdInjection", "EnableAlways", 50005, 3);
+                int i返回计算 = o组.AddCommandItem2("车制成本计算", 0,
+                    "计算当前图纸（车制零件）的成本价格", "车制成本计算", i图计算, "CmdCost", "EnableDoc", 50001, 3);
+                int i返回注塑 = o组.AddCommandItem2("注塑成本计算", 1,
+                    "估算注塑件单件净成本：材料、成型机台、后处理、电镀与模具摊销", "注塑成本计算", i图注塑, "CmdInjection", "EnableAlways", 50005, 3);
                 int i返回参数 = o组.AddCommandItem2("材料与参数", 2,
                     "维护材料库、镀种行情库、默认工艺、电镀默认与工序模板", "材料与参数", i图参数, "CmdParams", "EnableAlways", 50002, 3);
                 int i返回排序 = o组.AddCommandItem2("零件自动排序", 3,
@@ -123,7 +123,7 @@ namespace DpCostSw
                 int i改名 = o组.CommandID[i返回改名];
                 int i更新 = o组.CommandID[i返回更新];
                 int i关于 = o组.CommandID[i返回关于];
-                DpCostLog.写("功能区按钮ID：成本计算=" + i计算 + "，注塑成本=" + i注塑 + "，材料与参数=" + i参数
+                DpCostLog.写("功能区按钮ID：车制成本计算=" + i计算 + "，注塑成本计算=" + i注塑 + "，材料与参数=" + i参数
                     + "，零件自动排序=" + i排序 + "，配置改名=" + i改名 + "，检查更新=" + i更新 + "，关于=" + i关于
                     + "（AddCommandItem2 返回 " + i返回计算 + "/" + i返回注塑 + "/" + i返回参数 + "/" + i返回排序
                     + "/" + i返回改名 + "/" + i返回更新 + "/" + i返回关于 + "）");

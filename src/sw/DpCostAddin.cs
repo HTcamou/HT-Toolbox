@@ -125,9 +125,9 @@ namespace DpCostSw
                 }
                 try
                 {
-                    int i计算 = o应用.AddMenuItem4(i, iCookie, "成本计算(&C)...@" + s菜单, 0,
+                    int i计算 = o应用.AddMenuItem4(i, iCookie, "车制成本计算(&C)...@" + s菜单, 0,
                         "CmdCost", "EnableDoc", "计算当前图纸（车制零件）的成本价格", "");
-                    int i注塑 = o应用.AddMenuItem4(i, iCookie, "注塑成本(&I)...@" + s菜单, 1,
+                    int i注塑 = o应用.AddMenuItem4(i, iCookie, "注塑成本计算(&I)...@" + s菜单, 1,
                         "CmdInjection", "EnableAlways", "估算注塑件单件净成本（材料、机台、后处理、电镀、模具摊销）", "");
                     int i参数 = o应用.AddMenuItem4(i, iCookie, "材料与参数(&P)...@" + s菜单, 2,
                         "CmdParams", "EnableAlways", "维护材料库、镀种行情库、默认工艺、电镀默认与工序模板", "");
@@ -194,7 +194,7 @@ namespace DpCostSw
             catch (Exception ex)
             {
                 DpCostLog.写("CmdCost 失败：" + ex);
-                MessageBox.Show("打开成本计算失败：" + ex.Message, DpBrand.产品名 + " - 错误",
+                MessageBox.Show("打开车制成本计算失败：" + ex.Message, DpBrand.产品名 + " - 错误",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -211,7 +211,7 @@ namespace DpCostSw
             catch (Exception ex)
             {
                 DpCostLog.写("CmdInjection 失败：" + ex);
-                MessageBox.Show("打开注塑成本失败：" + ex.Message, DpBrand.产品名 + " - 错误",
+                MessageBox.Show("打开注塑成本计算失败：" + ex.Message, DpBrand.产品名 + " - 错误",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -336,7 +336,7 @@ namespace DpCostSw
             {
                 return DpBrand.三段版本(Assembly.GetExecutingAssembly().GetName().Version);
             }
-            catch { return "2.1.1"; }
+            catch { return "2.1.2"; }
         }
 
         string 环境信息()

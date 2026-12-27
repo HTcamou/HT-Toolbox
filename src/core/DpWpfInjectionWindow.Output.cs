@@ -71,7 +71,7 @@ namespace DpCostSw
             DpInjectionResult r = o结果;
             DpInjectionInput o = o当前输入;
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("【注塑件成本测算】" + 当前零件名());
+            sb.AppendLine("【注塑成本计算】" + 当前零件名());
             sb.AppendLine("材料：" + (string.IsNullOrEmpty(o.s材料名称) ? "—" : o.s材料名称) + "  " + DpCostCalc.数(o.n材料单价, 4) + " 元/kg");
             sb.AppendLine("净重：" + DpCostCalc.数(r.n净重g, 3) + " g  投影面积：" + DpCostCalc.数(r.n投影面积cm2, 3) + " cm²  平均壁厚："
                 + DpCostCalc.数(r.n壁厚mm, 3) + " mm  周期：" + DpCostCalc.数(r.n周期s, 2) + " s");
@@ -105,12 +105,12 @@ namespace DpCostSw
             try
             {
                 SaveFileDialog dlg = new SaveFileDialog();
-                dlg.Title = "导出注塑成本 CSV";
+                dlg.Title = "导出注塑成本计算 CSV";
                 dlg.Filter = "CSV 文件 (*.csv)|*.csv";
                 string s名 = 当前零件名();
                 foreach (char c in System.IO.Path.GetInvalidFileNameChars()) s名 = s名.Replace(c, '_');
                 if (s名.Length > 40) s名 = s名.Substring(0, 40);
-                dlg.FileName = "注塑成本_" + s名 + ".csv";
+                dlg.FileName = "注塑成本计算_" + s名 + ".csv";
                 if (dlg.ShowDialog() != true) return;
 
                 DpInjectionResult r = o结果;

@@ -17,7 +17,7 @@ namespace DpCostSw
             o输入 = 收集输入(out m);
             r = DpCostCalc.计算(o输入);
             StringBuilder sb = new StringBuilder();
-            sb.Append(s图纸键).Append(" 车制件成本测算\r\n");
+            sb.Append(s图纸键).Append(" 车制成本计算\r\n");
             sb.Append("材料：").Append(string.IsNullOrEmpty(o输入.s材料名称) ? "—" : o输入.s材料名称)
                 .Append(" ").Append(DpCostCalc.数(o输入.n材料单价, 2)).Append(" 元/kg")
                 .Append("｜料棒 Ø").Append(DpCostCalc.数(o输入.n直径, 2))
@@ -84,9 +84,9 @@ namespace DpCostSw
                 DpCostInput o输入; DpCostResult r;
                 构建结果文本(out o输入, out r);
                 Microsoft.Win32.SaveFileDialog dlg = new Microsoft.Win32.SaveFileDialog();
-                dlg.Title = "导出 " + DpBrand.产品名 + " 成本测算 CSV";
+                dlg.Title = "导出 " + DpBrand.产品名 + " 车制成本计算 CSV";
                 dlg.Filter = "CSV 文件 (*.csv)|*.csv";
-                dlg.FileName = 安全文件名(s图纸键) + "_成本测算_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv";
+                dlg.FileName = 安全文件名(s图纸键) + "_车制成本计算_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv";
                 if (dlg.ShowDialog(窗) != true) return;
 
                 StringBuilder sb = new StringBuilder();

@@ -235,7 +235,7 @@ namespace DpCostSw
             MaxButton = 查找<Button>("MaxButton");
 
             窗 = new Window();
-            窗.Title = DpBrand.窗口标题("成本测算");
+            窗.Title = DpBrand.窗口标题("车制成本计算");
             // 支持拖动边缘缩放：小屏/高 DPI 时按工作区自动收缩，最大仍为 1040×680；放大后右栏整栏滚动。
             double n工作宽 = SystemParameters.WorkArea.Width;
             double n工作高 = SystemParameters.WorkArea.Height;
