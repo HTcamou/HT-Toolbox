@@ -216,7 +216,7 @@
         <RowDefinition Height="52"/>
       </Grid.RowDefinitions>
 
-      <Border x:Name="TitleBar" Grid.Row="0" BorderBrush="#EEF2F7" BorderThickness="0,0,0,1">
+      <Border x:Name="TitleBar" Grid.Row="0" Background="Transparent" BorderBrush="#EEF2F7" BorderThickness="0,0,0,1">
         <Grid>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
             <TextBlock Text="HTSW工具箱 / 材料与参数 · 注塑" FontSize="13" FontWeight="SemiBold" Foreground="#26354A" VerticalAlignment="Center"/>

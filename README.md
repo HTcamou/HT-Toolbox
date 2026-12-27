@@ -264,6 +264,12 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 回归：新增 TestApi 冻结刷子反射断言 6 项；独立探针在同一进程先后两次调用 `DpWpfUpdateWindow.打开独立` 并正常关闭、重开成功（修复前稳定复现 `c000041d` 崩溃，修复后退出码 0）。
 - 自测：TestApi 594 项全过；WPF 检查更新 5 模式 100 项全过；两次打开探针通过。
 - 产物：DLL 923648 字节 SHA256 `F5E084246D612F57CBC485B968A363D8F638E87D5764734A0CA734409A52040E`（文件版本 2.1.3.0，界面三段式 2.1.3）；安装包 1236051 字节 SHA256 `FB00EFAA456436466A2902F7BA1BECCB4F0FF29B40C62E5DF0FA64724D08BD53`；发布批次 `2026.12.27.2`（标签 `release-2026.12.27.2`）。
+## 版本 2.1.4（2026-12-27）
+
+- 全部 WPF 窗体统一可拖动：新增 `DpWpfWindowChrome.启用标题栏拖动(Window, FrameworkElement, Action 双击)`，在 Window 级 `PreviewMouseLeftButtonDown` 中按标题栏矩形判断落点，不依赖标题栏 Border 的背景是否可命中，点击按钮时不触发拖动；已接入车制成本计算、注塑成本计算、材料与参数、注塑参数、大盘/镀种走势、配置改名、检查更新全部 7 个窗口，车制主窗双击标题栏仍切换最大化。同时为原本未设置背景的 5 个 TitleBar Border 补 `Background="Transparent"`。
+- 圆角之外真正透明：`DpWpfWindowChrome.启用圆角` 在保留 `AllowsTransparency=false`（硬件渲染 + ClearType 不发虚）的前提下，增加 Win32 圆角窗口区域裁剪（`CreateRoundRectRgn` + `SetWindowRgn`，半径 10 DIP 按 DPI 缩放，`SizeChanged`/`StateChanged` 动态更新，最大化时清空区域铺满工作区），并保留 Win11 DWM 圆角偏好；圆角外像素由系统裁掉显示桌面，不再出现白色直角。
+- 验证：独立探针对更新窗调用 `GetWindowRgn/PtInRegion`，四角均在区域外、中心在区域内（SIMPLEREGION）；TestApi 594 项全过；WPF 全 27 模式含主窗/注塑/参数/配置改名/走势/检查更新 11 个代表模式烟测全过；更新窗二次打开探针仍通过。
+- 产物：DLL 924672 字节 SHA256 `BA4512C71A673650B0CC306DC58DE9B7FA1986056378E868824D48EF88B9371B`（文件版本 2.1.4.0，界面三段式 2.1.4）；安装包 1239810 字节 SHA256 `5687FF7695342A1F54DD42612AE0243E962DECE520FB0B618EDE7B2BBBF835AA`；发布批次 `2026.12.27.3`（标签 `release-2026.12.27.3`）。
 ## 已知限制
 
 - 0.1 档（如 Ø1.3）通常需定制采购，只做提示，不自动加价或加交期成本。

@@ -224,7 +224,7 @@
         <RowDefinition Height="54"/>
       </Grid.RowDefinitions>
 
-      <Border x:Name="TitleBar" Grid.Row="0" BorderBrush="#EEF2F7" BorderThickness="0,0,0,1">
+      <Border x:Name="TitleBar" Grid.Row="0" Background="Transparent" BorderBrush="#EEF2F7" BorderThickness="0,0,0,1">
         <Grid>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
             <Image x:Name="BrandIcon" Width="18" Height="18" Margin="0,0,8,0"/>

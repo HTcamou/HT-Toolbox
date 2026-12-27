@@ -372,15 +372,7 @@ namespace DpCostSw
         void 绑定标题栏()
         {
             FrameworkElement o标题栏 = 根.FindName("TitleBar") as FrameworkElement;
-            if (o标题栏 != null)
-            {
-                o标题栏.MouseLeftButtonDown += delegate(object o发送者, MouseButtonEventArgs e)
-                {
-                    if (e.ButtonState != MouseButtonState.Pressed) return;
-                    if (查找祖先<Button>(e.OriginalSource as DependencyObject) != null) return;
-                    窗.DragMove();
-                };
-            }
+            if (o标题栏 != null) DpWpfWindowChrome.启用标题栏拖动(窗, o标题栏, null);
             Button o最小化 = 根.FindName("MinButton") as Button;
             if (o最小化 != null)
                 o最小化.Click += delegate { 窗.WindowState = WindowState.Minimized; };
