@@ -48,27 +48,18 @@ namespace DpCostSw
                     Padding = new Padding(2, 2, 2, 6)
                 };
 
-                Label 标题 = new Label
+                // 任务窗格宿主里 Label 的默认渲染会退化为无抗锯齿（大号粗体明显锯齿），
+                // 标题改用自定义控件强制 TextRenderingHint.AntiAliasGridFit 绘制；不再显示副标题。
+                DpCostTaskPaneTitle 标题 = new DpCostTaskPaneTitle
                 {
                     Text = DpBrand.产品名,
                     Font = new Font("Microsoft YaHei UI", 15F, FontStyle.Bold),
                     ForeColor = Color.FromArgb(24, 42, 72),
-                    AutoSize = false,
                     Width = 282,
                     Height = 34,
-                    Margin = new Padding(0, 0, 0, 0)
-                };
-                Label 说明 = new Label
-                {
-                    Text = DpBrand.副标题,
-                    ForeColor = Color.DimGray,
-                    AutoSize = false,
-                    Width = 282,
-                    Height = 22,
-                    Margin = new Padding(0, 0, 0, 10)
+                    Margin = new Padding(0, 0, 0, 6)
                 };
                 布局.Controls.Add(标题);
-                布局.Controls.Add(说明);
 
                 // ---- 成本核算 ----
                 Button 计算 = 建按钮("车制成本计算", "计算当前零件/工程图引用/装配体选中零件的成本（车制）", "cost");
@@ -96,16 +87,6 @@ namespace DpCostSw
                 关于.Click += delegate { 调用(o插件.CmdAbout); };
                 布局.Controls.Add(建分组("其他", new Button[] { 更新, 关于 }));
 
-                Label 提示 = new Label
-                {
-                    Text = "车制成本计算只读测算，不改图纸属性；\r\n注塑成本计算自动估算投影面积/壁厚，可手改；\r\n配置改名只改当前打开文件，不自动保存。",
-                    ForeColor = Color.DimGray,
-                    AutoSize = false,
-                    Width = 282,
-                    Height = 58,
-                    Margin = new Padding(2, 4, 0, 0)
-                };
-                布局.Controls.Add(提示);
 
                 o控件.Controls.Add(布局);
                 o控件.CreateControl();
@@ -325,6 +306,35 @@ namespace DpCostSw
         public void Dispose()
         {
             移除();
+        }
+    }
+
+    // 强制开启抗锯齿的标题控件，避免 SolidWorks 任务窗格宿主里大号标题出现锯齿。
+    sealed class DpCostTaskPaneTitle : Control
+    {
+        public DpCostTaskPaneTitle()
+        {
+            SetStyle(ControlStyles.UserPaint
+                | ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.White;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using (SolidBrush o刷 = new SolidBrush(ForeColor))
+            using (StringFormat o格式 = new StringFormat
+            {
+                Alignment = StringAlignment.Near,
+                LineAlignment = StringAlignment.Center,
+                FormatFlags = StringFormatFlags.NoWrap
+            })
+            {
+                e.Graphics.DrawString(Text ?? "", Font, o刷, ClientRectangle, o格式);
+            }
         }
     }
 }

@@ -277,6 +277,12 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 旧配置兼容：已有 `成本参数.json` 的塑料材料库若没有 PPS，加载时自动追加一条默认 PPS，保留用户已改材料单价/密度/别名。
 - 自测：TestApi 604 项全过（新增 PPS 匹配、默认值、旧配置补齐 10 项）；WPF 注塑/注塑参数/主窗/检查更新烟测全过。
 - 产物：DLL 924672 字节 SHA256 `A4D6E210D5D3365CDEDF386666A26E408392BE3271CE827E829B90520554A36E`（文件版本 2.1.5.0，界面三段式 2.1.5）；安装包 1239469 字节 SHA256 `F67FD49521771537F738FF5F72C20ADFC43F0E17A53E6ABBE2ABE82E0D6947FE`；发布批次 `2026.12.27.4`（标签 `release-2026.12.27.4`）。
+## 版本 2.1.6（2026-12-28）
+
+- 任务窗格标题抗锯齿：`HTSW工具箱` 标题不再用 WinForms `Label`，改为自定义绘制控件 `DpCostTaskPaneTitle`（`UserPaint | AllPaintingInWmPaint | OptimizedDoubleBuffer | ResizeRedraw`，`OnPaint` 显式设置 `TextRenderingHint.AntiAliasGridFit` 后 `DrawString`），解决 SolidWorks 任务窗格宿主体内大号粗体文字锯齿；按钮与图标未动。离屏渲染探针确认文字边缘平滑。
+- 任务窗格清理：去掉副标题「SolidWorks 效率工具集」和底部三行提示「车制成本计算只读测算…」，标题下方直接进入「成本核算」分组。
+- 按默认本地流程只构建并同名覆盖安装到本机 2.1.6，未做安装包上线/收批次（未创建 Release、未推 tag）。
+- 产物：DLL 925184 字节 SHA256 `96190411154BCFDD96FFEA228FB08827C90A99AFF22BA944C7B49981DA1BBF01`（文件版本 2.1.6.0，界面三段式 2.1.6）；TestApi 604 项全过，主窗/注塑/检查更新 WPF 烟测通过。
 ## 已知限制
 
 - 0.1 档（如 Ø1.3）通常需定制采购，只做提示，不自动加价或加交期成本。
