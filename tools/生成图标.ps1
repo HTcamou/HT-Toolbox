@@ -9,34 +9,40 @@ $核心目录 = Join-Path $插件根 "src\core"
 $安装器目录 = Join-Path $插件根 "installer"
 $窗格目录 = Join-Path $安装器目录 "任务窗格图标"
 if ([string]::IsNullOrWhiteSpace($源目录)) {
-    $源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HTSW工具箱"
+    $源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标5\源图\HTSW工具箱"
 }
 if (-not (Test-Path -LiteralPath $源目录)) {
-    throw "找不到新图标源目录：$源目录；请先确认 图标2\源图\HTSW工具箱 下 14 张透明 PNG 设计稿（或通过 -源目录 指定）。"
+    throw "找不到新图标源目录：$源目录；请先确认 图标5\源图\HTSW工具箱 下 8 张透明 PNG 设计稿（或通过 -源目录 指定）。"
 }
 foreach ($目录 in @($图标根, $核心目录, $安装器目录, $窗格目录)) {
     if (-not (Test-Path -LiteralPath $目录)) { New-Item -ItemType Directory -Path $目录 | Out-Null }
 }
 
-# 设计稿（1536×1536 PNG） -> 插件内部图标 id（与 图标2\htsw-toolbox\png 同名）
+# 设计稿（1536×1536 PNG） -> 插件内部图标 id
+# 图标5（官方风）出了 toolbox/cost/injection/params/sort/rename/update/about 共 8 枚；
+# 其余 7 枚（read/stock/scrap/turning/steps/plating/trend）仍取图标2 的旧设计稿，待图标5补齐后再替换。
+$旧源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HTSW工具箱"
 $映射 = [ordered]@{
-    "toolbox" = "主图标.png"
-    "cost"    = "成本计算.png"
-    "params"  = "材料与参数.png"
-    "sort"    = "零件自动排序.png"
-    "rename"  = "配置改名.png"
-    "read"    = "图纸读取.png"
-    "stock"   = "批量与料棒.png"
-    "scrap"   = "废料回收.png"
-    "turning" = "车削加工.png"
-    "steps"   = "二道工序.png"
-    "plating" = "电镀.png"
-    "trend"   = "大盘走势.png"
-    "about"   = "关于.png"
-    "update"  = "检查更新.png"
+    "toolbox"   = "主图标.png"
+    "cost"      = "成本计算.png"
+    "injection" = "注塑成本.png"
+    "params"    = "材料与参数.png"
+    "sort"      = "零件自动排序.png"
+    "rename"    = "配置改名.png"
+    "update"    = "检查更新.png"
+    "about"     = "关于.png"
+    "read"      = "图纸读取.png"
+    "stock"     = "批量与料棒.png"
+    "scrap"     = "废料回收.png"
+    "turning"   = "车削加工.png"
+    "steps"     = "二道工序.png"
+    "plating"   = "电镀.png"
+    "trend"     = "大盘走势.png"
 }
-foreach ($文件 in $映射.Values) {
-    $路径 = Join-Path $源目录 $文件
+$旧名集 = @("read", "stock", "scrap", "turning", "steps", "plating", "trend")
+foreach ($项 in $映射.GetEnumerator()) {
+    $目录 = if ($旧名集 -contains $项.Key) { $旧源目录 } else { $源目录 }
+    $路径 = Join-Path $目录 $项.Value
     if (-not (Test-Path -LiteralPath $路径)) { throw "缺少图标设计稿：$路径" }
 }
 
@@ -72,7 +78,8 @@ foreach ($尺寸 in $尺寸列表) {
 }
 
 foreach ($项 in $映射.GetEnumerator()) {
-    $源路径 = Join-Path $源目录 $项.Value
+    $目录 = if ($旧名集 -contains $项.Key) { $旧源目录 } else { $源目录 }
+    $源路径 = Join-Path $目录 $项.Value
     $图 = [System.Drawing.Image]::FromFile($源路径)
     try {
         foreach ($尺寸 in $尺寸列表) {
@@ -144,7 +151,7 @@ try {
 }
 finally { $主图.Dispose() }
 
-Write-Host "图标已生成（新图标 14 枚）：" -ForegroundColor Green
+Write-Host "图标已生成（图标5 新图标 8 枚 + 旧图标 7 枚 = 15 枚）：" -ForegroundColor Green
 Write-Host "  源目录 -> $源目录"
 Write-Host ("  按钮/步骤图标 {0} 尺寸 × {1} 枚 -> {2}" -f $尺寸列表.Count, $映射.Count, $图标根)
 Write-Host "  窗口图标 -> $(Join-Path $核心目录 'appicon.png')"

@@ -64,7 +64,7 @@ namespace DpCostSw
                 // ---- 成本核算 ----
                 Button 计算 = 建按钮("车制成本计算", "计算当前零件/工程图引用/装配体选中零件的成本（车制）", "cost");
                 计算.Click += delegate { 调用(o插件.CmdCost); };
-                Button 注塑 = 建按钮("注塑成本计算", "自动读取当前零件并估算注塑件单件净成本（含材料、机台、后处理与模具摊销）", "stock");
+                Button 注塑 = 建按钮("注塑成本计算", "自动读取当前零件并估算注塑件单件净成本（含材料、机台、后处理与模具摊销）", "injection");
                 注塑.Click += delegate { 调用(o插件.CmdInjection); };
                 Button 参数 = 建按钮("材料与参数", "维护材料库、镀种行情库、默认工艺、电镀默认与工序模板", "params");
                 参数.Click += delegate { 调用(o插件.CmdParams); };

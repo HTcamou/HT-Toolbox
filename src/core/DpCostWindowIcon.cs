@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 
 namespace DpCostSw
 {
-    // 插件图标读取：toolbox 为品牌主图标；params/read/stock/scrap/turning/steps/plating/trend/about 为功能图标。
+    // 插件图标读取：toolbox 为品牌主图标；cost/injection/params/sort/rename/update/about 为图标5 功能图标（trend 等其余旧图标保留）。
     public static class DpCostWindowIcon
     {
         static readonly Dictionary<string, ImageSource> o缓存 =

@@ -283,6 +283,14 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 - 任务窗格清理：去掉副标题「SolidWorks 效率工具集」和底部三行提示「车制成本计算只读测算…」，标题下方直接进入「成本核算」分组。
 - 按默认本地流程只构建并同名覆盖安装到本机 2.1.6，未做安装包上线/收批次（未创建 Release、未推 tag）。
 - 产物：DLL 925184 字节 SHA256 `96190411154BCFDD96FFEA228FB08827C90A99AFF22BA944C7B49981DA1BBF01`（文件版本 2.1.6.0，界面三段式 2.1.6）；TestApi 604 项全过，主窗/注塑/检查更新 WPF 烟测通过。
+## 版本 2.1.7（2026-12-29）
+
+- 图标换为「图标5 · 官方风」：`toolbox / cost / injection / params / sort / rename / update / about` 8 枚，16/20/24/32/40/64/96/128 八档全部从 `项目图标\图标5\htsw-toolbox\png` 替换；`src\core\appicon.png`、窗口品牌图标、任务窗格 `.ico/.bmp` 同步换成新 `toolbox` 主标。
+- 注塑成本计算不再借用旧 `stock` 图标，功能区、任务窗格按钮、注塑主窗统一改用图标5新增的 `injection`（喷嘴+料滴+模腔）；功能区图标条带缓存标识更新为 `htsw-toolbox-icons5-20261229`。
+- 图标5 尚未出的 7 枚（read/stock/scrap/turning/steps/plating/trend）保留图标2旧稿；`tools\生成图标.ps1` 已更新为 8 枚新稿取 `图标5\源图\HTSW工具箱`、7 枚旧稿取 `图标2\源图\HTSW工具箱`。
+- 验证：TestApi 604 项全过；WPF 主窗/注塑/注塑参数/配置改名/检查更新烟测通过；嵌入资源 `40/injection`、`40/cost`、`64/update`、`24/about`、`appicon` SHA256 与图标5包逐一一致。
+- 按默认本地流程只构建并同名覆盖安装到本机 2.1.7，未做安装包上线/收批次（未创建 Release、未推 tag）。
+- 产物：DLL 823296 字节 SHA256 `CBCEB41677386FDFB862114C7A2ECD47DEBCBCCF9A88AD9002EB9C76DE114598`（文件版本 2.1.7.0，界面三段式 2.1.7）。
 ## 已知限制
 
 - 0.1 档（如 Ø1.3）通常需定制采购，只做提示，不自动加价或加交期成本。

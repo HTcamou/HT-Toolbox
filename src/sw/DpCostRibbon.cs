@@ -13,7 +13,7 @@ namespace DpCostSw
     {
         const int i组ID = 2001;
         const string s页名 = DpBrand.产品名;
-        const string s图标缓存标识 = "htsw-toolbox-icons2-20261226";
+        const string s图标缓存标识 = "htsw-toolbox-icons5-20261229";
 
         readonly ISldWorks o应用;
         readonly int iCookie;
@@ -57,7 +57,7 @@ namespace DpCostSw
                 bool b多图标 = false;
                 try
                 {
-                    // 顺序必须与下面 AddCommandItem2 的 ImageIndex 一致：成本计算、注塑成本、材料与参数、零件自动排序、配置改名、关于。
+                    // 顺序必须与下面 AddCommandItem2 的 ImageIndex 一致：成本计算、注塑成本、材料与参数、零件自动排序、配置改名、检查更新、关于。
                     o组.SmallIconList = 图标列表路径(16);
                     o组.LargeIconList = 图标列表路径(24);
                     b多图标 = true;
@@ -210,7 +210,7 @@ namespace DpCostSw
             }
         }
 
-        static readonly string[] s图标名 = { "cost", "stock", "params", "sort", "rename", "update", "about" };
+        static readonly string[] s图标名 = { "cost", "injection", "params", "sort", "rename", "update", "about" };
 
         // 把 7 枚同尺寸 PNG 横向拼成 SolidWorks 要求的图标条带。
         static string 图标列表路径(int i尺寸)
