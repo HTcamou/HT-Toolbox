@@ -42,8 +42,8 @@ namespace DpCostSw
         readonly Button RefreshButton, ReplaceButton, PasteButton, RevertButton, FormatButton, ApplyButton, CloseButton,
             MinButton, WinCloseButton;
         readonly Button InsertRowAboveButton, InsertRowBelowButton, InsertColLeftButton, InsertColRightButton,
-            MergeCellsButton, UnmergeCellsButton;
-        readonly TextBox FindBox, ReplaceBox, RowHeightBox, ColWidthBox, LastColWidthBox;
+            MergeCellsButton, UnmergeCellsButton, CellApplyButton;
+        readonly TextBox FindBox, ReplaceBox, RowHeightBox, ColWidthBox, LastColWidthBox, CellEditBox;
         readonly CheckBox CaseCheckBox, LockRowCheck, LockColCheck, CenterHCheck, CenterVCheck;
         readonly DataGrid TableGrid;
 
@@ -57,7 +57,8 @@ namespace DpCostSw
         Dp表格格式选项 o待应用格式;
         bool b初始化中 = true;
         bool b执行中 = false;
-        bool b编辑中 = false;
+        int i编辑行 = -1, i编辑列 = -1;
+        bool b载入编辑框 = false, b编辑框已改 = false;
         const double 默认列宽 = 120;
         const double 默认行高 = 30;
 
@@ -92,6 +93,8 @@ namespace DpCostSw
             InsertColRightButton = 查找<Button>("InsertColRightButton");
             MergeCellsButton = 查找<Button>("MergeCellsButton");
             UnmergeCellsButton = 查找<Button>("UnmergeCellsButton");
+            CellApplyButton = 查找<Button>("CellApplyButton");
+            CellEditBox = 查找<TextBox>("CellEditBox");
             FindBox = 查找<TextBox>("FindBox");
             ReplaceBox = 查找<TextBox>("ReplaceBox");
             RowHeightBox = 查找<TextBox>("RowHeightBox");
@@ -157,47 +160,75 @@ namespace DpCostSw
                 int i = TableCombo.SelectedIndex;
                 if (i >= 0 && i < l表.Count) 载入表格(i, true);
             };
-            TableGrid.BeginningEdit += delegate(object o发送者, DataGridBeginningEditEventArgs e)
+            // 不在 DataGrid 内直接编辑（SW 宿主内 WPF DataGrid 内联 TextBox 会触发 TextStore 一致性 FailFast 崩溃），
+            // 改为选中单元格后在独立编辑框输入，再写入本地工作数据。
+            TableGrid.SelectionChanged += delegate
             {
-                if (b执行中 || o工作数据 == null || !表可编辑(o工作数据.信息))
-                {
-                    e.Cancel = true;
-                    return;
-                }
-                int r = e.Row == null ? -1 : e.Row.GetIndex();
-                int c = e.Column == null ? -1 : TableGrid.Columns.IndexOf(e.Column);
-                if (r < 0 || c < 0 || !o工作数据.可编辑(r, c))
-                {
-                    e.Cancel = true;
-                    return;
-                }
-                b编辑中 = true;
-                更新合并显示();
+                if (b初始化中 || b执行中) return;
+                if (b编辑框已改) 提交单元格编辑(false);
+                同步编辑框从选择();
             };
-            TableGrid.CellEditEnding += delegate
+            TableGrid.CurrentCellChanged += delegate
             {
-                窗.Dispatcher.BeginInvoke(new Action(delegate
-                {
-                    try
-                    {
-                        if (TableGrid.CommitEdit(DataGridEditingUnit.Cell, true)) TableGrid.CommitEdit(DataGridEditingUnit.Row, true);
-                        b编辑中 = false;
-                        if (!b执行中 && !b初始化中)
-                        {
-                            同步网格到工作数据();
-                            更新网格提示();
-                        }
-                        更新合并显示();
-                    }
-                    catch { b编辑中 = false; }
-                }), DispatcherPriority.Background);
+                if (b初始化中 || b执行中) return;
+                if (b编辑框已改) 提交单元格编辑(false);
+                同步编辑框从选择();
             };
+            TableGrid.MouseDoubleClick += delegate
+            {
+                if (b执行中 || o工作数据 == null || !表可编辑(o工作数据.信息)) return;
+                if (i编辑行 >= 0 && i编辑列 >= 0 && CellEditBox.IsEnabled)
+                {
+                    CellEditBox.Focus();
+                    CellEditBox.SelectAll();
+                }
+            };
+            TableGrid.PreviewTextInput += delegate(object o发送者, TextCompositionEventArgs e)
+            {
+                if (b执行中 || b初始化中 || o工作数据 == null || !表可编辑(o工作数据.信息)) return;
+                if (e.Text == null || e.Text.Length == 0) return;
+                if (i编辑行 < 0 || i编辑列 < 0 || !o工作数据.可编辑(i编辑行, i编辑列)) return;
+                if (!CellEditBox.IsEnabled) return;
+                if (b编辑框已改) 提交单元格编辑(false);
+                b载入编辑框 = true;
+                CellEditBox.Text = e.Text;
+                b载入编辑框 = false;
+                b编辑框已改 = true;
+                CellEditBox.Focus();
+                CellEditBox.CaretIndex = CellEditBox.Text.Length;
+                e.Handled = true;
+            };
+            CellEditBox.TextChanged += delegate
+            {
+                if (!b载入编辑框) b编辑框已改 = true;
+            };
+            CellEditBox.KeyDown += delegate(object o发送者, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter)
+                {
+                    e.Handled = true;
+                    提交单元格编辑(true);
+                }
+                else if (e.Key == Key.Escape)
+                {
+                    e.Handled = true;
+                    b编辑框已改 = false;
+                    同步编辑框从选择();
+                }
+            };
+            CellApplyButton.Click += delegate { 提交单元格编辑(false); };
             TableGrid.PreviewKeyDown += delegate(object o发送者, KeyEventArgs e)
             {
                 if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
                 {
                     e.Handled = true;
                     粘贴剪贴板();
+                }
+                else if (e.Key == Key.F2 && i编辑行 >= 0 && i编辑列 >= 0 && CellEditBox.IsEnabled)
+                {
+                    e.Handled = true;
+                    CellEditBox.Focus();
+                    CellEditBox.SelectAll();
                 }
             };
             TableGrid.LoadingRow += delegate(object o发送者, DataGridRowEventArgs e)
@@ -283,7 +314,13 @@ namespace DpCostSw
             l待插入.Clear();
             l初始合并 = o原始数据 == null ? new List<Dp表格合并区域>() : 克隆合并(o原始数据.l合并);
             o待应用格式 = null;
-            b编辑中 = false;
+            i编辑行 = -1; i编辑列 = -1;
+            b编辑框已改 = false;
+            b载入编辑框 = true;
+            CellEditBox.Text = "";
+            b载入编辑框 = false;
+            CellEditBox.IsEnabled = false;
+            CellApplyButton.IsEnabled = false;
             FormatSummaryText.Text = "";
         }
 
@@ -408,12 +445,15 @@ namespace DpCostSw
 
         void 绑定网格()
         {
-            b编辑中 = false;
+            b编辑框已改 = false;
             if (o工作数据 == null)
             {
                 TableGrid.ItemsSource = null;
                 TableGrid.Columns.Clear();
                 MergedOverlay.Children.Clear();
+                i编辑行 = -1; i编辑列 = -1;
+                CellEditBox.IsEnabled = false;
+                CellApplyButton.IsEnabled = false;
                 return;
             }
             int i行 = o工作数据.行数;
@@ -434,12 +474,11 @@ namespace DpCostSw
                 列.Width = new DataGridLength(默认列宽);
                 列.MinWidth = 54;
                 Binding 绑 = new Binding("[" + "C" + c + "]");
-                绑.Mode = BindingMode.TwoWay;
-                绑.UpdateSourceTrigger = UpdateSourceTrigger.LostFocus;
+                绑.Mode = BindingMode.OneWay;
                 列.Binding = 绑;
                 TableGrid.Columns.Add(列);
             }
-            TableGrid.IsReadOnly = !表可编辑(o工作数据.信息);
+            TableGrid.IsReadOnly = true;
             TableGrid.ItemsSource = o表.DefaultView;
             bool b编 = 表可编辑(o工作数据.信息);
             FindBox.IsEnabled = b编;
@@ -448,10 +487,13 @@ namespace DpCostSw
             ReplaceButton.IsEnabled = b编;
             PasteButton.IsEnabled = b编;
             RevertButton.IsEnabled = true;
-            ApplyButton.IsEnabled = b编;
+            ApplyButton.IsEnabled = 可应用();
             设置结构按钮可用(b编);
             SetFormatInputsEnabled(表可整理格式(o工作数据.信息));
             更新网格提示();
+            同步编辑框从选择();
+            try { TableGrid.UpdateLayout(); } catch { }
+            更新合并显示();
             try { 窗.Dispatcher.BeginInvoke(new Action(更新合并显示), DispatcherPriority.Loaded); } catch { }
         }
 
@@ -485,6 +527,8 @@ namespace DpCostSw
             RevertButton.IsEnabled = false;
             FormatButton.IsEnabled = false;
             ApplyButton.IsEnabled = false;
+            CellEditBox.IsEnabled = false;
+            CellApplyButton.IsEnabled = false;
             设置结构按钮可用(false);
         }
 
@@ -562,7 +606,7 @@ namespace DpCostSw
         {
             if (MergedOverlay == null) return;
             MergedOverlay.Children.Clear();
-            if (o工作数据 == null || b编辑中 || TableGrid.Columns.Count == 0)
+            if (o工作数据 == null || TableGrid.Columns.Count == 0)
             {
                 MergedOverlay.Visibility = Visibility.Collapsed;
                 return;
@@ -630,32 +674,69 @@ namespace DpCostSw
             return null;
         }
 
-        bool 提交网格编辑()
+        void 同步编辑框从选择()
         {
-            try
+            if (o工作数据 == null || !表可编辑(o工作数据.信息))
             {
-                if (TableGrid != null && o表 != null)
-                {
-                    TableGrid.CommitEdit(DataGridEditingUnit.Cell, true);
-                    TableGrid.CommitEdit(DataGridEditingUnit.Row, true);
-                }
-                return true;
+                i编辑行 = -1; i编辑列 = -1;
+                b载入编辑框 = true;
+                CellEditBox.Text = "";
+                b载入编辑框 = false;
+                b编辑框已改 = false;
+                CellEditBox.IsEnabled = false;
+                CellApplyButton.IsEnabled = false;
+                return;
             }
-            catch { return false; }
+            int r1, c1, r2, c2;
+            bool b选 = 取选择范围(out r1, out c1, out r2, out c2);
+            if (!b选 || r1 != r2 || c1 != c2)
+            {
+                i编辑行 = -1; i编辑列 = -1;
+                b编辑框已改 = false;
+                CellEditBox.IsEnabled = false;
+                CellApplyButton.IsEnabled = false;
+                return;
+            }
+            i编辑行 = r1; i编辑列 = c1;
+            bool b可编 = o工作数据.可编辑(r1, c1);
+            b载入编辑框 = true;
+            CellEditBox.Text = o工作数据.文本(r1, c1) ?? "";
+            b载入编辑框 = false;
+            b编辑框已改 = false;
+            CellEditBox.IsEnabled = b可编 && !b执行中;
+            CellApplyButton.IsEnabled = b可编 && !b执行中;
         }
 
-        void 同步网格到工作数据()
+        void 提交编辑框待写()
         {
-            if (o工作数据 == null || o表 == null) return;
-            for (int r = 0; r < o工作数据.行数 && r < o表.Rows.Count; r++)
+            if (b编辑框已改 && i编辑行 >= 0 && i编辑列 >= 0) 提交单元格编辑(false);
+        }
+
+        void 提交单元格编辑(bool b下移)
+        {
+            if (b执行中 || o工作数据 == null || !表可编辑(o工作数据.信息)) return;
+            if (i编辑行 < 0 || i编辑列 < 0 || !o工作数据.可编辑(i编辑行, i编辑列)) return;
+            int r = i编辑行, c = i编辑列;
+            string s = CellEditBox.Text ?? "";
+            o工作数据.设文本(r, c, s);
+            b编辑框已改 = false;
+            同步工作数据到网格();
+            同步编辑框从选择();
+            if (b下移 && r + 1 < o工作数据.行数)
             {
-                for (int c = 0; c < o工作数据.列数; c++)
+                try
                 {
-                    if (!o工作数据.可编辑(r, c)) continue;
-                    object o值 = o表.Rows[r]["C" + c];
-                    o工作数据.设文本(r, c, o值 == null ? "" : o值.ToString());
+                    if (TableGrid.Items.Count > r + 1 && c < TableGrid.Columns.Count)
+                    {
+                        DataGridCellInfo 新格 = new DataGridCellInfo(TableGrid.Items[r + 1], TableGrid.Columns[c]);
+                        if (TableGrid.SelectedCells != null) TableGrid.SelectedCells.Clear();
+                        TableGrid.CurrentCell = 新格;
+                        TableGrid.SelectedCells.Add(新格);
+                    }
                 }
+                catch { }
             }
+            设页脚("已暂存第 " + (r + 1) + " 行第 " + (c + 1) + " 列文本，点击「应用到表格」后写回 SolidWorks。", false);
         }
 
         void 同步工作数据到网格()
@@ -666,13 +747,14 @@ namespace DpCostSw
                     o表.Rows[r]["C" + c] = 显示文本(r, c);
             更新网格提示();
             更新合并显示();
+            if (!b执行中) 同步编辑框从选择();
         }
 
         void 执行查找替换()
         {
             if (b执行中 || o工作数据 == null || !表可编辑(o工作数据.信息)) return;
-            提交网格编辑();
-            同步网格到工作数据();
+
+            提交编辑框待写();
             string s查找 = FindBox.Text ?? "";
             if (s查找.Length == 0)
             {
@@ -738,8 +820,8 @@ namespace DpCostSw
                 设页脚("剪贴板内容为空。", true);
                 return;
             }
-            提交网格编辑();
-            同步网格到工作数据();
+
+            提交编辑框待写();
             int i起始行 = 0, i起始列 = 0;
             try
             {
@@ -815,6 +897,7 @@ namespace DpCostSw
         void 执行整理格式()
         {
             if (b执行中 || o工作数据 == null) return;
+            if (表可编辑(o工作数据.信息)) 提交编辑框待写();
             if (!表可整理格式(o工作数据.信息))
             {
                 设页脚("当前表格类型不支持一键整理格式（仅普通表格与材料明细表）。", true);
@@ -856,6 +939,8 @@ namespace DpCostSw
             RefreshButton.IsEnabled = false;
             ReplaceButton.IsEnabled = false;
             PasteButton.IsEnabled = false;
+            CellEditBox.IsEnabled = false;
+            CellApplyButton.IsEnabled = false;
             设置结构按钮可用(false);
             SetFormatInputsEnabled(false);
             设页脚(s提示, false);
@@ -872,6 +957,7 @@ namespace DpCostSw
             RevertButton.IsEnabled = true;
             设置结构按钮可用(b编);
             SetFormatInputsEnabled(表可整理格式(o工作数据.信息));
+            同步编辑框从选择();
         }
 
         bool 取选择范围(out int i最小行, out int i最小列, out int i最大行, out int i最大列)
@@ -918,8 +1004,8 @@ namespace DpCostSw
             if (!表可编辑(o工作数据.信息)) { 设页脚("当前表格为只读（自动生成），不能插入行。", true); return; }
             int r1, c1, r2, c2;
             if (!取选择范围(out r1, out c1, out r2, out c2)) { 设页脚("请先在表格中选中一行或一个单元格，再插入行。", true); return; }
-            提交网格编辑();
-            同步网格到工作数据();
+
+            提交编辑框待写();
             int i位置 = Math.Max(0, Math.Min(b之后 ? r2 + 1 : r1, o工作数据.行数));
             int i列 = o工作数据.列数;
             List<string> l新文本 = new List<string>();
@@ -950,8 +1036,8 @@ namespace DpCostSw
             if (!表可编辑(o工作数据.信息)) { 设页脚("当前表格为只读（自动生成），不能插入列。", true); return; }
             int r1, c1, r2, c2;
             if (!取选择范围(out r1, out c1, out r2, out c2)) { 设页脚("请先在表格中选中一列或一个单元格，再插入列。", true); return; }
-            提交网格编辑();
-            同步网格到工作数据();
+
+            提交编辑框待写();
             int i位置 = Math.Max(0, Math.Min(b之后 ? c2 + 1 : c1, o工作数据.列数));
             for (int r = 0; r < o工作数据.行数; r++)
             {
@@ -976,8 +1062,8 @@ namespace DpCostSw
             if (!表可编辑(o工作数据.信息)) { 设页脚("当前表格为只读（自动生成），不能合并单元格。", true); return; }
             int r1, c1, r2, c2;
             if (!取选择范围(out r1, out c1, out r2, out c2)) { 设页脚("请先在表格中选中要合并的单元格区域，再点击合并。", true); return; }
-            提交网格编辑();
-            同步网格到工作数据();
+
+            提交编辑框待写();
             string s错误;
             if (!DpTableCore.本地合并区域(o工作数据, r1, r2, c1, c2, out s错误)) { 设页脚(s错误, true); return; }
             绑定网格();
@@ -991,8 +1077,8 @@ namespace DpCostSw
             if (!表可编辑(o工作数据.信息)) { 设页脚("当前表格为只读（自动生成），不能取消合并。", true); return; }
             int r1, c1, r2, c2;
             if (!取选择范围(out r1, out c1, out r2, out c2)) { 设页脚("请先在表格中选中已合并的单元格，再点击取消合并。", true); return; }
-            提交网格编辑();
-            同步网格到工作数据();
+
+            提交编辑框待写();
             if (!DpTableCore.本地取消合并(o工作数据, r1, c1))
             {
                 设页脚("所选单元格当前没有合并。", true);
@@ -1013,8 +1099,8 @@ namespace DpCostSw
             }
             if (b编)
             {
-                提交网格编辑();
-                同步网格到工作数据();
+
+            提交编辑框待写();
             }
             if (!有待应用修改())
             {

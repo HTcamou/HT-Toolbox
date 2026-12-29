@@ -529,6 +529,9 @@ namespace DpCostSw
                     if (wr >= 0 && wr < i行 && wc >= 0 && wc < i列)
                     {
                         int idx2 = wr * i列 + wc;
+                        // IsCellMerged 的 WithRow/WithColumn 是同一合并区域里的另一个单元格；
+                        // 该单元格本身可能返回 false（例如 1×N/N×1 合并的左上锚点），也要纳入同一组。
+                        b合并[idx2] = true;
                         int a = 查根(parent, idx), bb = 查根(parent, idx2);
                         if (a != bb) parent[bb] = a;
                     }

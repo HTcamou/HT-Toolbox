@@ -345,7 +345,7 @@
               <Button x:Name="UnmergeCellsButton" Grid.Column="6" Content="取消合并" Style="{StaticResource SecondaryButton}"
                       Height="28" MinWidth="78" Padding="10,0"/>
             </Grid>
-            <TextBlock Text="可直接在下方网格双击编辑；支持从 Excel/WPS 复制多格后选中起始单元格按 Ctrl+V 粘贴。插入行/列与合并/取消合并以当前选中单元格或选区为准（合并需选中至少两个单元格；按住 Shift 可框选区域）。仅普通表格可批量编辑，材料明细表等自动表格只读（仍可一键整理格式）；所有操作不自动保存。"
+            <TextBlock Text="单击选中单元格后在上方「编辑单元格」输入，按回车或「写入单元格」暂存；支持从 Excel/WPS 复制多格后选中起始单元格按 Ctrl+V 粘贴。插入行/列与合并/取消合并以当前选中单元格或选区为准（合并需选中至少两个单元格；按住 Shift 可框选区域）。仅普通表格可批量编辑，材料明细表等自动表格只读（仍可一键整理格式）；所有操作不自动保存。"
                        Style="{StaticResource HintText}" TextWrapping="Wrap"/>
           </StackPanel>
         </Border>
@@ -360,17 +360,31 @@
             <Grid>
               <Grid.RowDefinitions>
                 <RowDefinition Height="34"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
               </Grid.RowDefinitions>
               <Border Grid.Row="0" Background="#F4F8FD" BorderBrush="#E4ECF5" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0">
                 <Grid Margin="12,0,12,0">
-                  <TextBlock Text="表格内容（双击单元格编辑 · Ctrl+V 粘贴多格）" Style="{StaticResource LabelText}"
+                  <TextBlock Text="表格内容（选中单元格后在上方编辑 · Ctrl+V 粘贴多格）" Style="{StaticResource LabelText}"
                              FontWeight="SemiBold" HorizontalAlignment="Left"/>
                   <TextBlock x:Name="GridHintText" Style="{StaticResource HintText}" HorizontalAlignment="Right"/>
                 </Grid>
               </Border>
-              <Grid x:Name="GridHost" Grid.Row="1" Background="White">
-                <DataGrid x:Name="TableGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+              <Border Grid.Row="1" Background="#F8FAFD" BorderBrush="#E4ECF5" BorderThickness="0,0,0,1" Padding="12,6">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="编辑单元格" Style="{StaticResource LabelText}" Margin="0,0,8,0"/>
+                  <TextBox x:Name="CellEditBox" Grid.Column="1" Style="{StaticResource FieldBox}" Height="28" Margin="0,0,8,0"/>
+                  <Button x:Name="CellApplyButton" Grid.Column="2" Content="写入单元格" Style="{StaticResource SecondaryButton}"
+                          Height="28" MinWidth="88" Padding="10,0"/>
+                </Grid>
+              </Border>
+              <Grid x:Name="GridHost" Grid.Row="2" Background="White">
+                <DataGrid x:Name="TableGrid" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
                           CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserSortColumns="False"
                           CanUserResizeRows="False" CanUserResizeColumns="False" SelectionUnit="Cell" SelectionMode="Extended"
                           HeadersVisibility="All" RowHeaderWidth="44" RowHeight="30" ColumnHeaderHeight="30"

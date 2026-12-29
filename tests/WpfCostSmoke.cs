@@ -1342,12 +1342,31 @@ namespace DpCostSw
             真("表格 默认选普通表格可编辑", 取文本(根, "TableInfoText").Contains("可批量编辑"));
             DataGrid 格 = 根.FindName("TableGrid") as DataGrid;
             真("表格 网格3行4列", 格 != null && 格.Items.Count == 3 && 格.Columns.Count == 4);
-            真("表格 普通表格可编辑", 格 != null && !格.IsReadOnly);
+            真("表格 网格禁用内联编辑防崩溃", 格 != null && 格.IsReadOnly);
             Button 应用 = 根.FindName("ApplyButton") as Button;
             Button 整理 = 根.FindName("FormatButton") as Button;
             真("表格 初始可应用可整理", 应用 != null && 应用.IsEnabled && 整理 != null && 整理.IsEnabled);
             真("表格 初始未修改提示", 取文本(根, "GridHintText").Contains("3 行 × 4 列")
                 && 取文本(根, "GridHintText").Contains("未修改"));
+            TextBox 编辑框 = 根.FindName("CellEditBox") as TextBox;
+            Button 写格 = 根.FindName("CellApplyButton") as Button;
+            真("表格 单元格编辑框存在", 编辑框 != null && 写格 != null);
+
+            // 独立编辑框暂存单元格文本（不通过 DataGrid 内联编辑）
+            try { if (格.SelectedCells != null) 格.SelectedCells.Clear(); 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[0]); 格.SelectedCells.Add(new DataGridCellInfo(格.Items[1], 格.Columns[0])); } catch { }
+            try { 根.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ContextIdle); } catch { }
+            if (编辑框 != null && 写格 != null)
+            {
+                真("表格 选中可编辑单元格编辑框可用", 编辑框.IsEnabled && 写格.IsEnabled && 编辑框.Text == "1");
+                编辑框.Text = "10";
+                点按钮(根, "CellApplyButton");
+                Dp表格数据 数据0 = 取表格工作数据(窗);
+                真("表格 编辑框写入工作数据", 数据0 != null && 数据0.文本(1, 0) == "10"
+                    && 取文本(根, "FooterStatusText").Contains("已暂存第 2 行第 1 列"));
+                编辑框.Text = "1";
+                点按钮(根, "CellApplyButton");
+            }
+            try { if (格.SelectedCells != null) 格.SelectedCells.Clear(); } catch { }
 
             // 查找替换（本地暂存，不立即写 SolidWorks）
             ((TextBox)根.FindName("FindBox")).Text = "螺母";
