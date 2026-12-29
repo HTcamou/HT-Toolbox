@@ -407,10 +407,12 @@
           </Border>
 
           <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="0,0,6,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
               <TextBlock Text="一键整理格式" FontSize="13" FontWeight="SemiBold" Foreground="#26354A" Margin="0,0,0,4"/>
-              <TextBlock Text="留空表示保持当前尺寸；锁定列宽会显式锁到最后一列。" Style="{StaticResource HintText}"
-                         TextWrapping="Wrap" Margin="0,0,0,10"/>
+              <TextBlock Text="留空表示保持当前尺寸；原表行高/列宽按 SolidWorks 实际毫米尺寸等比例显示。" Style="{StaticResource HintText}"
+                         TextWrapping="Wrap" Margin="0,0,0,6"/>
+              <TextBlock x:Name="TableSizeHintText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
               <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
@@ -454,6 +456,7 @@
                       Height="32"/>
               <TextBlock x:Name="FormatSummaryText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
             </StackPanel>
+            </ScrollViewer>
           </Border>
         </Grid>
       </Grid>

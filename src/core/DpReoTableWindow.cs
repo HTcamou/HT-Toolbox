@@ -38,7 +38,7 @@ namespace DpCostSw
         readonly Dp表格宿主 o宿主;
         readonly Window 窗;
         readonly Grid 根, ReoHost;
-        readonly TextBlock DocTitleText, TableInfoText, GridHintText, FooterStatusText, FormatSummaryText;
+        readonly TextBlock DocTitleText, TableInfoText, GridHintText, TableSizeHintText, FooterStatusText, FormatSummaryText;
         readonly ComboBox TableCombo;
         readonly Button RefreshButton, ReplaceButton, PasteButton, RevertButton, FormatButton, ApplyButton, CloseButton,
             MinButton, WinCloseButton;
@@ -75,6 +75,7 @@ namespace DpCostSw
             DocTitleText = 查找<TextBlock>("DocTitleText");
             TableInfoText = 查找<TextBlock>("TableInfoText");
             GridHintText = 查找<TextBlock>("GridHintText");
+            TableSizeHintText = 查找<TextBlock>("TableSizeHintText");
             FooterStatusText = 查找<TextBlock>("FooterStatusText");
             FormatSummaryText = 查找<TextBlock>("FormatSummaryText");
             TableCombo = 查找<ComboBox>("TableCombo");
@@ -205,6 +206,7 @@ namespace DpCostSw
                 if (i >= 0 && i < l表.Count) 载入表格(i, true);
             };
 
+            ReoHost.SizeChanged += delegate { if (!b加载中) 更新显示比例(); };
             窗.Loaded += delegate
             {
                 if (!ReoHost.Children.Contains(ReoGrid)) ReoHost.Children.Add(ReoGrid);
@@ -425,22 +427,125 @@ namespace DpCostSw
             更新状态提示();
         }
 
+        // 按 96 DPI 将毫米换算为 WPF/ReoGrid 逻辑像素（1 mm = 96/25.4 DIP），
+        // 列宽与行高使用同一比例，保证预览中的宽高比例与 SolidWorks 原表一致。
+        const double 毫米到像素 = 96.0 / 25.4;
+
+        static string 尺寸文本(double n)
+        {
+            if (double.IsNaN(n) || double.IsInfinity(n)) return "0";
+            return n.ToString(Math.Abs(n - Math.Round(n)) < 0.005 ? "0" : "0.##", CultureInfo.InvariantCulture);
+        }
+
+        static double 平均有效尺寸(List<double> l, double n默认)
+        {
+            if (l == null) return n默认;
+            double n和 = 0; int n数 = 0;
+            for (int i = 0; i < l.Count; i++)
+            {
+                double v = l[i];
+                if (double.IsNaN(v) || double.IsInfinity(v) || v <= 0) continue;
+                n和 += v; n数++;
+            }
+            return n数 > 0 ? n和 / n数 : n默认;
+        }
+
+        static double 取有效尺寸(List<double> l, int i索引, double n默认)
+        {
+            if (l != null && i索引 >= 0 && i索引 < l.Count)
+            {
+                double v = l[i索引];
+                if (!double.IsNaN(v) && !double.IsInfinity(v) && v > 0) return v;
+            }
+            return n默认;
+        }
+
         static ushort 毫米转像素宽(double n毫米)
         {
-            if (double.IsNaN(n毫米) || double.IsInfinity(n毫米) || n毫米 <= 0) return 120;
-            double v = n毫米 * 5.0;
-            if (v < 64) v = 64;
-            if (v > 420) v = 420;
+            if (double.IsNaN(n毫米) || double.IsInfinity(n毫米) || n毫米 <= 0) n毫米 = 20;
+            double v = n毫米 * 毫米到像素;
+            if (v < 12) v = 12;
+            if (v > 2000) v = 2000;
             return (ushort)Math.Round(v);
         }
 
         static ushort 毫米转像素高(double n毫米)
         {
-            if (double.IsNaN(n毫米) || double.IsInfinity(n毫米) || n毫米 <= 0) return 30;
-            double v = n毫米 * 4.5;
-            if (v < 24) v = 24;
-            if (v > 140) v = 140;
+            if (double.IsNaN(n毫米) || double.IsInfinity(n毫米) || n毫米 <= 0) n毫米 = 6;
+            double v = n毫米 * 毫米到像素;
+            if (v < 10) v = 10;
+            if (v > 600) v = 600;
             return (ushort)Math.Round(v);
+        }
+
+        // 按当前预览区大小等比缩放整张表；小表不过度放大，长表保留可滚动下限，
+        // 始终让列宽/行高比例与 SolidWorks 原表一致。
+        void 更新显示比例()
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            double n总宽 = 0, n总高 = 30; // 30 约等于列头高度
+            try { n总宽 += Math.Max(0, ws.RowHeaderWidth); } catch { }
+            for (int c = 0; c < ws.ColumnCount; c++)
+            {
+                try { n总宽 += ws.GetColumnWidth(c); } catch { }
+            }
+            for (int r = 0; r < ws.RowCount; r++)
+            {
+                try { n总高 += ws.GetRowHeight(r); } catch { }
+            }
+            if (n总宽 <= 1 || n总高 <= 1) return;
+            double n可宽 = (ReoHost.ActualWidth > 80 ? ReoHost.ActualWidth : 850) - 18;
+            double n可高 = (ReoHost.ActualHeight > 80 ? ReoHost.ActualHeight : 330) - 18;
+            double n比例 = Math.Min(n可宽 / n总宽, n可高 / n总高);
+            if (double.IsNaN(n比例) || double.IsInfinity(n比例) || n比例 <= 0) n比例 = 1;
+            if (n比例 > 1.25) n比例 = 1.25;
+            if (n比例 < 0.8) n比例 = 0.8;
+            try
+            {
+                if (Math.Abs(ws.ScaleFactor - n比例) >= 0.005) ws.SetScale(n比例);
+            }
+            catch { }
+            更新尺寸提示();
+        }
+
+        void 更新尺寸提示()
+        {
+            if (TableSizeHintText == null) return;
+            if (o原始数据 == null || o原始数据.行数 <= 0 || o原始数据.列数 <= 0)
+            {
+                TableSizeHintText.Text = "";
+                TableSizeHintText.ToolTip = null;
+                return;
+            }
+            double n默认宽 = 平均有效尺寸(o原始数据.l列宽mm, 20);
+            double n默认高 = 平均有效尺寸(o原始数据.l行高mm, 6);
+            List<string> l宽 = new List<string>(), l高 = new List<string>();
+            double n总宽 = 0, n总高 = 0;
+            bool b高全同 = true; string s首高 = "";
+            for (int c = 0; c < o原始数据.列数; c++)
+            {
+                double v = 取有效尺寸(o原始数据.l列宽mm, c, n默认宽);
+                n总宽 += v; l宽.Add(尺寸文本(v));
+            }
+            for (int r = 0; r < o原始数据.行数; r++)
+            {
+                double v = 取有效尺寸(o原始数据.l行高mm, r, n默认高);
+                n总高 += v; string s = 尺寸文本(v); l高.Add(s);
+                if (r == 0) s首高 = s; else if (s != s首高) b高全同 = false;
+            }
+            string s宽;
+            if (l宽.Count <= 8) s宽 = "列宽 " + string.Join(" / ", l宽.ToArray()) + " mm";
+            else s宽 = "列宽 " + l宽[0] + " / " + l宽[1] + " / … / " + l宽[l宽.Count - 1] + " mm（" + l宽.Count + " 列）";
+            string s高;
+            if (b高全同) s高 = "行高 " + s首高 + " mm";
+            else if (l高.Count <= 5) s高 = "行高 " + string.Join(" / ", l高.ToArray()) + " mm";
+            else s高 = "行高 " + l高[0] + " / … / " + l高[l高.Count - 1] + " mm（" + l高.Count + " 行）";
+            double n比例 = 1; Worksheet ws = 当前WS(); if (ws != null) { try { n比例 = ws.ScaleFactor; } catch { } }
+            TableSizeHintText.Text = "SW 原表：总尺寸 " + 尺寸文本(n总宽) + " × " + 尺寸文本(n总高) + " mm\n"
+                + s宽 + "\n" + s高 + " · 显示比例 " + Math.Round(n比例 * 100) + "%";
+            TableSizeHintText.ToolTip = "列宽（mm）：" + string.Join("、", l宽.ToArray())
+                + "\n行高（mm）：" + string.Join("、", l高.ToArray());
         }
 
         static ReoGridHorAlign 转水平枚举(int i)
@@ -493,14 +598,16 @@ namespace DpCostSw
                 ws.SetCols(i列);
                 o原始数据.确保对齐数组();
 
+                double n默认宽 = 平均有效尺寸(o原始数据.l列宽mm, 20);
+                double n默认高 = 平均有效尺寸(o原始数据.l行高mm, 6);
                 for (int c = 0; c < i列; c++)
                 {
-                    double n宽 = c < o原始数据.l列宽mm.Count ? o原始数据.l列宽mm[c] : 20;
+                    double n宽 = 取有效尺寸(o原始数据.l列宽mm, c, n默认宽);
                     ws.SetColumnsWidth(c, 1, 毫米转像素宽(n宽));
                 }
                 for (int r = 0; r < i行; r++)
                 {
-                    double n高 = r < o原始数据.l行高mm.Count ? o原始数据.l行高mm[r] : 6;
+                    double n高 = 取有效尺寸(o原始数据.l行高mm, r, n默认高);
                     ws.SetRowsHeight(r, 1, 毫米转像素高(n高));
                 }
 
@@ -547,6 +654,7 @@ namespace DpCostSw
                     ws.SelectRange(0, 0, 0, 0);
                 }
                 catch { }
+                更新显示比例();
             }
             finally
             {
@@ -1012,6 +1120,7 @@ namespace DpCostSw
             else s += " · 未修改";
             GridHintText.Text = s;
             GridHintText.ToolTip = s;
+            更新尺寸提示();
             if (o待应用格式 != null) ApplyButton.IsEnabled = b表可编辑 || 表可整理格式(o原始数据.信息);
             else ApplyButton.IsEnabled = b表可编辑;
         }
@@ -1464,6 +1573,40 @@ namespace DpCostSw
                     catch { }
                 }
             }
+            // 行列尺寸按 SolidWorks 原表尺寸为基准预览，再叠加本次格式选项，
+            // 让预览中的列宽/行高比例与「应用」后 SW 表格实际尺寸尽量一致。
+            bool b行同源 = o原始数据 != null && o原始数据.行数 == ws.RowCount;
+            bool b列同源 = o原始数据 != null && o原始数据.列数 == ws.ColumnCount;
+            double n默认宽 = o原始数据 != null ? 平均有效尺寸(o原始数据.l列宽mm, 20) : 20;
+            double n默认高 = o原始数据 != null ? 平均有效尺寸(o原始数据.l行高mm, 6) : 6;
+            if (b行同源)
+            {
+                for (int r = 0; r < ws.RowCount; r++)
+                {
+                    double n高 = 取有效尺寸(o原始数据.l行高mm, r, n默认高);
+                    if (o待应用格式.b设置行高) n高 = o待应用格式.n行高mm;
+                    try { ws.SetRowsHeight(r, 1, 毫米转像素高(n高)); } catch { }
+                }
+            }
+            else if (o待应用格式.b设置行高)
+            {
+                ushort n高px = 毫米转像素高(o待应用格式.n行高mm);
+                for (int r = 0; r < ws.RowCount; r++)
+                {
+                    try { ws.SetRowsHeight(r, 1, n高px); } catch { }
+                }
+            }
+            if (b列同源 || o待应用格式.b设置列宽 || o待应用格式.b设置末列宽)
+            {
+                for (int c = 0; c < ws.ColumnCount; c++)
+                {
+                    double n宽 = b列同源 ? 取有效尺寸(o原始数据.l列宽mm, c, n默认宽) : (ws.GetColumnWidth(c) / 毫米到像素);
+                    if (o待应用格式.b设置列宽) n宽 = o待应用格式.n列宽mm;
+                    if (c == ws.ColumnCount - 1 && o待应用格式.b设置末列宽) n宽 = o待应用格式.n末列宽mm;
+                    try { ws.SetColumnsWidth(c, 1, 毫米转像素宽(n宽)); } catch { }
+                }
+            }
+            更新显示比例();
         }
 
         void 执行整理格式()

@@ -1860,6 +1860,14 @@ namespace DpCostSw
             try { 控件.UpdateLayout(); } catch { }
             存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT"));
             真("Reo 初始3行4列", ws.RowCount == 3 && ws.ColumnCount == 4);
+            真("Reo 初始列宽按SW实际比例", Math.Abs(ws.GetColumnWidth(0) - 38) <= 1
+                && Math.Abs(ws.GetColumnWidth(1) - 113) <= 1
+                && Math.Abs(ws.GetColumnWidth(2) - 76) <= 1
+                && Math.Abs(ws.GetColumnWidth(3) - 151) <= 1);
+            真("Reo 初始行高按SW实际值", Math.Abs(ws.GetRowHeight(0) - 23) <= 1);
+            真("Reo 初始按窗口等比适配", ws.ScaleFactor >= 0.8 && ws.ScaleFactor <= 1.25);
+            真("Reo 原表尺寸提示", 取文本(根, "TableSizeHintText").Contains("100 × 18")
+                && 取文本(根, "TableSizeHintText").Contains("10 / 30 / 20 / 40"));
             真("Reo 初始文本正确", 取Reo文本(ws, 0, 0) == "序号" && 取Reo文本(ws, 1, 1) == "M6螺母"
                 && 取Reo文本(ws, 2, 3) == "alpha-2");
             真("Reo 表头只读正文可编辑", ws.GetCell(0, 0).IsReadOnly && !ws.GetCell(1, 0).IsReadOnly);
@@ -2028,6 +2036,10 @@ namespace DpCostSw
             真("Reo BOM格式暂存", 取文本(根, "FormatSummaryText").Contains("待应用：")
                 && 取文本(根, "FormatSummaryText").Contains("列宽 18 mm")
                 && 应用钮.IsEnabled);
+            真("Reo 格式预览列宽", Math.Abs(ws.GetColumnWidth(0) - 68) <= 1
+                && Math.Abs(ws.GetColumnWidth(1) - 68) <= 1
+                && Math.Abs(ws.GetColumnWidth(2) - 68) <= 1);
+            真("Reo 格式预览后比例有效", ws.ScaleFactor >= 0.8 && ws.ScaleFactor <= 1.25);
             点按钮(根, "ApplyButton");
             刷新Reo调度(根);
             真("Reo BOM格式应用", 宿主.i整理次数 == 1 && 宿主.i最后格式索引 == 1
@@ -2035,6 +2047,7 @@ namespace DpCostSw
                 && Math.Abs(宿主.o最后格式.n列宽mm - 18) < 1e-9);
             真("Reo BOM应用摘要", 取文本(根, "FooterStatusText").Contains("已应用：")
                 && 取文本(根, "FooterStatusText").Contains("列宽 18 mm"));
+            真("Reo 应用后原表尺寸提示刷新", 取文本(根, "TableSizeHintText").Contains("54 × 18"));
         }
         static int 运行配置改名烟测(string s模式, string s根)
         {
