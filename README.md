@@ -309,7 +309,7 @@ Copy-Item .\dist\TestApi.exe, .\dist\WpfCostSmoke.exe $run -Force
 
 - 安装包图标改为「图标5 · 官方风」品牌标 `brand/app-icon.ico`（文件夹 + 图纸 + 橙色上箭头）：`installer\tools\HTSW品牌标.ico` 保存品牌标，新增 `installer\tools\patch-sfx-icon.ps1` 通过 Win32 `BeginUpdateResource/UpdateResource/EndUpdateResource` 把 `7zSD.sfx` 的 RT_GROUP_ICON #1 与 RT_ICON 帧替换为品牌标 7 帧（16–256），`installer\build.ps1` 打包前自动执行；`dist\HTSW工具箱_setup.exe` 在资源管理器不再显示 7-Zip 图标。
 - 验证：`7z l` 正常识别 SFX 内 payload；`ExtractAssociatedIcon` 提取的 setup 图标确认为品牌标；TestApi 618 项全过；WPF 主窗/注塑/配置改名/检查更新烟测通过。
-- 按默认本地流程只构建安装包并覆盖安装本机 2.1.10，未做安装包上线/收批次（未创建 Release、未推 tag）。
+- 安装包上线 / 收批次：发布批次 `2026.12.29.4`（标签 `release-2026.12.29.4`）；安装包 1292756 字节 SHA256 `5797F45EA5AC6168BC2A2B9FE161064173174B330C6EABE113852D4CC31762AD`；本机同步覆盖安装 2.1.10。
 - 产物：DLL 867328 字节 SHA256 `752035A02083B670EF80321970CD8EA5F6C98471D321D57DD7378082F05C00D5`（文件版本 2.1.10.0，界面三段式 2.1.10）；安装包 1292756 字节 SHA256 `5797F45EA5AC6168BC2A2B9FE161064173174B330C6EABE113852D4CC31762AD`。
 ## 已知限制
 
