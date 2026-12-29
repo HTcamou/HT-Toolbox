@@ -838,9 +838,10 @@ namespace DpCostSw
             for (int i = c; i <= c2 && i < a宽.Length; i++) w总 += a宽[i];
             if (w总 <= 1) w总 = 默认列宽;
             double y = r * 默认行高, h总 = (r2 - r + 1) * 默认行高;
-            CellEditBox.Margin = new Thickness(x - hOff, y - vOff + 1, 0, 0);
+            // GridHost 原点在左上角，需加上行头宽度 44 与列头高度 30，编辑框才能与 DataGrid 单元格精确重合。
+            CellEditBox.Margin = new Thickness(44 + x - hOff, 30 + y - vOff, 0, 0);
             CellEditBox.Width = Math.Max(40, w总);
-            CellEditBox.Height = Math.Max(28, h总 - 2);
+            CellEditBox.Height = Math.Max(30, h总);
         }
 
         internal void 结束原地编辑(bool b提交, bool b下移)

@@ -1367,7 +1367,7 @@ namespace DpCostSw
                 try { 根.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ContextIdle); } catch { }
                 真("表格 编辑中当前格同步不关闭编辑框", 编辑框.Visibility == Visibility.Visible);
                 真("表格 原地编辑框显示在单元格上", 编辑框.Visibility == Visibility.Visible && 编辑框.Text == "1"
-                    && Math.Abs(编辑框.Margin.Left) < 0.1 && Math.Abs(编辑框.Margin.Top - 31) < 0.1
+                    && Math.Abs(编辑框.Margin.Left - 44) < 0.1 && Math.Abs(编辑框.Margin.Top - 60) < 0.1
                     && Math.Abs(编辑框.Width - 120) < 1 && 编辑框.TextAlignment == TextAlignment.Center);
                 编辑框.Text = "10";
                 窗.结束原地编辑(true, false);
