@@ -1,4 +1,4 @@
-﻿param(
+param(
     [switch]$Uninstall,
     [switch]$Yes
 )
@@ -163,6 +163,8 @@ New-Item -ItemType Directory -Path $安装目录 -Force | Out-Null
 Get-ChildItem -LiteralPath $载荷目录 -Filter "*.dll" | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $安装目录 $_.Name) -Force
 }
+$Reo许可 = Join-Path $载荷目录 "ReoGrid-LICENSE.txt"
+if (Test-Path -LiteralPath $Reo许可) { Copy-Item -LiteralPath $Reo许可 -Destination (Join-Path $安装目录 "ReoGrid-LICENSE.txt") -Force }
 $任务窗格图标 = Join-Path $PSScriptRoot "HTSW工具箱.ico"
 if (Test-Path -LiteralPath $任务窗格图标) {
     Copy-Item -LiteralPath $任务窗格图标 -Destination (Join-Path $安装目录 "HTSW工具箱.ico") -Force

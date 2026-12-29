@@ -60,6 +60,11 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot "说明.txt") -Destination $stag
 Copy-Item -LiteralPath $启动壳 -Destination (Join-Path $stage "launcher.exe") -Force
 
 Copy-Item -LiteralPath (Join-Path $dist "DpCostSw.dll") -Destination (Join-Path $stage "payload") -Force
+$Reo依赖 = Join-Path $dist "unvell.ReoGrid.dll"
+if (-not (Test-Path -LiteralPath $Reo依赖)) { throw "找不到 ReoGrid 依赖：$Reo依赖" }
+Copy-Item -LiteralPath $Reo依赖 -Destination (Join-Path $stage "payload") -Force
+$Reo许可 = Join-Path $插件根 "lib\ReoGrid-LICENSE.txt"
+if (Test-Path -LiteralPath $Reo许可) { Copy-Item -LiteralPath $Reo许可 -Destination (Join-Path $stage "payload") -Force }
 foreach ($名 in @("SolidWorks.Interop.sldworks.dll", "SolidWorks.Interop.swconst.dll", "SolidWorks.Interop.swpublished.dll")) {
     $源 = Join-Path $SwRoot "api\redist\$名"
     if (-not (Test-Path -LiteralPath $源)) { throw "找不到互操作程序集：$源" }

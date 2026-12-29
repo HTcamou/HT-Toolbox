@@ -44,10 +44,13 @@ foreach ($路径 in $wpf引用) {
     if (-not (Test-Path -LiteralPath $路径)) { throw "找不到 WPF 程序集：$路径" }
 }
 $sw引用 = $必需 | ForEach-Object { Join-Path $引用目录 $_ }
+$reogridDll = Join-Path $插件根 "lib\unvell.ReoGrid.dll"
+if (-not (Test-Path -LiteralPath $reogridDll)) { throw "找不到 ReoGrid 程序集：$reogridDll" }
 $引用 = @()
 foreach ($名 in $框架引用) { $引用 += "/reference:$名" }
 foreach ($路径 in $wpf引用) { $引用 += "/reference:$路径" }
 foreach ($路径 in $sw引用) { $引用 += "/reference:$路径" }
+$引用 += "/reference:$reogridDll"
 
 $主界面资源 = Join-Path $插件根 "src\core\WpfCostWindow.xaml"
 if (-not (Test-Path -LiteralPath $主界面资源)) { throw "找不到 WPF 主界面资源：$主界面资源" }
@@ -65,6 +68,8 @@ $更新界面资源 = Join-Path $插件根 "src\core\WpfUpdateWindow.xaml"
 if (-not (Test-Path -LiteralPath $更新界面资源)) { throw "找不到 WPF 检查更新界面资源：$更新界面资源" }
 $表格界面资源 = Join-Path $插件根 "src\core\WpfTableWindow.xaml"
 if (-not (Test-Path -LiteralPath $表格界面资源)) { throw "找不到 WPF 工程图表格界面资源：$表格界面资源" }
+$Reo表格界面资源 = Join-Path $插件根 "src\core\WpfReoTableWindow.xaml"
+if (-not (Test-Path -LiteralPath $Reo表格界面资源)) { throw "找不到 WPF ReoGrid 表格界面资源：$Reo表格界面资源" }
 $应用图标资源 = Join-Path $插件根 "src\core\appicon.png"
 if (-not (Test-Path -LiteralPath $应用图标资源)) { throw "找不到窗口品牌图标：$应用图标资源" }
 
@@ -105,6 +110,7 @@ $界面嵌入 = @(
     "/resource:$配置改名界面资源,WpfConfigRenameWindow.xaml",
     "/resource:$更新界面资源,WpfUpdateWindow.xaml",
     "/resource:$表格界面资源,WpfTableWindow.xaml",
+    "/resource:$Reo表格界面资源,WpfReoTableWindow.xaml",
     "/resource:$应用图标资源,DpCostSw.appicon.png"
 )
 
@@ -128,6 +134,9 @@ Write-Host "  输出  : $输出"
 & $csc $参数
 if ($LASTEXITCODE -ne 0) { throw "编译失败，退出码 $LASTEXITCODE" }
 
+Copy-Item -LiteralPath $reogridDll -Destination (Join-Path $OutDir "unvell.ReoGrid.dll") -Force
+$reogridLicense = Join-Path $插件根 "lib\ReoGrid-LICENSE.txt"
+if (Test-Path -LiteralPath $reogridLicense) { Copy-Item -LiteralPath $reogridLicense -Destination (Join-Path $OutDir "ReoGrid-LICENSE.txt") -Force }
 $哈希 = (Get-FileHash -LiteralPath $输出 -Algorithm SHA256).Hash.ToLowerInvariant()
 $大小 = (Get-Item -LiteralPath $输出).Length
 Write-Host ("编译成功：{0} 字节，SHA256={1}" -f $大小, $哈希) -ForegroundColor Green

@@ -1,0 +1,1624 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Xml;
+using unvell.ReoGrid;
+using unvell.ReoGrid.Actions;
+using unvell.ReoGrid.Events;
+
+namespace DpCostSw
+{
+    // 工程图表格窗口（ReoGrid 版）：编辑体验直接复用 MIT 协议的 ReoGrid 3.3.0 WPF 表格控件，
+    // 支持原生拖选、填充柄、复制粘贴、撤销重做、行列宽高拖拽、合并与右键菜单；
+    // 所有改动仍先停留在 ReoGrid 工作表，点击「应用到表格」才一次性写回 SolidWorks。
+    public sealed class DpReoTableWindow : IDisposable
+    {
+        static Brush 冻结刷(byte r, byte g, byte b)
+        {
+            SolidColorBrush o刷 = new SolidColorBrush(Color.FromRgb(r, g, b));
+            o刷.Freeze();
+            return o刷;
+        }
+        static readonly Brush 刷错误 = 冻结刷(0xC9, 0x3E, 0x3E);
+        static readonly Brush 刷普通 = 冻结刷(0x7C, 0x8D, 0xA3);
+        static readonly Brush 刷成功 = 冻结刷(0x2A, 0x8A, 0x4B);
+
+        readonly Dp表格宿主 o宿主;
+        readonly Window 窗;
+        readonly Grid 根, ReoHost;
+        readonly TextBlock DocTitleText, TableInfoText, GridHintText, FooterStatusText, FormatSummaryText;
+        readonly ComboBox TableCombo;
+        readonly Button RefreshButton, ReplaceButton, PasteButton, RevertButton, FormatButton, ApplyButton, CloseButton,
+            MinButton, WinCloseButton;
+        readonly Button InsertRowAboveButton, InsertRowBelowButton, InsertColLeftButton, InsertColRightButton,
+            MergeCellsButton, UnmergeCellsButton, CopyButton, CutButton, DeleteRowButton, DeleteColButton,
+            FillDownButton, FillRightButton, UndoButton, RedoButton;
+        readonly TextBox FindBox, ReplaceBox, RowHeightBox, ColWidthBox, LastColWidthBox;
+        readonly CheckBox CaseCheckBox, LockRowCheck, LockColCheck, CenterHCheck, CenterVCheck;
+        readonly ReoGridControl ReoGrid;
+        Worksheet o已挂载WS;
+
+        readonly List<Dp表格信息> l表 = new List<Dp表格信息>();
+        Dp表格清单 o清单 = new Dp表格清单();
+        Dp表格数据 o原始数据;
+        readonly List<Dp表格插入操作> l结构镜像 = new List<Dp表格插入操作>();
+        Dp表格格式选项 o待应用格式;
+        bool b初始化中 = true;
+        bool b执行中 = false;
+        bool b加载中 = false;
+        bool b表可编辑 = false;
+        int i撤销数 = 0, i重做数 = 0;
+        bool b刚撤销 = false, b刚重做 = false;
+        bool b待更新计数 = false;
+
+        public DpReoTableWindow(Dp表格宿主 o宿主)
+        {
+            if (System.Threading.Thread.CurrentThread.GetApartmentState() != System.Threading.ApartmentState.STA)
+                throw new InvalidOperationException("WPF 工程图表格窗必须在 STA 线程打开。");
+            if (o宿主 == null) throw new ArgumentNullException("o宿主");
+            this.o宿主 = o宿主;
+
+            根 = 加载界面();
+            ReoHost = 查找<Grid>("ReoHost");
+            DocTitleText = 查找<TextBlock>("DocTitleText");
+            TableInfoText = 查找<TextBlock>("TableInfoText");
+            GridHintText = 查找<TextBlock>("GridHintText");
+            FooterStatusText = 查找<TextBlock>("FooterStatusText");
+            FormatSummaryText = 查找<TextBlock>("FormatSummaryText");
+            TableCombo = 查找<ComboBox>("TableCombo");
+            RefreshButton = 查找<Button>("RefreshButton");
+            ReplaceButton = 查找<Button>("ReplaceButton");
+            PasteButton = 查找<Button>("PasteButton");
+            RevertButton = 查找<Button>("RevertButton");
+            FormatButton = 查找<Button>("FormatButton");
+            ApplyButton = 查找<Button>("ApplyButton");
+            CloseButton = 查找<Button>("CloseButton");
+            MinButton = 查找<Button>("MinButton");
+            WinCloseButton = 查找<Button>("WinCloseButton");
+            InsertRowAboveButton = 查找<Button>("InsertRowAboveButton");
+            InsertRowBelowButton = 查找<Button>("InsertRowBelowButton");
+            InsertColLeftButton = 查找<Button>("InsertColLeftButton");
+            InsertColRightButton = 查找<Button>("InsertColRightButton");
+            MergeCellsButton = 查找<Button>("MergeCellsButton");
+            UnmergeCellsButton = 查找<Button>("UnmergeCellsButton");
+            CopyButton = 查找<Button>("CopyButton");
+            CutButton = 查找<Button>("CutButton");
+            DeleteRowButton = 查找<Button>("DeleteRowButton");
+            DeleteColButton = 查找<Button>("DeleteColButton");
+            FillDownButton = 查找<Button>("FillDownButton");
+            FillRightButton = 查找<Button>("FillRightButton");
+            UndoButton = 查找<Button>("UndoButton");
+            RedoButton = 查找<Button>("RedoButton");
+            FindBox = 查找<TextBox>("FindBox");
+            ReplaceBox = 查找<TextBox>("ReplaceBox");
+            RowHeightBox = 查找<TextBox>("RowHeightBox");
+            ColWidthBox = 查找<TextBox>("ColWidthBox");
+            LastColWidthBox = 查找<TextBox>("LastColWidthBox");
+            CaseCheckBox = 查找<CheckBox>("CaseCheckBox");
+            LockRowCheck = 查找<CheckBox>("LockRowCheck");
+            LockColCheck = 查找<CheckBox>("LockColCheck");
+            CenterHCheck = 查找<CheckBox>("CenterHCheck");
+            CenterVCheck = 查找<CheckBox>("CenterVCheck");
+
+            窗 = new Window();
+            窗.Title = DpBrand.窗口标题("工程图表格");
+            double n工作宽 = SystemParameters.WorkArea.Width;
+            double n工作高 = SystemParameters.WorkArea.Height;
+            double n初宽 = Math.Min(1160, Math.Max(900, n工作宽 - 24));
+            double n初高 = Math.Min(740, Math.Max(560, n工作高 - 24));
+            窗.Width = n初宽;
+            窗.Height = n初高;
+            窗.MinWidth = Math.Min(920, n初宽);
+            窗.MinHeight = Math.Min(600, n初高);
+            窗.WindowStyle = WindowStyle.None;
+            窗.ResizeMode = ResizeMode.CanResize;
+            DpWpfWindowChrome.启用缩放(窗);
+            窗.AllowsTransparency = false;
+            窗.Background = Brushes.White;
+            窗.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            窗.ShowInTaskbar = false;
+            Grid 画布 = new Grid();
+            画布.Background = Brushes.White;
+            画布.Children.Add(根);
+            窗.Content = 画布;
+            // 注意：ReoGridControl 必须在 Window 实例与 Content 建立之后再构造，否则窗口初始化状态会被提前改动导致 ShowDialog 直接返回。
+            ReoGrid = new ReoGridControl();
+            ReoGrid.SheetTabVisible = false;
+            ReoGrid.SheetTabNewButtonVisible = false;
+            ReoGrid.ShowScrollEndSpacing = false;
+            ReoGrid.Background = Brushes.White;
+            ReoGrid.BeforeActionPerform += OnBeforeAction;
+            ReoGrid.ActionPerformed += OnActionPerformed;
+            ReoGrid.Undid += OnUndid;
+            ReoGrid.Redid += OnRedid;
+            ReoGrid.ExceptionHappened += delegate(object o发送者, ExceptionHappenEventArgs ex)
+            {
+                if (!b初始化中 && !b加载中)
+                    设页脚("表格操作失败：" + ex.Exception.Message, true);
+            };
+            ReoGrid.ContextMenu = 创建右键菜单();
+            ReoGrid.ContextMenuOpening += delegate(object o发送者, ContextMenuEventArgs e)
+            {
+                bool b编 = o原始数据 != null && !b执行中 && !b初始化中 && b表可编辑;
+                foreach (object o项 in ReoGrid.ContextMenu.Items)
+                {
+                    MenuItem 项 = o项 as MenuItem;
+                    if (项 == null) continue;
+                    string s标 = 项.Tag as string;
+                    if (s标 == "编辑") 项.IsEnabled = b编;
+                    else if (s标 == "复制") 项.IsEnabled = o原始数据 != null && !b执行中;
+                    else if (s标 == "粘贴") 项.IsEnabled = b编;
+                    else if (s标 == "撤销") 项.IsEnabled = b编 && i撤销数 > 0;
+                    else if (s标 == "重做") 项.IsEnabled = b编 && i重做数 > 0;
+                }
+            };
+            DpWpfWindowChrome.启用圆角(窗);
+            DpCostWindowIcon.应用(窗, 根, "read");
+            IntPtr h宿主 = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+            if (h宿主 != IntPtr.Zero)
+            {
+                new WindowInteropHelper(窗).Owner = h宿主;
+                窗.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+
+            FrameworkElement o标题栏 = 根.FindName("TitleBar") as FrameworkElement;
+            if (o标题栏 != null) DpWpfWindowChrome.启用标题栏拖动(窗, o标题栏, null);
+            MinButton.Click += delegate { 窗.WindowState = WindowState.Minimized; };
+            WinCloseButton.Click += delegate { 窗.Close(); };
+            CloseButton.Click += delegate { 窗.Close(); };
+            RefreshButton.Click += delegate { 刷新清单(false); };
+            ReplaceButton.Click += delegate { 执行查找替换(); };
+            PasteButton.Click += delegate { 粘贴剪贴板(); };
+            RevertButton.Click += delegate { 重新载入当前表(true); };
+            FormatButton.Click += delegate { 执行整理格式(); };
+            ApplyButton.Click += delegate { 应用修改(); };
+            InsertRowAboveButton.Click += delegate { 插入行(false); };
+            InsertRowBelowButton.Click += delegate { 插入行(true); };
+            InsertColLeftButton.Click += delegate { 插入列(false); };
+            InsertColRightButton.Click += delegate { 插入列(true); };
+            MergeCellsButton.Click += delegate { 合并选中单元格(); };
+            UnmergeCellsButton.Click += delegate { 取消合并单元格(); };
+            CopyButton.Click += delegate { 复制选区(); };
+            CutButton.Click += delegate { 剪切选区(); };
+            DeleteRowButton.Click += delegate { 删除选中行(); };
+            DeleteColButton.Click += delegate { 删除选中列(); };
+            FillDownButton.Click += delegate { 向下填充(); };
+            FillRightButton.Click += delegate { 向右填充(); };
+            UndoButton.Click += delegate { 执行撤销(); };
+            RedoButton.Click += delegate { 执行重做(); };
+            TableCombo.SelectionChanged += delegate
+            {
+                if (b初始化中 || b执行中) return;
+                int i = TableCombo.SelectedIndex;
+                if (i >= 0 && i < l表.Count) 载入表格(i, true);
+            };
+
+            窗.Loaded += delegate
+            {
+                if (!ReoHost.Children.Contains(ReoGrid)) ReoHost.Children.Add(ReoGrid);
+                try { 刷新清单(true); }
+                catch (Exception ex) { 设页脚("读取工程图表格异常：" + ex.Message, true); }
+                finally { b初始化中 = false; }
+            };
+            窗.Closing += delegate(object o发送者, CancelEventArgs e)
+            {
+                if (b执行中) e.Cancel = true;
+            };
+
+        }
+
+        public bool? ShowDialog()
+        {
+            bool? r = 窗.ShowDialog();
+            return r;
+        }
+
+        public void Dispose()
+        {
+            try { if (窗.IsVisible) 窗.Close(); } catch { }
+        }
+
+        Grid 加载界面()
+        {
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("WpfReoTableWindow.xaml"))
+            {
+                if (s == null) throw new InvalidOperationException("缺少嵌入资源 WpfReoTableWindow.xaml。");
+                using (XmlReader r = XmlReader.Create(s)) return (Grid)XamlReader.Load(r);
+            }
+        }
+
+        T 查找<T>(string s名称) where T : class
+        {
+            object o = 根.FindName(s名称);
+            T t = o as T;
+            if (t == null) throw new InvalidOperationException("表格窗口缺少控件：" + s名称);
+            return t;
+        }
+
+        static bool 表可编辑(Dp表格信息 信息)
+        {
+            return 信息 != null && 信息.b可批量编辑;
+        }
+
+        static bool 表可整理格式(Dp表格信息 信息)
+        {
+            return 信息 != null && 信息.b可整理格式;
+        }
+
+        static List<Dp表格合并区域> 克隆合并(List<Dp表格合并区域> l源)
+        {
+            List<Dp表格合并区域> l = new List<Dp表格合并区域>();
+            if (l源 == null) return l;
+            for (int i = 0; i < l源.Count; i++)
+            {
+                Dp表格合并区域 区 = l源[i];
+                if (区 == null) continue;
+                l.Add(new Dp表格合并区域
+                {
+                    i起始行 = 区.i起始行, i结束行 = 区.i结束行,
+                    i起始列 = 区.i起始列, i结束列 = 区.i结束列
+                });
+            }
+            return l;
+        }
+
+        void 设页脚(string s, bool b错误)
+        {
+            设页脚(s, b错误, false);
+        }
+
+        void 设页脚(string s, bool b错误, bool b成功)
+        {
+            FooterStatusText.Foreground = b错误 ? 刷错误 : (b成功 ? 刷成功 : 刷普通);
+            FooterStatusText.Text = s ?? "";
+        }
+
+        void 重置待应用()
+        {
+            l结构镜像.Clear();
+            o待应用格式 = null;
+            i撤销数 = 0; i重做数 = 0;
+            FormatSummaryText.Text = "";
+        }
+
+        void 清空工作表()
+        {
+            b加载中 = true;
+            try
+            {
+                ReoGrid.Reset();
+                Worksheet ws = ReoGrid.CurrentWorksheet;
+                if (ws != null)
+                {
+                    try { ws.SetRows(1); ws.SetCols(1); } catch { }
+                }
+            }
+            catch { }
+            finally { b加载中 = false; }
+        }
+
+        void 刷新清单(bool 自动选表)
+        {
+            if (b执行中) return;
+            int i旧 = TableCombo.SelectedIndex;
+            b初始化中 = true;
+            try
+            {
+                o清单 = o宿主.读取清单();
+                l表.Clear();
+                TableCombo.Items.Clear();
+                o原始数据 = null;
+                重置待应用();
+                清空工作表();
+                if (o清单 == null) o清单 = new Dp表格清单();
+                string s文档 = string.IsNullOrEmpty(o清单.s文档名) ? "工程图表格" : o清单.s文档名;
+                DocTitleText.Text = s文档;
+                DocTitleText.ToolTip = s文档;
+                if (!o清单.b成功)
+                {
+                    TableInfoText.Text = "";
+                    GridHintText.Text = "";
+                    TableCombo.IsEnabled = false;
+                    禁用全部操作();
+                    SetFormatInputsEnabled(false);
+                    设页脚(string.IsNullOrEmpty(o清单.s错误) ? "未能读取当前工程图。" : o清单.s错误, true);
+                    return;
+                }
+                for (int i = 0; i < o清单.l表.Count; i++)
+                {
+                    l表.Add(o清单.l表[i]);
+                    TableCombo.Items.Add(o清单.l表[i].s名称);
+                }
+                if (l表.Count == 0)
+                {
+                    TableInfoText.Text = "当前工程图里没有找到表格。";
+                    GridHintText.Text = "";
+                    TableCombo.IsEnabled = false;
+                    禁用全部操作();
+                    SetFormatInputsEnabled(false);
+                    设页脚("当前工程图里没有找到表格。", true);
+                    return;
+                }
+                TableCombo.IsEnabled = true;
+                int i选 = 自动选表 ? 0 : i旧;
+                if (自动选表)
+                {
+                    for (int i = 0; i < l表.Count; i++)
+                        if (表可编辑(l表[i])) { i选 = i; break; }
+                }
+                if (i选 < 0 || i选 >= l表.Count) i选 = 0;
+                TableCombo.SelectedIndex = i选;
+            }
+            finally
+            {
+                b初始化中 = false;
+            }
+            int i当前 = TableCombo.SelectedIndex;
+            if (i当前 >= 0 && i当前 < l表.Count)
+            {
+                载入表格(i当前, true);
+                if (!自动选表) 设页脚("已刷新表格列表与当前表格（未应用的修改已撤销）。", false);
+            }
+        }
+
+        void 重新载入当前表(bool 提示)
+        {
+            if (b执行中) return;
+            int i = TableCombo.SelectedIndex;
+            if (i < 0 || i >= l表.Count) return;
+            Dp表格读取结果 读 = o宿主.读取表格(l表[i].i索引);
+            if (读 == null || !读.b成功 || 读.数据 == null)
+            {
+                string s = 读 == null || string.IsNullOrEmpty(读.s错误) ? "读取表格失败。" : 读.s错误;
+                设页脚(s, true);
+                return;
+            }
+            装入数据(读.数据);
+            if (提示) 设页脚("已重新读取当前表格，未应用的修改、插删行列与合并均已撤销。", false);
+        }
+
+        void 载入表格(int i列表, bool 显示状态)
+        {
+            if (b执行中 || i列表 < 0 || i列表 >= l表.Count) return;
+            Dp表格信息 信息 = l表[i列表];
+            TableInfoText.Text = 信息.s说明 + (string.IsNullOrEmpty(信息.s标题) ? "" : " · 标题：" + 信息.s标题);
+            TableInfoText.ToolTip = TableInfoText.Text;
+            Dp表格读取结果 读 = o宿主.读取表格(信息.i索引);
+            if (读 == null || !读.b成功 || 读.数据 == null)
+            {
+                string s = 读 == null || string.IsNullOrEmpty(读.s错误) ? "读取表格失败。" : 读.s错误;
+                o原始数据 = null;
+                b表可编辑 = false;
+                重置待应用();
+                清空工作表();
+                禁用全部操作();
+                SetFormatInputsEnabled(false);
+                设页脚(s, true);
+                return;
+            }
+            装入数据(读.数据);
+            if (显示状态)
+                设页脚("已读取「" + 信息.s名称 + "」；" + (表可编辑(信息)
+                    ? "ReoGrid 类 Excel 编辑，所有修改先暂存在本窗口，点击「应用到表格」后一次性写回 SolidWorks。"
+                    : "自动生成表格只读，仅支持「一键整理格式」。"), false);
+        }
+
+        void 装入数据(Dp表格数据 数据)
+        {
+            o原始数据 = 数据;
+            b表可编辑 = 表可编辑(o原始数据.信息);
+            重置待应用();
+            加载到ReoGrid();
+            更新操作按钮();
+            更新状态提示();
+        }
+
+        static ushort 毫米转像素宽(double n毫米)
+        {
+            if (double.IsNaN(n毫米) || double.IsInfinity(n毫米) || n毫米 <= 0) return 120;
+            double v = n毫米 * 5.0;
+            if (v < 64) v = 64;
+            if (v > 420) v = 420;
+            return (ushort)Math.Round(v);
+        }
+
+        static ushort 毫米转像素高(double n毫米)
+        {
+            if (double.IsNaN(n毫米) || double.IsInfinity(n毫米) || n毫米 <= 0) return 30;
+            double v = n毫米 * 4.5;
+            if (v < 24) v = 24;
+            if (v > 140) v = 140;
+            return (ushort)Math.Round(v);
+        }
+
+        static ReoGridHorAlign 转水平枚举(int i)
+        {
+            return i == 1 ? ReoGridHorAlign.Center : (i == 2 ? ReoGridHorAlign.Right : ReoGridHorAlign.Left);
+        }
+
+        static ReoGridVerAlign 转垂直枚举(int i)
+        {
+            return i == 0 ? ReoGridVerAlign.Top : (i == 2 ? ReoGridVerAlign.Bottom : ReoGridVerAlign.Middle);
+        }
+
+        static int 转水平代码(ReoGridHorAlign a)
+        {
+            if (a == ReoGridHorAlign.Center) return 1;
+            if (a == ReoGridHorAlign.Right) return 2;
+            return 0;
+        }
+
+        static int 转垂直代码(ReoGridVerAlign a)
+        {
+            if (a == ReoGridVerAlign.Top) return 0;
+            if (a == ReoGridVerAlign.Bottom) return 2;
+            return 1;
+        }
+
+        void 加载到ReoGrid()
+        {
+            if (o原始数据 == null) return;
+            b加载中 = true;
+            try
+            {
+                ReoGrid.Reset();
+                Worksheet ws = ReoGrid.CurrentWorksheet;
+                if (ws == null) throw new InvalidOperationException("ReoGrid 工作表未初始化。");
+                if (!ReferenceEquals(ws, o已挂载WS))
+                {
+                    挂载工作表事件(ws);
+                    o已挂载WS = ws;
+                }
+                ws.DisableSettings(WorksheetSettings.Edit_AutoFormatCell);
+                ws.DisableSettings(WorksheetSettings.Edit_FriendlyPercentInput);
+                ws.EnableSettings(WorksheetSettings.Edit_DragSelectionToFillSerial);
+                ws.EnableSettings(WorksheetSettings.Edit_AllowAdjustRowHeight);
+                ws.EnableSettings(WorksheetSettings.Edit_AllowAdjustColumnWidth);
+                ws.DisableSettings(WorksheetSettings.View_ShowPageBreaks);
+                int i行 = Math.Max(1, o原始数据.行数);
+                int i列 = Math.Max(1, o原始数据.列数);
+                ws.SetRows(i行);
+                ws.SetCols(i列);
+                o原始数据.确保对齐数组();
+
+                for (int c = 0; c < i列; c++)
+                {
+                    double n宽 = c < o原始数据.l列宽mm.Count ? o原始数据.l列宽mm[c] : 20;
+                    ws.SetColumnsWidth(c, 1, 毫米转像素宽(n宽));
+                }
+                for (int r = 0; r < i行; r++)
+                {
+                    double n高 = r < o原始数据.l行高mm.Count ? o原始数据.l行高mm[r] : 6;
+                    ws.SetRowsHeight(r, 1, 毫米转像素高(n高));
+                }
+
+                WorksheetRangeStyle 基础 = new WorksheetRangeStyle();
+                基础.Flag = PlainStyleFlag.FontName | PlainStyleFlag.FontSize | PlainStyleFlag.TextColor;
+                基础.FontName = "Microsoft YaHei UI";
+                基础.FontSize = 10.5f;
+                基础.TextColor = new unvell.ReoGrid.Graphics.SolidColor("#344A66");
+                ws.SetRangeStyles(0, 0, i行, i列, 基础);
+
+                for (int r = 0; r < i行; r++)
+                {
+                    for (int c = 0; c < i列; c++)
+                    {
+                        string s文本 = o原始数据.文本(r, c) ?? "";
+                        try { ws.SetCellData(r, c, s文本); } catch { ws.SetCellData(r, c, "'" + s文本); }
+                        bool b原可编 = true;
+                        if (o原始数据.l可编辑 != null && r < o原始数据.l可编辑.Count && o原始数据.l可编辑[r] != null && c < o原始数据.l可编辑[r].Count)
+                            b原可编 = o原始数据.l可编辑[r][c];
+                        bool b可编 = b表可编辑 && b原可编;
+                        try { Cell 格 = 创建取格(ws, r, c); if (格 != null) 格.IsReadOnly = !b可编; } catch { }
+                        WorksheetRangeStyle 格样式 = new WorksheetRangeStyle();
+                        格样式.Flag = PlainStyleFlag.AlignAll;
+                        格样式.HAlign = 转水平枚举(o原始数据.取水平对齐(r, c));
+                        格样式.VAlign = 转垂直枚举(o原始数据.取垂直对齐(r, c));
+                        try { ws.SetRangeStyles(r, c, 1, 1, 格样式); } catch { }
+                    }
+                }
+                if (o原始数据.l合并 != null)
+                {
+                    for (int i = 0; i < o原始数据.l合并.Count; i++)
+                    {
+                        Dp表格合并区域 区 = o原始数据.l合并[i];
+                        if (区 == null) continue;
+                        if (区.i起始行 == 区.i结束行 && 区.i起始列 == 区.i结束列) continue;
+                        try { ws.MergeRange(区.i起始行, 区.i起始列, 区.i结束行 - 区.i起始行 + 1, 区.i结束列 - 区.i起始列 + 1); } catch { }
+                    }
+                }
+                if (b表可编辑) ws.DisableSettings(WorksheetSettings.Edit_Readonly);
+                else ws.EnableSettings(WorksheetSettings.Edit_Readonly);
+                try
+                {
+                    ws.FocusPos = new CellPosition(0, 0);
+                    ws.SelectRange(0, 0, 0, 0);
+                }
+                catch { }
+            }
+            finally
+            {
+                b加载中 = false;
+            }
+        }
+
+        void 禁用全部操作()
+        {
+            FindBox.IsEnabled = false;
+            ReplaceBox.IsEnabled = false;
+            CaseCheckBox.IsEnabled = false;
+            ReplaceButton.IsEnabled = false;
+            PasteButton.IsEnabled = false;
+            RevertButton.IsEnabled = false;
+            FormatButton.IsEnabled = false;
+            ApplyButton.IsEnabled = false;
+            CopyButton.IsEnabled = false;
+            CutButton.IsEnabled = false;
+            DeleteRowButton.IsEnabled = false;
+            DeleteColButton.IsEnabled = false;
+            FillDownButton.IsEnabled = false;
+            FillRightButton.IsEnabled = false;
+            UndoButton.IsEnabled = false;
+            RedoButton.IsEnabled = false;
+            设置结构按钮可用(false);
+        }
+
+        void 设置结构按钮可用(bool b可用)
+        {
+            bool b = b可用 && !b执行中;
+            InsertRowAboveButton.IsEnabled = b;
+            InsertRowBelowButton.IsEnabled = b;
+            InsertColLeftButton.IsEnabled = b;
+            InsertColRightButton.IsEnabled = b;
+            MergeCellsButton.IsEnabled = b;
+            UnmergeCellsButton.IsEnabled = b;
+        }
+
+        void 更新操作按钮()
+        {
+            bool b有 = o原始数据 != null && !b执行中;
+            bool b编 = b有 && b表可编辑;
+            FindBox.IsEnabled = b编;
+            ReplaceBox.IsEnabled = b编;
+            CaseCheckBox.IsEnabled = b编;
+            ReplaceButton.IsEnabled = b编;
+            PasteButton.IsEnabled = b编;
+            RevertButton.IsEnabled = b有;
+            设置结构按钮可用(b编);
+            CopyButton.IsEnabled = b有;
+            CutButton.IsEnabled = b编;
+            DeleteRowButton.IsEnabled = b编;
+            DeleteColButton.IsEnabled = b编;
+            FillDownButton.IsEnabled = b编;
+            FillRightButton.IsEnabled = b编;
+            UndoButton.IsEnabled = b编 && i撤销数 > 0;
+            RedoButton.IsEnabled = b编 && i重做数 > 0;
+            SetFormatInputsEnabled(o原始数据 != null && 表可整理格式(o原始数据.信息));
+            ApplyButton.IsEnabled = b有 && (b编 || (o待应用格式 != null && 表可整理格式(o原始数据.信息)));
+        }
+
+        void SetFormatInputsEnabled(bool b可用)
+        {
+            RowHeightBox.IsEnabled = b可用;
+            ColWidthBox.IsEnabled = b可用;
+            LastColWidthBox.IsEnabled = b可用;
+            LockRowCheck.IsEnabled = b可用;
+            LockColCheck.IsEnabled = b可用;
+            CenterHCheck.IsEnabled = b可用;
+            CenterVCheck.IsEnabled = b可用;
+            FormatButton.IsEnabled = b可用 && !b执行中;
+        }
+
+        void 开始执行态(string s提示)
+        {
+            b执行中 = true;
+            更新操作按钮();
+            RefreshButton.IsEnabled = false;
+            设页脚(s提示, false);
+        }
+
+        void 恢复编辑状态()
+        {
+            b执行中 = false;
+            RefreshButton.IsEnabled = true;
+            更新操作按钮();
+        }
+
+        // ===== ReoGrid 事件 =====
+        void OnBeforeAction(object sender, WorkbookActionEventArgs e)
+        {
+            if (b加载中 || b初始化中) return;
+            if (!b表可编辑)
+            {
+                BeforeActionPerformEventArgs 取消参数 = e as BeforeActionPerformEventArgs;
+                if (取消参数 != null) 取消参数.IsCancelled = true;
+                设页脚("当前表格为只读（自动生成），不能修改单元格。", true);
+                return;
+            }
+        }
+
+        void OnActionPerformed(object sender, WorkbookActionEventArgs e)
+        {
+            if (b加载中 || b初始化中) return;
+            调度计数更新();
+            try { 更新状态提示(); } catch { }
+        }
+
+        void OnUndid(object sender, WorkbookActionEventArgs e)
+        {
+            if (b加载中 || b初始化中) return;
+            b刚撤销 = true; b刚重做 = false;
+            调度计数更新();
+            try { 更新状态提示(); } catch { }
+        }
+
+        void OnRedid(object sender, WorkbookActionEventArgs e)
+        {
+            if (b加载中 || b初始化中) return;
+            b刚重做 = true; b刚撤销 = false;
+            调度计数更新();
+            try { 更新状态提示(); } catch { }
+        }
+
+        void 调度计数更新()
+        {
+            if (b待更新计数) return;
+            b待更新计数 = true;
+            try
+            {
+                窗.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    b待更新计数 = false;
+                    if (b刚重做)
+                    {
+                        i重做数 = Math.Max(0, i重做数 - 1);
+                        i撤销数++;
+                    }
+                    else if (b刚撤销)
+                    {
+                        i撤销数 = Math.Max(0, i撤销数 - 1);
+                        i重做数++;
+                    }
+                    else
+                    {
+                        i撤销数++;
+                        i重做数 = 0;
+                    }
+                    b刚撤销 = false; b刚重做 = false;
+                    更新操作按钮();
+                    更新状态提示();
+                }), DispatcherPriority.Background);
+            }
+            catch { b待更新计数 = false; }
+        }
+
+        void 挂载工作表事件(Worksheet ws)
+        {
+            if (ws == null) return;
+            ws.RowsInserted += delegate(object s, RowsInsertedEventArgs e) { 记录结构变化(false, false, e.Row, e.Count); };
+            ws.RowsDeleted += delegate(object s, RowsDeletedEventArgs e) { 记录结构变化(false, true, e.Row, e.Count); };
+            ws.ColumnsInserted += delegate(object s, ColumnsInsertedEventArgs e) { 记录结构变化(true, false, e.Index, e.Count); };
+            ws.ColumnsDeleted += delegate(object s, ColumnsDeletedEventArgs e) { 记录结构变化(true, true, e.Index, e.Count); };
+            ws.CellMouseDown += delegate(object s, CellMouseEventArgs e)
+            {
+                if (b执行中 || b初始化中 || o原始数据 == null) return;
+                if (e.Buttons == unvell.ReoGrid.Interaction.MouseButtons.Right)
+                {
+                    RangePosition 选 = ws.SelectionRange;
+                    if (选.IsEmpty || !选.Contains(e.CellPosition))
+                    {
+                        try { ws.SelectRange(e.CellPosition.Row, e.CellPosition.Col, 1, 1); } catch { }
+                    }
+                }
+            };
+        }
+
+        ContextMenu 创建右键菜单()
+        {
+            ContextMenu m = new ContextMenu();
+            m.Items.Add(创建菜单项("剪切 (Ctrl+X)", "编辑", delegate { 剪切选区(); }));
+            m.Items.Add(创建菜单项("复制 (Ctrl+C)", "复制", delegate { 复制选区(); }));
+            m.Items.Add(创建菜单项("粘贴 (Ctrl+V)", "粘贴", delegate { 粘贴剪贴板(); }));
+            m.Items.Add(创建菜单项("清除内容 (Delete)", "编辑", delegate { 清除选区内容(); }));
+            m.Items.Add(new Separator());
+            m.Items.Add(创建菜单项("上方插入行", "编辑", delegate { 插入行(false); }));
+            m.Items.Add(创建菜单项("下方插入行", "编辑", delegate { 插入行(true); }));
+            m.Items.Add(创建菜单项("左侧插入列", "编辑", delegate { 插入列(false); }));
+            m.Items.Add(创建菜单项("右侧插入列", "编辑", delegate { 插入列(true); }));
+            m.Items.Add(创建菜单项("删除选中行", "编辑", delegate { 删除选中行(); }));
+            m.Items.Add(创建菜单项("删除选中列", "编辑", delegate { 删除选中列(); }));
+            m.Items.Add(new Separator());
+            m.Items.Add(创建菜单项("合并单元格", "编辑", delegate { 合并选中单元格(); }));
+            m.Items.Add(创建菜单项("取消合并", "编辑", delegate { 取消合并单元格(); }));
+            m.Items.Add(new Separator());
+            m.Items.Add(创建菜单项("向下填充 (Ctrl+D)", "编辑", delegate { 向下填充(); }));
+            m.Items.Add(创建菜单项("向右填充 (Ctrl+R)", "编辑", delegate { 向右填充(); }));
+            m.Items.Add(new Separator());
+            m.Items.Add(创建菜单项("撤销 (Ctrl+Z)", "撤销", delegate { 执行撤销(); }));
+            m.Items.Add(创建菜单项("重做 (Ctrl+Y)", "重做", delegate { 执行重做(); }));
+            m.Items.Add(创建菜单项("还原初始", "编辑", delegate { 重新载入当前表(true); }));
+            return m;
+        }
+
+        MenuItem 创建菜单项(string s标题, string s标, Action 动作)
+        {
+            MenuItem 项 = new MenuItem();
+            项.Header = s标题;
+            项.Tag = s标;
+            项.Click += delegate { try { 动作(); } catch (Exception ex) { 设页脚("操作失败：" + ex.Message, true); } };
+            return 项;
+        }
+
+        void 清除选区内容()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            if (选.IsEmpty) { 设页脚("请先选中要清除内容的单元格区域。", true); return; }
+            try
+            {
+                ReoGrid.DoAction(ws, new RemoveRangeDataAction(选));
+                更新状态提示();
+                设页脚("已清除选中区域内容（未应用，点击「应用到表格」后写回）。", false, true);
+            }
+            catch (Exception ex) { 设页脚("清除内容失败：" + ex.Message, true); }
+        }
+
+        void 记录结构变化(bool b列, bool b删除, int i索引, int i数量)
+        {
+            if (b加载中 || b初始化中) return;
+            if (i数量 <= 0) return;
+            // ReoGrid 的撤销/重做也会触发这些事件；相邻的插入/删除互逆操作直接抵消，
+            // 剩下的就是相对初始表格需要回放到 SolidWorks 的结构操作。
+            bool b抵消 = false;
+            if (l结构镜像.Count >= i数量)
+            {
+                bool b匹配 = true;
+                for (int i = l结构镜像.Count - i数量; i < l结构镜像.Count; i++)
+                {
+                    Dp表格插入操作 op = l结构镜像[i];
+                    if (op == null || op.b列 != b列 || op.b删除 == b删除 || op.i插入前索引 != i索引)
+                    {
+                        b匹配 = false;
+                        break;
+                    }
+                }
+                if (b匹配)
+                {
+                    l结构镜像.RemoveRange(l结构镜像.Count - i数量, i数量);
+                    b抵消 = true;
+                }
+            }
+            if (!b抵消)
+            {
+                for (int i = 0; i < i数量; i++)
+                {
+                    Dp表格插入操作 op = new Dp表格插入操作();
+                    op.b列 = b列;
+                    op.b删除 = b删除;
+                    op.i插入前索引 = i索引;
+                    l结构镜像.Add(op);
+                }
+            }
+        }
+
+        Worksheet 当前WS()
+        {
+            return ReoGrid.CurrentWorksheet;
+        }
+
+        internal ReoGridControl 测试控件 { get { return ReoGrid; } }
+        internal Worksheet 测试工作表 { get { return 当前WS(); } }
+        internal bool 测试表可编辑 { get { return b表可编辑; } }
+        internal Dp表格数据 测试原始数据 { get { return o原始数据; } }
+        internal List<Dp表格插入操作> 测试结构镜像 { get { return l结构镜像; } }
+
+        static string 取单元文本(Worksheet ws, int r, int c)
+        {
+            if (ws == null) return "";
+            try
+            {
+                object o = ws.GetCellData(r, c);
+                if (o == null) return "";
+                if (o is string) return (string)o;
+                if (o is double) return ((double)o).ToString("0.##########", CultureInfo.InvariantCulture);
+                if (o is float) return ((float)o).ToString("0.##########", CultureInfo.InvariantCulture);
+                if (o is decimal) return ((decimal)o).ToString("0.##########", CultureInfo.InvariantCulture);
+                return Convert.ToString(o, CultureInfo.InvariantCulture) ?? "";
+            }
+            catch { return ""; }
+        }
+
+        static bool 取只读(Worksheet ws, int r, int c)
+        {
+            if (ws == null) return true;
+            try
+            {
+                Cell cell = ws.GetCell(r, c);
+                return cell != null && cell.IsReadOnly;
+            }
+            catch { return false; }
+        }
+
+        static Cell 创建取格(Worksheet ws, int r, int c)
+        {
+            if (ws == null) return null;
+            Cell cell = ws.GetCell(r, c);
+            if (cell == null) cell = ws.CreateAndGetCell(r, c);
+            return cell;
+        }
+
+        List<Dp表格合并区域> 读取工作表合并(Worksheet ws)
+        {
+            List<Dp表格合并区域> l = new List<Dp表格合并区域>();
+            if (ws == null) return l;
+            int i行 = ws.RowCount, i列 = ws.ColumnCount;
+            for (int r = 0; r < i行; r++)
+            {
+                for (int c = 0; c < i列; c++)
+                {
+                    try
+                    {
+                        RangePosition 区 = ws.GetRangeIfMergedCell(new CellPosition(r, c));
+                        if (区.Rows <= 1 && 区.Cols <= 1) continue;
+                        if (区.Row != r || 区.Col != c) continue;
+                        int r2 = Math.Min(i行 - 1, 区.EndRow);
+                        int c2 = Math.Min(i列 - 1, 区.EndCol);
+                        if (r2 <= r && c2 <= c) continue;
+                        l.Add(new Dp表格合并区域 { i起始行 = r, i结束行 = r2, i起始列 = c, i结束列 = c2 });
+                    }
+                    catch { }
+                }
+            }
+            return l;
+        }
+
+        Dp表格数据 读取当前表格数据(Worksheet ws)
+        {
+            if (ws == null || o原始数据 == null) return null;
+            int i行 = ws.RowCount, i列 = ws.ColumnCount;
+            Dp表格数据 数据 = new Dp表格数据();
+            数据.信息 = o原始数据.信息;
+            数据.信息.i行数 = i行;
+            数据.信息.i列数 = i列;
+            for (int r = 0; r < i行; r++)
+            {
+                List<string> l文 = new List<string>();
+                List<bool> l编 = new List<bool>();
+                List<int> l水 = new List<int>();
+                List<int> l垂 = new List<int>();
+                for (int c = 0; c < i列; c++)
+                {
+                    l文.Add(取单元文本(ws, r, c));
+                    bool b可编 = false;
+                    b可编 = !取只读(ws, r, c);
+                    l编.Add(b可编);
+                    int iH = 0, iV = 1;
+                    try
+                    {
+                        WorksheetRangeStyle st = ws.GetCellStyles(r, c);
+                        iH = 转水平代码(st.HAlign);
+                        iV = 转垂直代码(st.VAlign);
+                    }
+                    catch { }
+                    l水.Add(iH); l垂.Add(iV);
+                }
+                数据.l文本.Add(l文);
+                数据.l可编辑.Add(l编);
+                数据.l水平对齐.Add(l水);
+                数据.l垂直对齐.Add(l垂);
+                数据.l行高mm.Add(r < o原始数据.l行高mm.Count ? o原始数据.l行高mm[r] : 6);
+                数据.l锁定行高.Add(false);
+            }
+            for (int c = 0; c < i列; c++)
+            {
+                数据.l列宽mm.Add(c < o原始数据.l列宽mm.Count ? o原始数据.l列宽mm[c] : 20);
+                数据.l锁定列宽.Add(false);
+            }
+            数据.l合并 = 读取工作表合并(ws);
+            return 数据;
+        }
+
+        static bool 合并集合相同(List<Dp表格合并区域> a, List<Dp表格合并区域> b)
+        {
+            if (a == null) a = new List<Dp表格合并区域>();
+            if (b == null) b = new List<Dp表格合并区域>();
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+                if (!DpTableCore.包含合并区域(b, a[i])) return false;
+            return true;
+        }
+
+        bool 有待应用修改()
+        {
+            if (o原始数据 == null) return false;
+            if (o待应用格式 != null) return true;
+            if (l结构镜像.Count > 0) return true;
+            Worksheet ws = 当前WS();
+            if (ws == null) return false;
+            if (ws.RowCount != o原始数据.行数 || ws.ColumnCount != o原始数据.列数) return true;
+            if (!合并集合相同(读取工作表合并(ws), o原始数据.l合并)) return true;
+            for (int r = 0; r < o原始数据.行数; r++)
+            {
+                for (int c = 0; c < o原始数据.列数; c++)
+                {
+                    if (DpTableCore.取合并区域(o原始数据, r, c) != null)
+                    {
+                        Dp表格合并区域 区 = DpTableCore.取合并区域(o原始数据, r, c);
+                        if (r != 区.i起始行 || c != 区.i起始列) continue;
+                    }
+                    string s新 = 取单元文本(ws, r, c) ?? "";
+                    string s旧 = o原始数据.文本(r, c) ?? "";
+                    if (!string.Equals(s新, s旧, StringComparison.Ordinal)) return true;
+                }
+            }
+            return false;
+        }
+
+        void 更新状态提示()
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null || o原始数据 == null)
+            {
+                GridHintText.Text = "";
+                return;
+            }
+            string s = ws.RowCount + " 行 × " + ws.ColumnCount + " 列";
+            if (!b表可编辑) s += " · 只读（自动生成）";
+            else if (有待应用修改())
+            {
+                List<string> l = new List<string>();
+                if (o待应用格式 != null) l.Add("待整理格式");
+                int i插行 = 0, i插列 = 0, i删行 = 0, i删列 = 0;
+                for (int i = 0; i < l结构镜像.Count; i++)
+                {
+                    Dp表格插入操作 op = l结构镜像[i];
+                    if (op.b删除) { if (op.b列) i删列++; else i删行++; }
+                    else { if (op.b列) i插列++; else i插行++; }
+                }
+                if (i插行 > 0) l.Add("插入 " + i插行 + " 行");
+                if (i插列 > 0) l.Add("插入 " + i插列 + " 列");
+                if (i删行 > 0) l.Add("删除 " + i删行 + " 行");
+                if (i删列 > 0) l.Add("删除 " + i删列 + " 列");
+                int n文本 = 0;
+                if (ws.RowCount == o原始数据.行数 && ws.ColumnCount == o原始数据.列数)
+                {
+                    for (int r = 0; r < o原始数据.行数; r++)
+                        for (int c = 0; c < o原始数据.列数; c++)
+                        {
+                            Dp表格合并区域 区 = DpTableCore.取合并区域(o原始数据, r, c);
+                            if (区 != null && (r != 区.i起始行 || c != 区.i起始列)) continue;
+                            if (!string.Equals(取单元文本(ws, r, c) ?? "", o原始数据.文本(r, c) ?? "", StringComparison.Ordinal)) n文本++;
+                        }
+                }
+                if (n文本 > 0) l.Add(n文本 + " 格文本");
+                if (l.Count == 0) l.Add("待应用");
+                s += " · 待应用（" + string.Join("、", l.ToArray()) + "）";
+            }
+            else s += " · 未修改";
+            GridHintText.Text = s;
+            GridHintText.ToolTip = s;
+            if (o待应用格式 != null) ApplyButton.IsEnabled = b表可编辑 || 表可整理格式(o原始数据.信息);
+            else ApplyButton.IsEnabled = b表可编辑;
+        }
+
+        // ===== 工具栏操作 =====
+        bool 检查可编辑()
+        {
+            if (b执行中 || o原始数据 == null) return false;
+            if (!b表可编辑)
+            {
+                设页脚("当前表格为只读（自动生成），不能修改。", true);
+                return false;
+            }
+            return true;
+        }
+
+        void 执行撤销()
+        {
+            if (!检查可编辑()) return;
+            ReoGrid.Undo();
+            try { 更新状态提示(); } catch { }
+        }
+
+        void 执行重做()
+        {
+            if (!检查可编辑()) return;
+            ReoGrid.Redo();
+            try { 更新状态提示(); } catch { }
+        }
+
+        void 复制选区()
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try
+            {
+                ws.EndEdit(EndEditReason.NormalFinish);
+                ws.Copy();
+                设页脚("已复制选中区域，可粘贴到当前表格或 Excel/WPS。", false, true);
+            }
+            catch (Exception ex) { 设页脚("复制失败：" + ex.Message, true); }
+        }
+
+        void 剪切选区()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try
+            {
+                ws.EndEdit(EndEditReason.NormalFinish);
+                ws.Cut(true);
+                设页脚("已剪切选中区域，在目标位置按 Ctrl+V 粘贴。", false, true);
+            }
+            catch (Exception ex) { 设页脚("剪切失败：" + ex.Message, true); }
+        }
+
+        void 粘贴剪贴板()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try
+            {
+                ws.EndEdit(EndEditReason.NormalFinish);
+                ws.Paste();
+                设页脚("已从剪贴板粘贴；核对后点击「应用到表格」写回 SolidWorks。", false, true);
+            }
+            catch (Exception ex) { 设页脚("粘贴失败：" + ex.Message, true); }
+        }
+
+        void 执行查找替换()
+        {
+            if (b执行中 || o原始数据 == null || !b表可编辑) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            string s查找 = FindBox.Text ?? "";
+            if (s查找.Length == 0)
+            {
+                设页脚("请输入要查找的文字。", true);
+                try { FindBox.Focus(); } catch { }
+                return;
+            }
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            string s替换 = ReplaceBox.Text ?? "";
+            bool b区分 = CaseCheckBox.IsChecked == true;
+            int n = 0;
+            List<BaseWorksheetAction> l动作 = new List<BaseWorksheetAction>();
+            int i行 = ws.RowCount, i列 = ws.ColumnCount;
+            for (int r = 0; r < i行; r++)
+            {
+                for (int c = 0; c < i列; c++)
+                {
+                    try
+                    {
+                        if (取只读(ws, r, c)) continue;
+                        string s旧 = 取单元文本(ws, r, c);
+                        if (s旧.Length == 0) continue;
+                        string s新;
+                        if (b区分) s新 = s旧.Replace(s查找, s替换);
+                        else
+                        {
+                            s新 = s旧;
+                            int i查找 = 0;
+                            while (true)
+                            {
+                                int i位 = s新.IndexOf(s查找, i查找, StringComparison.OrdinalIgnoreCase);
+                                if (i位 < 0) break;
+                                s新 = s新.Substring(0, i位) + s替换 + s新.Substring(i位 + s查找.Length);
+                                i查找 = i位 + s替换.Length;
+                                if (i查找 > s新.Length) break;
+                            }
+                        }
+                        if (s新 == s旧) continue;
+                        l动作.Add(new SetCellDataAction(r, c, s新));
+                        n++;
+                    }
+                    catch { }
+                }
+            }
+            if (n == 0)
+            {
+                设页脚("没有匹配的可编辑单元格。", false);
+                return;
+            }
+            try
+            {
+                if (l动作.Count == 1) ReoGrid.DoAction(ws, l动作[0]);
+                else
+                {
+                    WorksheetActionGroup 组 = new WorksheetActionGroup();
+                    for (int i = 0; i < l动作.Count; i++) 组.Actions.Add(l动作[i]);
+                    ReoGrid.DoAction(ws, 组);
+                }
+            }
+            catch (Exception ex)
+            {
+                设页脚("替换失败：" + ex.Message, true);
+                return;
+            }
+            try { 更新状态提示(); } catch { }
+            设页脚("已在本地替换 " + n + " 个单元格，核对后点击「应用到表格」一次性写回。", false, true);
+        }
+
+        void 插入行(bool b之后)
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            int i位置 = b之后 ? 选.EndRow + 1 : 选.Row;
+            if (选.IsEmpty) i位置 = ws.FocusPos.Row + (b之后 ? 1 : 0);
+            i位置 = Math.Max(0, Math.Min(ws.RowCount, i位置));
+            try
+            {
+                ReoGrid.DoAction(ws, new InsertRowsAction(i位置, 1));
+                // 新插入行保持可编辑，并对齐到相邻行样式
+                int i对齐行 = i位置 > 0 ? Math.Min(i位置 - 1, ws.RowCount - 1) : Math.Min(i位置 + 1, ws.RowCount - 1);
+                for (int c = 0; c < ws.ColumnCount; c++)
+                {
+                    try
+                    {
+                        Cell 新格 = 创建取格(ws, i位置, c); if (新格 != null) 新格.IsReadOnly = false;
+                        if (i对齐行 >= 0 && i对齐行 != i位置)
+                        {
+                            WorksheetRangeStyle st = ws.GetCellStyles(i对齐行, c);
+                            WorksheetRangeStyle 新 = new WorksheetRangeStyle();
+                            新.Flag = PlainStyleFlag.AlignAll;
+                            新.HAlign = st.HAlign; 新.VAlign = st.VAlign;
+                            ws.SetRangeStyles(i位置, c, 1, 1, 新);
+                        }
+                    }
+                    catch { }
+                }
+                更新状态提示();
+                设页脚("已在本地插入 1 行（未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("插入行失败：" + ex.Message, true); }
+        }
+
+        void 插入列(bool b之后)
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            int i位置 = b之后 ? 选.EndCol + 1 : 选.Col;
+            if (选.IsEmpty) i位置 = ws.FocusPos.Col + (b之后 ? 1 : 0);
+            i位置 = Math.Max(0, Math.Min(ws.ColumnCount, i位置));
+            try
+            {
+                ReoGrid.DoAction(ws, new InsertColumnsAction(i位置, 1));
+                int i对齐列 = i位置 > 0 ? Math.Min(i位置 - 1, ws.ColumnCount - 1) : Math.Min(i位置 + 1, ws.ColumnCount - 1);
+                for (int r = 0; r < ws.RowCount; r++)
+                {
+                    try
+                    {
+                        Cell 新格 = 创建取格(ws, r, i位置); if (新格 != null) 新格.IsReadOnly = false;
+                        if (i对齐列 >= 0 && i对齐列 != i位置)
+                        {
+                            WorksheetRangeStyle st = ws.GetCellStyles(r, i对齐列);
+                            WorksheetRangeStyle 新 = new WorksheetRangeStyle();
+                            新.Flag = PlainStyleFlag.AlignAll;
+                            新.HAlign = st.HAlign; 新.VAlign = st.VAlign;
+                            ws.SetRangeStyles(r, i位置, 1, 1, 新);
+                        }
+                    }
+                    catch { }
+                }
+                更新状态提示();
+                设页脚("已在本地插入 1 列（未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("插入列失败：" + ex.Message, true); }
+        }
+
+        void 删除选中行()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            int i起 = 选.IsEmpty ? ws.FocusPos.Row : 选.Row;
+            int i数量 = 选.IsEmpty ? 1 : 选.Rows;
+            if (i起 < 0) i起 = 0;
+            if (i数量 < 1) i数量 = 1;
+            if (i数量 >= ws.RowCount)
+            {
+                设页脚("表格至少需要保留 1 行，不能把全部行删除。", true);
+                return;
+            }
+            try
+            {
+                ReoGrid.DoAction(ws, new RemoveRowsAction(i起, i数量));
+                更新状态提示();
+                设页脚("已在本地删除 " + i数量 + " 行（未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("删除行失败：" + ex.Message, true); }
+        }
+
+        void 删除选中列()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            int i起 = 选.IsEmpty ? ws.FocusPos.Col : 选.Col;
+            int i数量 = 选.IsEmpty ? 1 : 选.Cols;
+            if (i起 < 0) i起 = 0;
+            if (i数量 < 1) i数量 = 1;
+            if (i数量 >= ws.ColumnCount)
+            {
+                设页脚("表格至少需要保留 1 列，不能把全部列删除。", true);
+                return;
+            }
+            try
+            {
+                ReoGrid.DoAction(ws, new RemoveColumnsAction(i起, i数量));
+                更新状态提示();
+                设页脚("已在本地删除 " + i数量 + " 列（未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("删除列失败：" + ex.Message, true); }
+        }
+
+        void 合并选中单元格()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            if (选.IsEmpty || (选.Rows <= 1 && 选.Cols <= 1))
+            {
+                设页脚("请先选中至少两个单元格，再合并。", true);
+                return;
+            }
+            if (ws.HasIntersectedMergingRange(选))
+            {
+                设页脚("选中区域与已有合并单元格重叠，不能合并。", true);
+                return;
+            }
+            try
+            {
+                ReoGrid.DoAction(ws, new MergeRangeAction(选));
+                更新状态提示();
+                设页脚("已在本地合并单元格（未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("合并失败：" + ex.Message, true); }
+        }
+
+        void 取消合并单元格()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            CellPosition 起 = 选.IsEmpty ? ws.FocusPos : new CellPosition(选.Row, 选.Col);
+            RangePosition 区 = ws.GetRangeIfMergedCell(起);
+            if (区.Rows <= 1 && 区.Cols <= 1)
+            {
+                设页脚("所选单元格当前没有合并。", true);
+                return;
+            }
+            try
+            {
+                ReoGrid.DoAction(ws, new UnmergeRangeAction(区));
+                更新状态提示();
+                设页脚("已在本地取消合并（未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("取消合并失败：" + ex.Message, true); }
+        }
+
+        void 向下填充()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            if (选.IsEmpty || 选.Rows <= 1)
+            {
+                设页脚("向下填充需要选中至少两行（首行为源内容，其余行为填充目标）。", true);
+                return;
+            }
+            int n = 0;
+            WorksheetActionGroup 组 = new WorksheetActionGroup();
+            for (int c = 选.Col; c <= 选.EndCol && c < ws.ColumnCount; c++)
+            {
+                string s源 = 取单元文本(ws, 选.Row, c);
+                for (int r = 选.Row + 1; r <= 选.EndRow && r < ws.RowCount; r++)
+                {
+                    try
+                    {
+                        if (取只读(ws, r, c)) continue;
+                        if (取单元文本(ws, r, c) == s源) continue;
+                        组.Actions.Add(new SetCellDataAction(r, c, s源));
+                        n++;
+                    }
+                    catch { }
+                }
+            }
+            if (n == 0) { 设页脚("向下填充没有产生变化。", false); return; }
+            try
+            {
+                if (组.Actions.Count == 1) ReoGrid.DoAction(ws, 组.Actions[0]);
+                else ReoGrid.DoAction(ws, 组);
+                更新状态提示();
+                设页脚("已按首行向下填充 " + n + " 格（未应用，点击「应用到表格」后写回）。", false, true);
+            }
+            catch (Exception ex) { 设页脚("向下填充失败：" + ex.Message, true); }
+        }
+
+        void 向右填充()
+        {
+            if (!检查可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            RangePosition 选 = ws.SelectionRange;
+            if (选.IsEmpty || 选.Cols <= 1)
+            {
+                设页脚("向右填充需要选中至少两列（首列为源内容，其余列为填充目标）。", true);
+                return;
+            }
+            int n = 0;
+            WorksheetActionGroup 组 = new WorksheetActionGroup();
+            for (int r = 选.Row; r <= 选.EndRow && r < ws.RowCount; r++)
+            {
+                string s源 = 取单元文本(ws, r, 选.Col);
+                for (int c = 选.Col + 1; c <= 选.EndCol && c < ws.ColumnCount; c++)
+                {
+                    try
+                    {
+                        if (取只读(ws, r, c)) continue;
+                        if (取单元文本(ws, r, c) == s源) continue;
+                        组.Actions.Add(new SetCellDataAction(r, c, s源));
+                        n++;
+                    }
+                    catch { }
+                }
+            }
+            if (n == 0) { 设页脚("向右填充没有产生变化。", false); return; }
+            try
+            {
+                if (组.Actions.Count == 1) ReoGrid.DoAction(ws, 组.Actions[0]);
+                else ReoGrid.DoAction(ws, 组);
+                更新状态提示();
+                设页脚("已按首列向右填充 " + n + " 格（未应用，点击「应用到表格」后写回）。", false, true);
+            }
+            catch (Exception ex) { 设页脚("向右填充失败：" + ex.Message, true); }
+        }
+
+        // ===== 格式整理 =====
+        bool 解析尺寸(TextBox 框, string 名称, out bool b已设, out double n毫米, out string s错误)
+        {
+            b已设 = false;
+            n毫米 = 0;
+            s错误 = "";
+            string s = (框.Text ?? "").Trim();
+            if (s.Length == 0) return true;
+            double n;
+            if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out n)
+                && !double.TryParse(s, NumberStyles.Float, CultureInfo.CurrentCulture, out n))
+            {
+                s错误 = 名称 + "需要填写数字（单位 mm）。";
+                return false;
+            }
+            b已设 = true;
+            n毫米 = n;
+            return true;
+        }
+
+        Dp表格格式选项 读取格式选项(out string s错误)
+        {
+            s错误 = "";
+            Dp表格格式选项 o = new Dp表格格式选项();
+            o.b锁定行高 = LockRowCheck.IsChecked == true;
+            o.b锁定列宽 = LockColCheck.IsChecked == true;
+            o.b水平居中 = CenterHCheck.IsChecked == true;
+            o.b垂直居中 = CenterVCheck.IsChecked == true;
+            if (!解析尺寸(RowHeightBox, "行高", out o.b设置行高, out o.n行高mm, out s错误)) return null;
+            if (!解析尺寸(ColWidthBox, "列宽", out o.b设置列宽, out o.n列宽mm, out s错误)) return null;
+            if (!解析尺寸(LastColWidthBox, "末列宽", out o.b设置末列宽, out o.n末列宽mm, out s错误)) return null;
+            if (!DpTableCore.校验格式选项(o, out s错误)) return null;
+            return o;
+        }
+
+        void 应用格式对齐预览()
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null || o待应用格式 == null) return;
+            bool b预居中 = o待应用格式.b水平居中, b预垂中 = o待应用格式.b垂直居中;
+            for (int r = 0; r < ws.RowCount; r++)
+            {
+                for (int c = 0; c < ws.ColumnCount; c++)
+                {
+                    try
+                    {
+                        WorksheetRangeStyle 原 = ws.GetCellStyles(r, c);
+                        WorksheetRangeStyle st = new WorksheetRangeStyle();
+                        st.Flag = PlainStyleFlag.AlignAll;
+                        st.HAlign = b预居中 ? ReoGridHorAlign.Center : 原.HAlign;
+                        st.VAlign = b预垂中 ? ReoGridVerAlign.Middle : 原.VAlign;
+                        ws.SetRangeStyles(r, c, 1, 1, st);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        void 执行整理格式()
+        {
+            if (b执行中 || o原始数据 == null) return;
+            if (!表可整理格式(o原始数据.信息))
+            {
+                设页脚("当前表格类型不支持一键整理格式（仅普通表格与材料明细表）。", true);
+                return;
+            }
+            string s错误;
+            Dp表格格式选项 选项 = 读取格式选项(out s错误);
+            if (选项 == null)
+            {
+                FormatSummaryText.Text = s错误 ?? "";
+                设页脚(string.IsNullOrEmpty(s错误) ? "格式参数无效。" : s错误, true);
+                return;
+            }
+            o待应用格式 = 选项;
+            string s摘 = DpTableCore.格式摘要(选项);
+            FormatSummaryText.Text = "待应用：" + s摘;
+            应用格式对齐预览();
+            更新操作按钮();
+            更新状态提示();
+            设页脚("格式整理已加入待应用：" + s摘 + "；点击「应用到表格」后与其他修改一次性写回，不自动保存。", false);
+        }
+
+        // ===== 应用修改 =====
+        List<Dp表格插入操作> 克隆结构(List<Dp表格插入操作> l源)
+        {
+            List<Dp表格插入操作> l = new List<Dp表格插入操作>();
+            for (int i = 0; i < l源.Count; i++)
+            {
+                Dp表格插入操作 op = l源[i];
+                l.Add(new Dp表格插入操作 { b列 = op.b列, b删除 = op.b删除, i插入前索引 = op.i插入前索引 });
+            }
+            return l;
+        }
+
+        void 应用修改()
+        {
+            if (b执行中 || o原始数据 == null) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            if (!有待应用修改())
+            {
+                设页脚("没有需要应用的修改。", false);
+                return;
+            }
+            if (!b表可编辑 && (o待应用格式 == null || !表可整理格式(o原始数据.信息)))
+            {
+                设页脚("当前表格为只读（自动生成），仅支持「一键整理格式」后应用。", true);
+                return;
+            }
+            int i索引 = o原始数据.信息.i索引;
+            Dp表格数据 最终 = b表可编辑 ? 读取当前表格数据(ws) : DpTableCore.克隆(o原始数据);
+            if (最终 == null)
+            {
+                设页脚("读取当前工作表失败。", true);
+                return;
+            }
+            List<Dp表格合并区域> l初始合并 = 克隆合并(o原始数据.l合并);
+            for (int i = 0; i < l结构镜像.Count; i++)
+            {
+                Dp表格插入操作 op = l结构镜像[i];
+                if (op.b删除)
+                {
+                    if (op.b列) DpTableCore.删除列后调整合并(l初始合并, op.i插入前索引, 1);
+                    else DpTableCore.删除行后调整合并(l初始合并, op.i插入前索引, 1);
+                }
+                else
+                {
+                    if (op.b列) DpTableCore.插入列后调整合并(l初始合并, op.i插入前索引);
+                    else DpTableCore.插入行后调整合并(l初始合并, op.i插入前索引);
+                }
+            }
+            开始执行态("正在一次性应用到表格，请稍候…");
+            try
+            {
+                List<string> l摘要 = new List<string>();
+                if (b表可编辑)
+                {
+                    int i插行 = 0, i插列 = 0, i删行 = 0, i删列 = 0;
+                    for (int i = 0; i < l结构镜像.Count; i++)
+                    {
+                        Dp表格插入操作 op = l结构镜像[i];
+                        Dp表格写回结果 结;
+                        if (op.b删除)
+                            结 = op.b列 ? o宿主.删除列(i索引, op.i插入前索引) : o宿主.删除行(i索引, op.i插入前索引);
+                        else
+                            结 = op.b列 ? o宿主.插入列(i索引, op.i插入前索引, false) : o宿主.插入行(i索引, op.i插入前索引, false);
+                        if (结 == null || !结.b成功)
+                            throw new Exception(结 == null ? "宿主没有返回结果。" : 结.s错误);
+                        if (op.b删除) { if (op.b列) i删列++; else i删行++; }
+                        else { if (op.b列) i插列++; else i插行++; }
+                    }
+                    if (i插行 > 0 || i插列 > 0 || i删行 > 0 || i删列 > 0)
+                    {
+                        string s插 = "";
+                        if (i插行 > 0) s插 += "插入 " + i插行 + " 行";
+                        if (i插列 > 0) { if (s插.Length > 0) s插 += "、"; s插 += "插入 " + i插列 + " 列"; }
+                        if (i删行 > 0) { if (s插.Length > 0) s插 += "、"; s插 += "删除 " + i删行 + " 行"; }
+                        if (i删列 > 0) { if (s插.Length > 0) s插 += "、"; s插 += "删除 " + i删列 + " 列"; }
+                        l摘要.Add(s插);
+                    }
+                    int i取消 = 0, i合并 = 0;
+                    for (int i = 0; i < l初始合并.Count; i++)
+                    {
+                        Dp表格合并区域 旧 = l初始合并[i];
+                        if (DpTableCore.包含合并区域(最终.l合并, 旧)) continue;
+                        Dp表格写回结果 结 = o宿主.拆分单元格(i索引, 旧.i起始行, 旧.i起始列);
+                        if (结 == null || !结.b成功) throw new Exception(结 == null ? "取消合并宿主没有返回结果。" : 结.s错误);
+                        i取消++;
+                    }
+                    for (int i = 0; i < 最终.l合并.Count; i++)
+                    {
+                        Dp表格合并区域 新 = 最终.l合并[i];
+                        if (DpTableCore.包含合并区域(l初始合并, 新)) continue;
+                        Dp表格写回结果 结 = o宿主.合并单元格(i索引, 新.i起始行, 新.i结束行, 新.i起始列, 新.i结束列);
+                        if (结 == null || !结.b成功) throw new Exception(结 == null ? "合并单元格宿主没有返回结果。" : 结.s错误);
+                        i合并++;
+                    }
+                    if (i取消 > 0) l摘要.Add("取消合并 " + i取消 + " 处");
+                    if (i合并 > 0) l摘要.Add("合并 " + i合并 + " 处");
+
+                    Dp表格写回结果 文 = o宿主.写回整表文本(i索引, 最终);
+                    if (文 == null || !文.b成功) throw new Exception(文 == null ? "写回文本宿主没有返回结果。" : 文.s错误);
+                    if (文.i修改数 > 0) l摘要.Add("文本 " + 文.i修改数 + " 格");
+                }
+
+                if (o待应用格式 != null)
+                {
+                    Dp表格写回结果 格 = o宿主.整理格式(i索引, o待应用格式);
+                    if (格 == null || !格.b成功) throw new Exception(格 == null ? "整理格式宿主没有返回结果。" : 格.s错误);
+                    l摘要.Add("格式：" + DpTableCore.格式摘要(o待应用格式));
+                }
+                string s摘要 = "已应用：" + (l摘要.Count > 0 ? string.Join("、", l摘要.ToArray()) : "无变化")
+                    + "；不自动保存，请在 SolidWorks 中手动保存图纸。";
+                b执行中 = false;
+                刷新清单(false);
+                设页脚(s摘要, false, true);
+            }
+            catch (Exception ex)
+            {
+                string s错 = ex.Message;
+                b执行中 = false;
+                try { 刷新清单(false); } catch { }
+                设页脚("应用失败：" + s错 + "（已重新读取表格当前状态，请核对）", true);
+            }
+            finally
+            {
+                if (b执行中) b执行中 = false;
+                try { 恢复编辑状态(); } catch { }
+            }
+        }
+    }
+}

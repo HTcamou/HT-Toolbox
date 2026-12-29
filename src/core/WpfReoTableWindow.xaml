@@ -1,0 +1,478 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Name="Root"
+      Background="Transparent"
+      TextElement.FontFamily="Microsoft YaHei UI"
+      UseLayoutRounding="True"
+      SnapsToDevicePixels="True"
+      TextOptions.TextFormattingMode="Display"
+      TextOptions.TextRenderingMode="ClearType">
+  <Grid.Resources>
+    <Style x:Key="FieldBox" TargetType="{x:Type TextBox}">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Foreground" Value="#344A66"/>
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="BorderBrush" Value="#CBD9E8"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="7,0"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type TextBox}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="5" SnapsToDevicePixels="True">
+              <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                            VerticalAlignment="Center"
+                            HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#408BF2"/>
+                <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+              </Trigger>
+              <Trigger Property="IsReadOnly" Value="True">
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#D8E2EE"/>
+                <Setter Property="Foreground" Value="#5B6F87"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="SecondaryButton" TargetType="{x:Type Button}">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#3D5470"/>
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="BorderBrush" Value="#D3DEEA"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="6" SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#F4F8FD"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#B9CDE3"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#E9F1FA"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.5"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="PrimaryButton" TargetType="{x:Type Button}">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Background" Value="#266FD3"/>
+      <Setter Property="BorderBrush" Value="#266FD3"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="16,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="6" SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#3076DE"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#3076DE"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#255FBF"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#255FBF"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Bd" Property="Background" Value="#A9C6EF"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#A9C6EF"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="ChromeButton" TargetType="{x:Type Button}">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="Foreground" Value="#6A7D93"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="4">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#F0F5FA"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#E4EDF7"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="CloseButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource ChromeButton}">
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="4">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#FDE8E8"/>
+                <Setter Property="Foreground" Value="#C93E3E"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#F8D7D7"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="LabelText" TargetType="{x:Type TextBlock}">
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Foreground" Value="#5B6F87"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="HintText" TargetType="{x:Type TextBlock}">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="Foreground" Value="#8B99AA"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="CardBorder" TargetType="{x:Type Border}">
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="BorderBrush" Value="#DCE6F2"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,9"/>
+    </Style>
+
+    <Style x:Key="CheckText" TargetType="{x:Type CheckBox}">
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Foreground" Value="#5B6F87"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="GridHeaderStyle" TargetType="{x:Type DataGridColumnHeader}">
+      <Setter Property="Background" Value="#F4F8FD"/>
+      <Setter Property="Foreground" Value="#5B6F87"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="BorderBrush" Value="#E4ECF5"/>
+      <Setter Property="BorderThickness" Value="0,0,1,1"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="GridCellStyle" TargetType="{x:Type DataGridCell}">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type DataGridCell}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderThickness="0" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#EAF2FF"/>
+                <Setter Property="Foreground" Value="#174F9D"/>
+              </Trigger>
+              <Trigger Property="IsEditing" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#FFFFFF"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="GridRowStyle" TargetType="{x:Type DataGridRow}">
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="Foreground" Value="#344A66"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Height" Value="30"/>
+      <Style.Triggers>
+        <Trigger Property="AlternationIndex" Value="1">
+          <Setter Property="Background" Value="#FAFCFF"/>
+        </Trigger>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="#EAF2FF"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </Grid.Resources>
+
+  <Border Background="#FFFFFF" BorderBrush="#DCE6F2" BorderThickness="1" CornerRadius="10">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="40"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="54"/>
+      </Grid.RowDefinitions>
+
+      <Border x:Name="TitleBar" Grid.Row="0" Background="Transparent" BorderBrush="#EEF2F7" BorderThickness="0,0,0,1">
+        <Grid>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+            <Image x:Name="BrandIcon" Width="18" Height="18" Margin="0,0,8,0"/>
+            <TextBlock Text="HTSW工具箱 / 工程图表格" FontSize="13" FontWeight="SemiBold" Foreground="#26354A" VerticalAlignment="Center"/>
+            <TextBlock Text="类 Excel 编辑（ReoGrid）· 暂存后一次性写回" FontSize="10.5" Foreground="#8B99AA" VerticalAlignment="Center" Margin="10,0,0,0"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+            <Button x:Name="MinButton" Content="—" Style="{StaticResource ChromeButton}" Margin="0,0,2,0"/>
+            <Button x:Name="WinCloseButton" Content="×" Style="{StaticResource CloseButtonStyle}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Row="1" Margin="16,10,10,8">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,6,8">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock x:Name="DocTitleText" FontSize="13" FontWeight="SemiBold" Foreground="#26354A"
+                         TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="TableInfoText" Style="{StaticResource HintText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <ComboBox x:Name="TableCombo" Grid.Column="1" Width="360" Height="28" FontFamily="Microsoft YaHei UI"
+                      FontSize="12" VerticalAlignment="Center" Margin="12,0,8,0"/>
+            <Button x:Name="RefreshButton" Grid.Column="2" Content="刷新列表" Style="{StaticResource SecondaryButton}"
+                    Height="28" MinWidth="78" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,6,8">
+          <StackPanel>
+            <Grid Margin="0,0,0,5">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="140"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="140"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="查找" Style="{StaticResource LabelText}" Margin="0,0,6,0"/>
+              <TextBox x:Name="FindBox" Grid.Column="1" Style="{StaticResource FieldBox}" Margin="0,0,10,0"/>
+              <TextBlock Grid.Column="2" Text="替换为" Style="{StaticResource LabelText}" Margin="0,0,6,0"/>
+              <TextBox x:Name="ReplaceBox" Grid.Column="3" Style="{StaticResource FieldBox}" Margin="0,0,10,0"/>
+              <CheckBox x:Name="CaseCheckBox" Grid.Column="4" Content="区分大小写" Style="{StaticResource CheckText}" Margin="0,0,10,0"/>
+              <Button x:Name="ReplaceButton" Grid.Column="5" Content="替换全部" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="76" Padding="10,0" Margin="0,0,10,0"/>
+              <Button x:Name="PasteButton" Grid.Column="6" Content="粘贴多格" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="76" Padding="10,0" Margin="0,0,8,0"/>
+              <Button x:Name="RevertButton" Grid.Column="7" Content="还原初始" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0"/>
+            </Grid>
+            <Grid Margin="0,2,0,4">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="结构操作" Style="{StaticResource LabelText}" Margin="0,0,8,0"/>
+              <Button x:Name="InsertRowAboveButton" Grid.Column="1" Content="上方插入行" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="InsertRowBelowButton" Grid.Column="2" Content="下方插入行" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="InsertColLeftButton" Grid.Column="3" Content="左侧插入列" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="InsertColRightButton" Grid.Column="4" Content="右侧插入列" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,12,0"/>
+              <Button x:Name="MergeCellsButton" Grid.Column="5" Content="合并单元格" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="UnmergeCellsButton" Grid.Column="6" Content="取消合并" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="78" Padding="10,0"/>
+            </Grid>
+            <Grid Margin="0,2,0,4">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="单元格操作" Style="{StaticResource LabelText}" Margin="0,0,8,0"/>
+              <Button x:Name="CopyButton" Grid.Column="1" Content="复制" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="CutButton" Grid.Column="2" Content="剪切" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="DeleteRowButton" Grid.Column="3" Content="删除行" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="68" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="DeleteColButton" Grid.Column="4" Content="删除列" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="68" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="FillDownButton" Grid.Column="5" Content="向下填充" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="82" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="FillRightButton" Grid.Column="6" Content="向右填充" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="82" Padding="10,0" Margin="0,0,10,0"/>
+              <Button x:Name="UndoButton" Grid.Column="7" Content="撤销" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="RedoButton" Grid.Column="8" Content="重做" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="62" Padding="10,0"/>
+            </Grid>
+            <TextBlock Text="类 Excel 编辑（ReoGrid）：鼠标拖选、Shift/Ctrl 扩展、点行列头选整行整列、拖拽填充柄、直接输入/双击编辑、Enter/Tab/方向键导航、Ctrl+C/X/V、Delete 清除、Ctrl+Z/Y 撤销重做、行列宽高拖拽、合并/取消合并、插入/删除行列、右键菜单提供复制剪切/插删行列/合并/填充/撤销重做。插入行/列、删除行/列与合并/取消合并以当前选区为准；仅普通表格可批量编辑，材料明细表等只读；所有修改仍暂存在窗口，点击「应用到表格」才一次性写回 SolidWorks，不自动保存。"
+                       Style="{StaticResource HintText}" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="270"/>
+          </Grid.ColumnDefinitions>
+
+          <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,6,0">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="34"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <Border Grid.Row="0" Background="#F4F8FD" BorderBrush="#E4ECF5" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0">
+                <Grid Margin="12,0,12,0">
+                  <TextBlock Text="表格内容（类 Excel：拖选 · 填充柄 · 直接输入/双击 · Ctrl+C/X/V · Ctrl+Z/Y · 右键菜单）" Style="{StaticResource LabelText}"
+                             FontWeight="SemiBold" HorizontalAlignment="Left"/>
+                  <TextBlock x:Name="GridHintText" Style="{StaticResource HintText}" HorizontalAlignment="Right"/>
+                </Grid>
+              </Border>
+              <Grid x:Name="ReoHost" Grid.Row="1" Background="White" ClipToBounds="True"/>
+            </Grid>
+          </Border>
+
+          <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="0,0,6,0">
+            <StackPanel>
+              <TextBlock Text="一键整理格式" FontSize="13" FontWeight="SemiBold" Foreground="#26354A" Margin="0,0,0,4"/>
+              <TextBlock Text="留空表示保持当前尺寸；锁定列宽会显式锁到最后一列。" Style="{StaticResource HintText}"
+                         TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+              <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="86"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="行高 (mm)" Style="{StaticResource LabelText}"/>
+                <TextBox x:Name="RowHeightBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
+              </Grid>
+              <CheckBox x:Name="LockRowCheck" Content="锁定所有行高" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,10"/>
+
+              <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="86"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="列宽 (mm)" Style="{StaticResource LabelText}"/>
+                <TextBox x:Name="ColWidthBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
+              </Grid>
+              <CheckBox x:Name="LockColCheck" Content="锁定所有列宽（含最后一列）" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,10"/>
+
+              <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="86"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="末列宽 (mm)" Style="{StaticResource LabelText}"/>
+                <TextBox x:Name="LastColWidthBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
+              </Grid>
+              <TextBlock Text="只改最后一列宽度，可留空；用于单独校正模板末列宽度。" Style="{StaticResource HintText}"
+                         TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+              <CheckBox x:Name="CenterHCheck" Content="文字水平居中" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,6"/>
+              <CheckBox x:Name="CenterVCheck" Content="文字垂直居中" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,10"/>
+
+              <Border Background="#F4F8FD" CornerRadius="6" Padding="8,7" Margin="0,0,0,10">
+                <TextBlock x:Name="FormatHintText" Style="{StaticResource HintText}" TextWrapping="Wrap"
+                           Text="模板最后一列偶发锁不住时：填「末列宽」并勾选「锁定所有列宽」，应用一键整理后逐列显式锁定到末列。"/>
+              </Border>
+              <Button x:Name="FormatButton" Content="一键整理格式" Style="{StaticResource SecondaryButton}"
+                      Height="32"/>
+              <TextBlock x:Name="FormatSummaryText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <Border Grid.Row="2" BorderBrush="#EEF2F7" BorderThickness="0,1,0,0">
+        <Grid Margin="16,0,16,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="FooterStatusText" Grid.Column="0" Style="{StaticResource HintText}"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="ApplyButton" Content="应用到表格" Style="{StaticResource PrimaryButton}"
+                    Width="108" Height="32" Margin="0,0,8,0"/>
+            <Button x:Name="CloseButton" Content="关闭" Style="{StaticResource SecondaryButton}" Width="72" Height="32"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Grid>

@@ -9,6 +9,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using unvell.ReoGrid;
+using unvell.ReoGrid.Actions;
 
 namespace DpCostSw
 {
@@ -46,11 +48,13 @@ namespace DpCostSw
                 return 运行检查更新烟测(s模式, s根);
             if (s模式 == "table") return 运行表格烟测(s模式, s根);
             if (s模式 == "tableexcel") return 运行表格编辑烟测(s模式, s根);
+            if (s模式 == "reotable") return 运行Reo表格烟测(s模式, s根);
             DpWpfCostWindow 成本窗实例 = null;
             DpWpfCostSettingsWindow 设置窗实例 = null;
             try
             {
                 Application o应用 = new Application();
+                o应用.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 DispatcherTimer o计时 = new DispatcherTimer();
                 o计时.Interval = TimeSpan.FromMilliseconds(s模式 == "trend" ? 7000 : 1200);
                 o计时.Tick += delegate
@@ -358,6 +362,7 @@ namespace DpCostSw
             try
             {
                 Application o应用 = new Application();
+                o应用.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 DispatcherTimer o计时 = new DispatcherTimer();
                 o计时.Interval = TimeSpan.FromMilliseconds(1200);
                 o计时.Tick += delegate
@@ -1288,6 +1293,7 @@ namespace DpCostSw
             try
             {
                 Application o应用 = new Application();
+                o应用.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 DispatcherTimer o计时 = new DispatcherTimer();
                 o计时.Interval = TimeSpan.FromMilliseconds(1200);
                 o计时.Tick += delegate
@@ -1549,6 +1555,7 @@ namespace DpCostSw
             try
             {
                 Application o应用 = new Application();
+                o应用.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 DispatcherTimer o计时 = new DispatcherTimer();
                 o计时.Interval = TimeSpan.FromMilliseconds(1200);
                 o计时.Tick += delegate
@@ -1758,6 +1765,277 @@ namespace DpCostSw
             }
             catch { return -1; }
         }
+        static int 运行Reo表格烟测(string s模式, string s根)
+        {
+            i通过 = 0;
+            i失败 = 0;
+            模拟表格宿主 宿主 = new 模拟表格宿主();
+            DpReoTableWindow 窗实例 = null;
+            try
+            {
+                Application o应用 = new Application();
+                o应用.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                DispatcherTimer o计时 = new DispatcherTimer();
+                o计时.Interval = TimeSpan.FromMilliseconds(1500);
+                o计时.Tick += delegate
+                {
+                    o计时.Stop();
+                    try
+                    {
+                        if (Application.Current.Windows.Count == 0) { 失败("没有窗口"); return; }
+                        Window w = Application.Current.Windows[0];
+                        FrameworkElement 根 = 找根(w);
+                        断言Reo表格主窗(w, 根, 宿主, 窗实例);
+                    }
+                    catch (Exception ex)
+                    {
+                        失败("Reo 表格烟测回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                    }
+                    try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); }
+                    catch { }
+                };
+                o计时.Start();
+                窗实例 = new DpReoTableWindow(宿主);
+                using (窗实例)
+                    窗实例.ShowDialog();
+                DpReoTableWindow 窗实例2 = null;
+                DispatcherTimer o计时2 = new DispatcherTimer();
+                o计时2.Interval = TimeSpan.FromMilliseconds(600);
+                o计时2.Tick += delegate
+                {
+                    o计时2.Stop();
+                    try
+                    {
+                        真("Reo 第二次打开有窗口", Application.Current.Windows.Count > 0);
+                        if (Application.Current.Windows.Count > 0)
+                        {
+                            Window w2 = Application.Current.Windows[0];
+                            ReoGridControl c2 = 窗实例2 == null ? null : 窗实例2.测试控件;
+                            真("Reo 第二次打开控件正常", c2 != null && c2.CurrentWorksheet != null && c2.CurrentWorksheet.RowCount == 3);
+                            w2.Close();
+                        }
+                    }
+                    catch (Exception ex) { 失败("Reo 第二次打开异常：" + ex.GetType().FullName + " / " + ex.Message); }
+                    try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); } catch { }
+                };
+                o计时2.Start();
+                窗实例2 = new DpReoTableWindow(宿主);
+                using (窗实例2)
+                    窗实例2.ShowDialog();
+                Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
+                Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
+                try { Directory.Delete(s根, true); } catch { }
+                return i失败 == 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("结果：失败\r\n" + ex);
+                return 1;
+            }
+        }
+
+        static void 刷新Reo调度(FrameworkElement 根)
+        {
+            try { 根.Dispatcher.Invoke(new Action(delegate { }), DispatcherPriority.ContextIdle); } catch { }
+        }
+
+        static string 取Reo文本(Worksheet ws, int r, int c)
+        {
+            try
+            {
+                object o = ws.GetCellData(r, c);
+                return o == null ? "" : Convert.ToString(o, CultureInfo.InvariantCulture);
+            }
+            catch { return ""; }
+        }
+
+        static void 断言Reo表格主窗(Window w, FrameworkElement 根, 模拟表格宿主 宿主, DpReoTableWindow 窗)
+        {
+            真("Reo 窗口存在", 窗 != null);
+            if (窗 == null) return;
+            ReoGridControl 控件 = 窗.测试控件;
+            Worksheet ws = 窗.测试工作表;
+            真("Reo 控件存在且已加载", 控件 != null && ws != null);
+            if (ws == null) return;
+            try { 控件.UpdateLayout(); } catch { }
+            存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT"));
+            真("Reo 初始3行4列", ws.RowCount == 3 && ws.ColumnCount == 4);
+            真("Reo 初始文本正确", 取Reo文本(ws, 0, 0) == "序号" && 取Reo文本(ws, 1, 1) == "M6螺母"
+                && 取Reo文本(ws, 2, 3) == "alpha-2");
+            真("Reo 表头只读正文可编辑", ws.GetCell(0, 0).IsReadOnly && !ws.GetCell(1, 0).IsReadOnly);
+            真("Reo 初始对齐居中", ws.GetCellStyles(1, 1).HAlign == ReoGridHorAlign.Center
+                && ws.GetCellStyles(1, 1).VAlign == ReoGridVerAlign.Middle);
+            真("Reo 初始未修改提示", 取文本(根, "GridHintText").Contains("3 行 × 4 列")
+                && 取文本(根, "GridHintText").Contains("未修改"));
+            Button 撤销钮 = 根.FindName("UndoButton") as Button;
+            Button 重做钮 = 根.FindName("RedoButton") as Button;
+            Button 应用钮 = 根.FindName("ApplyButton") as Button;
+            Button 整理钮 = 根.FindName("FormatButton") as Button;
+            真("Reo 初始撤销重做禁用", 撤销钮 != null && !撤销钮.IsEnabled && 重做钮 != null && !重做钮.IsEnabled);
+            真("Reo 初始应用整理可用", 应用钮 != null && 应用钮.IsEnabled && 整理钮 != null && 整理钮.IsEnabled);
+            真("Reo 右键菜单齐全", 控件.ContextMenu != null && 控件.ContextMenu.Items.Count >= 15);
+
+            // 原生动作编辑 + 撤销/重做
+            控件.DoAction(ws, new SetCellDataAction(1, 1, "Reo改名"));
+            刷新Reo调度(根);
+            真("Reo 编辑生效", 取Reo文本(ws, 1, 1) == "Reo改名");
+            真("Reo 编辑后提示待应用", 取文本(根, "GridHintText").Contains("待应用")
+                && 取文本(根, "GridHintText").Contains("1 格文本"));
+            真("Reo 编辑后撤销可用", 撤销钮 != null && 撤销钮.IsEnabled);
+            点按钮(根, "UndoButton");
+            刷新Reo调度(根);
+            真("Reo 撤销文本", 取Reo文本(ws, 1, 1) == "M6螺母");
+            真("Reo 撤销后重做可用", 重做钮 != null && 重做钮.IsEnabled);
+            点按钮(根, "RedoButton");
+            刷新Reo调度(根);
+            真("Reo 重做文本", 取Reo文本(ws, 1, 1) == "Reo改名");
+
+            // 还原初始
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            真("Reo 还原初始", 取Reo文本(ws, 1, 1) == "M6螺母"
+                && 取文本(根, "GridHintText").Contains("未修改"));
+            真("Reo 还原后撤销重做禁用", 撤销钮 != null && !撤销钮.IsEnabled && 重做钮 != null && !重做钮.IsEnabled);
+
+            // 查找替换与填充
+            ((TextBox)根.FindName("FindBox")).Text = "螺母";
+            ((TextBox)根.FindName("ReplaceBox")).Text = "螺帽";
+            点按钮(根, "ReplaceButton");
+            刷新Reo调度(根);
+            真("Reo 查找替换生效", 取Reo文本(ws, 1, 1) == "M6螺帽"
+                && 取文本(根, "GridHintText").Contains("待应用"));
+            点按钮(根, "UndoButton");
+            刷新Reo调度(根);
+            真("Reo 撤销查找替换", 取Reo文本(ws, 1, 1) == "M6螺母");
+            ws.SelectRange(1, 0, 2, 2);
+            点按钮(根, "FillDownButton");
+            刷新Reo调度(根);
+            真("Reo 向下填充按钮", 取Reo文本(ws, 2, 0) == "1" && 取Reo文本(ws, 2, 1) == "M6螺母");
+            点按钮(根, "UndoButton");
+            刷新Reo调度(根);
+            真("Reo 撤销向下填充", 取Reo文本(ws, 2, 0) == "2" && 取Reo文本(ws, 2, 1) == "M8螺栓");
+            ws.SelectRange(1, 0, 1, 3);
+            点按钮(根, "FillRightButton");
+            刷新Reo调度(根);
+            真("Reo 向右填充按钮", 取Reo文本(ws, 1, 1) == "1" && 取Reo文本(ws, 1, 2) == "1");
+            点按钮(根, "UndoButton");
+            刷新Reo调度(根);
+            真("Reo 撤销向右填充", 取Reo文本(ws, 1, 1) == "M6螺母" && 取Reo文本(ws, 1, 2) == "M6");
+
+            // 合并/取消合并按钮
+            ws.SelectRange(1, 1, 2, 2);
+            点按钮(根, "MergeCellsButton");
+            刷新Reo调度(根);
+            RangePosition 合区 = ws.GetRangeIfMergedCell(new CellPosition(1, 1));
+            真("Reo 合并按钮生效", 合区.Rows == 2 && 合区.Cols == 2 && 合区.Row == 1 && 合区.Col == 1);
+            真("Reo 合并后待应用", 取文本(根, "GridHintText").Contains("待应用"));
+            ws.SelectRange(1, 1, 1, 1);
+            点按钮(根, "UnmergeCellsButton");
+            刷新Reo调度(根);
+            合区 = ws.GetRangeIfMergedCell(new CellPosition(1, 1));
+            真("Reo 取消合并按钮生效", 合区.Rows == 1 && 合区.Cols == 1);
+
+            // 结构按钮插入行 + 撤销重做镜像
+            ws.SelectRange(1, 0, 1, 1);
+            点按钮(根, "InsertRowBelowButton");
+            刷新Reo调度(根);
+            真("Reo 插入行按钮生效", ws.RowCount == 4 && 窗.测试结构镜像.Count == 1
+                && 取文本(根, "GridHintText").Contains("插入 1 行"));
+            真("Reo 插入行后旧数据下移", 取Reo文本(ws, 2, 0) == "" && 取Reo文本(ws, 3, 0) == "2"
+                && 取Reo文本(ws, 3, 3) == "alpha-2");
+            Cell 新行格 = ws.GetCell(2, 0);
+            真("Reo 插入行新行可编辑", 新行格 == null || !新行格.IsReadOnly);
+            点按钮(根, "UndoButton");
+            刷新Reo调度(根);
+            真("Reo 撤销插入行", ws.RowCount == 3 && 窗.测试结构镜像.Count == 0
+                && !取文本(根, "GridHintText").Contains("插入 1 行"));
+            点按钮(根, "RedoButton");
+            刷新Reo调度(根);
+            真("Reo 重做插入行", ws.RowCount == 4 && 窗.测试结构镜像.Count == 1);
+            点按钮(根, "UndoButton");
+            刷新Reo调度(根);
+            真("Reo 再撤销插入行", ws.RowCount == 3 && 窗.测试结构镜像.Count == 0);
+
+            // 应用：文本 + 合并
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            控件.DoAction(ws, new SetCellDataAction(1, 1, "ReoApply"));
+            ws.SelectRange(1, 1, 2, 2);
+            点按钮(根, "MergeCellsButton");
+            刷新Reo调度(根);
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            真("Reo 应用写回文本", 宿主.i写回次数 == 1 && 宿主.l表[0].文本(1, 1) == "ReoApply");
+            真("Reo 应用写回合并", 宿主.l表[0].l合并.Count == 1 && 宿主.i合并次数 == 1);
+            真("Reo 应用摘要", 取文本(根, "FooterStatusText").Contains("已应用：")
+                && 取文本(根, "FooterStatusText").Contains("文本 1 格")
+                && 取文本(根, "FooterStatusText").Contains("合并 1 处"));
+            真("Reo 应用后未修改", 取文本(根, "GridHintText").Contains("未修改"));
+
+            // 应用：插入行（保留合并区域平移）
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            ws.SelectRange(1, 0, 1, 1);
+            点按钮(根, "InsertRowAboveButton");
+            刷新Reo调度(根);
+            真("Reo 插入行按钮生效", ws.RowCount == 4 && 窗.测试结构镜像.Count == 1
+                && 取文本(根, "GridHintText").Contains("插入 1 行"));
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            真("Reo 应用插入行", 宿主.i插入行次数 == 1 && 宿主.l表[0].行数 == 4
+                && 取文本(根, "FooterStatusText").Contains("插入 1 行"));
+            真("Reo 应用插入行保留合并平移", 宿主.l表[0].l合并.Count == 1
+                && 宿主.l表[0].l合并[0].i起始行 == 2 && 宿主.l表[0].l合并[0].i结束行 == 3);
+
+            // 应用：删除行
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            ws.SelectRange(0, 0, 1, 1);
+            点按钮(根, "DeleteRowButton");
+            刷新Reo调度(根);
+            真("Reo 删除行按钮生效", ws.RowCount == 3 && 窗.测试结构镜像.Count == 1
+                && 取文本(根, "GridHintText").Contains("删除 1 行"));
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            真("Reo 应用删除行", 宿主.i删除行次数 == 1 && 宿主.l表[0].行数 == 3
+                && 取文本(根, "FooterStatusText").Contains("删除 1 行"));
+
+            // 材料明细表：只读，不能编辑，但可整理格式
+            ComboBox 表选择 = 根.FindName("TableCombo") as ComboBox;
+            表选择.SelectedIndex = 1;
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            真("Reo BOM只读状态", ws != null && ws.RowCount == 3 && ws.ColumnCount == 3
+                && !窗.测试表可编辑 && ws.GetCell(0, 0).IsReadOnly
+                && 取文本(根, "GridHintText").Contains("只读"));
+            int i写回前 = 宿主.i写回次数;
+            try { 控件.DoAction(ws, new SetCellDataAction(0, 0, "不应写入")); } catch { }
+            刷新Reo调度(根);
+            真("Reo BOM拦截编辑动作", 取Reo文本(ws, 0, 0) == "序号" && 宿主.i写回次数 == i写回前);
+            真("Reo BOM结构按钮禁用", !((Button)根.FindName("DeleteRowButton")).IsEnabled
+                && !((Button)根.FindName("MergeCellsButton")).IsEnabled
+                && ((Button)根.FindName("FormatButton")).IsEnabled);
+            ((TextBox)根.FindName("RowHeightBox")).Text = "";
+            ((TextBox)根.FindName("ColWidthBox")).Text = "18";
+            ((TextBox)根.FindName("LastColWidthBox")).Text = "";
+            点按钮(根, "FormatButton");
+            刷新Reo调度(根);
+            真("Reo BOM格式暂存", 取文本(根, "FormatSummaryText").Contains("待应用：")
+                && 取文本(根, "FormatSummaryText").Contains("列宽 18 mm")
+                && 应用钮.IsEnabled);
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            真("Reo BOM格式应用", 宿主.i整理次数 == 1 && 宿主.i最后格式索引 == 1
+                && 宿主.o最后格式 != null && 宿主.o最后格式.b设置列宽
+                && Math.Abs(宿主.o最后格式.n列宽mm - 18) < 1e-9);
+            真("Reo BOM应用摘要", 取文本(根, "FooterStatusText").Contains("已应用：")
+                && 取文本(根, "FooterStatusText").Contains("列宽 18 mm"));
+        }
         static int 运行配置改名烟测(string s模式, string s根)
         {
             i通过 = 0;
@@ -1772,6 +2050,7 @@ namespace DpCostSw
             try
             {
                 Application o应用 = new Application();
+                o应用.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 DispatcherTimer o计时 = new DispatcherTimer();
                 o计时.Interval = TimeSpan.FromMilliseconds(1200);
                 o计时.Tick += delegate
@@ -1993,6 +2272,7 @@ namespace DpCostSw
             try
             {
                 Application o应用 = new Application();
+                o应用.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 DispatcherTimer o计时 = new DispatcherTimer();
                 o计时.Interval = TimeSpan.FromMilliseconds(1000);
                 o计时.Tick += delegate

@@ -1,4 +1,4 @@
-﻿param(
+param(
     [switch]$SkipBuild,
     [string]$SwRoot = "C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS"
 )
@@ -36,6 +36,11 @@ if (-not (Test-Path -LiteralPath $源Dll)) { throw "找不到插件 DLL：$源Dl
 New-Item -ItemType Directory -Path $安装目录 -Force | Out-Null
 $目标Dll = Join-Path $安装目录 "DpCostSw.dll"
 Copy-Item -LiteralPath $源Dll -Destination $目标Dll -Force
+$Reo源 = Join-Path $插件根 "lib\unvell.ReoGrid.dll"
+if (-not (Test-Path -LiteralPath $Reo源)) { throw "找不到 ReoGrid 依赖：$Reo源" }
+Copy-Item -LiteralPath $Reo源 -Destination (Join-Path $安装目录 "unvell.ReoGrid.dll") -Force
+$Reo许可 = Join-Path $插件根 "lib\ReoGrid-LICENSE.txt"
+if (Test-Path -LiteralPath $Reo许可) { Copy-Item -LiteralPath $Reo许可 -Destination (Join-Path $安装目录 "ReoGrid-LICENSE.txt") -Force }
 
 # 把 SolidWorks 互操作程序集放到插件同目录，mscoree 才能按 CodeBase 找到依赖。
 $引用目录 = Join-Path $SwRoot "api\redist"

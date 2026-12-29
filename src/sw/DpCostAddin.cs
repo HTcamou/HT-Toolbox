@@ -287,7 +287,7 @@ namespace DpCostSw
             try
             {
                 DpTableHost 宿主 = new DpTableHost(o应用);
-                using (DpWpfTableWindow 窗 = new DpWpfTableWindow(宿主))
+                using (DpReoTableWindow 窗 = new DpReoTableWindow(宿主))
                     窗.ShowDialog();
             }
             catch (Exception ex)
