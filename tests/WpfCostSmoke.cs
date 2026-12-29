@@ -1349,22 +1349,27 @@ namespace DpCostSw
             真("表格 初始未修改提示", 取文本(根, "GridHintText").Contains("3 行 × 4 列")
                 && 取文本(根, "GridHintText").Contains("未修改"));
             TextBox 编辑框 = 根.FindName("CellEditBox") as TextBox;
-            Button 写格 = 根.FindName("CellApplyButton") as Button;
-            真("表格 单元格编辑框存在", 编辑框 != null && 写格 != null);
+            真("表格 原地编辑框存在且初始隐藏", 编辑框 != null && 编辑框.Visibility == Visibility.Collapsed);
 
-            // 独立编辑框暂存单元格文本（不通过 DataGrid 内联编辑）
+            // 覆盖原单元格的原地编辑框（不通过 DataGrid 内联编辑）]
             try { if (格.SelectedCells != null) 格.SelectedCells.Clear(); 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[0]); 格.SelectedCells.Add(new DataGridCellInfo(格.Items[1], 格.Columns[0])); } catch { }
             try { 根.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ContextIdle); } catch { }
-            if (编辑框 != null && 写格 != null)
+            if (编辑框 != null)
             {
-                真("表格 选中可编辑单元格编辑框可用", 编辑框.IsEnabled && 写格.IsEnabled && 编辑框.Text == "1");
+                窗.开始原地编辑(false, null);
+                存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT_EDIT"));
+                真("表格 原地编辑框显示在单元格上", 编辑框.Visibility == Visibility.Visible && 编辑框.Text == "1"
+                    && Math.Abs(Canvas.GetLeft(编辑框)) < 0.1 && Math.Abs(Canvas.GetTop(编辑框) - 31) < 0.1
+                    && Math.Abs(编辑框.Width - 120) < 1);
                 编辑框.Text = "10";
-                点按钮(根, "CellApplyButton");
+                窗.结束原地编辑(true, false);
                 Dp表格数据 数据0 = 取表格工作数据(窗);
-                真("表格 编辑框写入工作数据", 数据0 != null && 数据0.文本(1, 0) == "10"
+                真("表格 原地编辑写入工作数据", 数据0 != null && 数据0.文本(1, 0) == "10"
+                    && 编辑框.Visibility == Visibility.Collapsed
                     && 取文本(根, "FooterStatusText").Contains("已暂存第 2 行第 1 列"));
+                窗.开始原地编辑(false, null);
                 编辑框.Text = "1";
-                点按钮(根, "CellApplyButton");
+                窗.结束原地编辑(true, false);
             }
             try { if (格.SelectedCells != null) 格.SelectedCells.Clear(); } catch { }
 
@@ -1477,6 +1482,29 @@ namespace DpCostSw
             点按钮(根, "ApplyButton");
             真("表格 合并应用调用宿主", 宿主.i合并次数 == 1 && 宿主.l表[0].l合并.Count == 1);
             真("表格 合并应用后保留", 取表格工作数据(窗).l合并.Count == 1
+                && 取文本(根, "FooterStatusText").Contains("合并 1 处"));
+            格 = 根.FindName("TableGrid") as DataGrid;
+
+            // 1×N 合并（单行多列）也要显示为合并单元格
+            格.UpdateLayout();
+            try
+            {
+                if (格.SelectedCells != null) 格.SelectedCells.Clear();
+                格.SelectedCells.Add(new DataGridCellInfo(格.Items[3], 格.Columns[1]));
+                格.SelectedCells.Add(new DataGridCellInfo(格.Items[3], 格.Columns[3]));
+            }
+            catch { }
+            点按钮(根, "MergeCellsButton");
+            Dp表格数据 单行并 = 取表格工作数据(窗);
+            真("表格 单行合并本地生效", 单行并 != null && 单行并.l合并.Count == 2
+                && DpTableCore.包含合并区域(单行并.l合并, new Dp表格合并区域 { i起始行 = 3, i结束行 = 3, i起始列 = 1, i结束列 = 3 }));
+            try { 根.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ContextIdle); } catch { }
+            存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT_MERGE1N"));
+            Canvas 合并层2 = 根.FindName("MergedOverlay") as Canvas;
+            真("表格 单行合并覆盖层绘制", 合并层2 != null && 合并层2.Children.Count == 2);
+            点按钮(根, "ApplyButton");
+            真("表格 单行合并应用后保留", 取表格工作数据(窗).l合并.Count == 2
+                && 宿主.l表[0].l合并.Count == 2 && 宿主.i合并次数 == 2
                 && 取文本(根, "FooterStatusText").Contains("合并 1 处"));
             格 = 根.FindName("TableGrid") as DataGrid;
 

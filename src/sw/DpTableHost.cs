@@ -127,6 +127,7 @@ namespace DpCostSw
                     数据.l可编辑.Add(l编);
                 }
                 数据.l合并 = 读取合并区域(o表, i行, i列);
+                try { DpCostLog.写("读取表格合并区域：" + 数据.信息.s名称 + "，" + i行 + "行×" + i列 + "列，合并 " + (数据.l合并 == null ? 0 : 数据.l合并.Count) + " 处"); } catch { }
                 r.b成功 = true;
                 r.数据 = 数据;
                 return r;
