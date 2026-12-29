@@ -155,6 +155,8 @@ namespace DpCostSw
     {
         public bool b列;
         public int i插入前索引;
+        // false=插入，true=删除（删除后索引指向删除起始行/列）。
+        public bool b删除;
     }
 
     public class Dp表格格式选项
@@ -189,6 +191,8 @@ namespace DpCostSw
         Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项);
         Dp表格写回结果 插入行(int i索引, int i参考行, bool b之后);
         Dp表格写回结果 插入列(int i索引, int i参考列, bool b之后);
+        Dp表格写回结果 删除行(int i索引, int i行);
+        Dp表格写回结果 删除列(int i索引, int i列);
         Dp表格写回结果 合并单元格(int i索引, int i起始行, int i结束行, int i起始列, int i结束列);
         Dp表格写回结果 拆分单元格(int i索引, int i行, int i列);
     }
@@ -275,6 +279,55 @@ namespace DpCostSw
             return 新;
         }
 
+        // 删除行后平移/收缩合并区域（删除多行从 i起始行 开始连续 i数量 行）。
+        public static void 删除行后调整合并(List<Dp表格合并区域> l, int i起始行, int i数量)
+        {
+            if (l == null || l.Count == 0 || i数量 <= 0) return;
+            List<Dp表格合并区域> 新 = new List<Dp表格合并区域>();
+            for (int i = 0; i < l.Count; i++)
+            {
+                Dp表格合并区域 区 = l[i];
+                if (区 == null) continue;
+                int n起 = -1, n止 = -1;
+                for (int r = 区.i起始行; r <= 区.i结束行; r++)
+                {
+                    if (r >= i起始行 && r < i起始行 + i数量) continue;
+                    int nr = r < i起始行 ? r : r - i数量;
+                    if (n起 < 0) n起 = nr;
+                    n止 = nr;
+                }
+                if (n起 < 0) continue;
+                区.i起始行 = n起; 区.i结束行 = n止;
+                if (区.i起始行 == 区.i结束行 && 区.i起始列 == 区.i结束列) continue;
+                新.Add(区);
+            }
+            l.Clear(); l.AddRange(新);
+        }
+
+        // 删除列后平移/收缩合并区域。
+        public static void 删除列后调整合并(List<Dp表格合并区域> l, int i起始列, int i数量)
+        {
+            if (l == null || l.Count == 0 || i数量 <= 0) return;
+            List<Dp表格合并区域> 新 = new List<Dp表格合并区域>();
+            for (int i = 0; i < l.Count; i++)
+            {
+                Dp表格合并区域 区 = l[i];
+                if (区 == null) continue;
+                int n起 = -1, n止 = -1;
+                for (int c = 区.i起始列; c <= 区.i结束列; c++)
+                {
+                    if (c >= i起始列 && c < i起始列 + i数量) continue;
+                    int nc = c < i起始列 ? c : c - i数量;
+                    if (n起 < 0) n起 = nc;
+                    n止 = nc;
+                }
+                if (n起 < 0) continue;
+                区.i起始列 = n起; 区.i结束列 = n止;
+                if (区.i起始行 == 区.i结束行 && 区.i起始列 == 区.i结束列) continue;
+                新.Add(区);
+            }
+            l.Clear(); l.AddRange(新);
+        }
         // 逐字面替换，不做正则；返回替换后的文本。
         public static string 替换文本(string s原, string s查找, string s替换, bool b区分大小写)
         {

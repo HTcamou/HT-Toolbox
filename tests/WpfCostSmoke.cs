@@ -45,6 +45,7 @@ namespace DpCostSw
             if (s模式 == "update" || s模式 == "updateinstall" || s模式 == "uptodate" || s模式 == "updateerror" || s模式 == "updatedownloaderror")
                 return 运行检查更新烟测(s模式, s根);
             if (s模式 == "table") return 运行表格烟测(s模式, s根);
+            if (s模式 == "tableexcel") return 运行表格编辑烟测(s模式, s根);
             DpWpfCostWindow 成本窗实例 = null;
             DpWpfCostSettingsWindow 设置窗实例 = null;
             try
@@ -1539,6 +1540,224 @@ namespace DpCostSw
                 && 取文本(根, "FooterStatusText").Contains("格式：")
                 && 取文本(根, "FooterStatusText").Contains("列宽 18 mm"));
         }
+        static int 运行表格编辑烟测(string s模式, string s根)
+        {
+            i通过 = 0;
+            i失败 = 0;
+            模拟表格宿主 宿主 = new 模拟表格宿主();
+            DpWpfTableWindow 窗实例 = null;
+            try
+            {
+                Application o应用 = new Application();
+                DispatcherTimer o计时 = new DispatcherTimer();
+                o计时.Interval = TimeSpan.FromMilliseconds(1200);
+                o计时.Tick += delegate
+                {
+                    o计时.Stop();
+                    try
+                    {
+                        if (Application.Current.Windows.Count == 0) { 失败("没有窗口"); return; }
+                        Window w = Application.Current.Windows[0];
+                        FrameworkElement 根 = 找根(w);
+                        断言表格编辑主窗(w, 根, 宿主, 窗实例);
+                    }
+                    catch (Exception ex)
+                    {
+                        失败("表格编辑烟测回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                    }
+                    try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); }
+                    catch { }
+                };
+                o计时.Start();
+                窗实例 = new DpWpfTableWindow(宿主);
+                using (窗实例)
+                    窗实例.ShowDialog();
+                Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
+                Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
+                try { Directory.Delete(s根, true); } catch { }
+                return i失败 == 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("结果：失败\r\n" + ex);
+                return 1;
+            }
+        }
+
+        static void 断言表格编辑主窗(Window w, FrameworkElement 根, 模拟表格宿主 宿主, DpWpfTableWindow 窗)
+        {
+            真("编辑烟测 窗口存在", 窗 != null);
+            if (窗 == null) return;
+            DataGrid 格 = 根.FindName("TableGrid") as DataGrid;
+            真("编辑烟测 网格初始3行4列", 格 != null && 格.Items.Count == 3 && 格.Columns.Count == 4);
+            Button 撤销钮 = 根.FindName("UndoButton") as Button;
+            Button 重做钮 = 根.FindName("RedoButton") as Button;
+            Button 复制钮 = 根.FindName("CopyButton") as Button;
+            Button 剪切钮 = 根.FindName("CutButton") as Button;
+            Button 删行钮 = 根.FindName("DeleteRowButton") as Button;
+            Button 删列钮 = 根.FindName("DeleteColButton") as Button;
+            Button 下填钮 = 根.FindName("FillDownButton") as Button;
+            Button 右填钮 = 根.FindName("FillRightButton") as Button;
+            真("编辑烟测 新工具按钮齐全", 撤销钮 != null && 重做钮 != null && 复制钮 != null && 剪切钮 != null
+                && 删行钮 != null && 删列钮 != null && 下填钮 != null && 右填钮 != null);
+            真("编辑烟测 初始撤销重做禁用", 撤销钮 != null && !撤销钮.IsEnabled && 重做钮 != null && !重做钮.IsEnabled);
+            真("编辑烟测 复制剪切删除填充可用", 复制钮 != null && 复制钮.IsEnabled && 剪切钮 != null && 剪切钮.IsEnabled
+                && 删行钮 != null && 删行钮.IsEnabled && 删列钮 != null && 删列钮.IsEnabled
+                && 下填钮 != null && 下填钮.IsEnabled && 右填钮 != null && 右填钮.IsEnabled);
+            真("编辑烟测 右键菜单齐全", 格.ContextMenu != null && 格.ContextMenu.Items.Count >= 15);
+            TextBox 编辑框 = 根.FindName("CellEditBox") as TextBox;
+
+            // 选区设置与复制粘贴
+            窗.设置选择区域(1, 0, 2, 1, true, true);
+            真("编辑烟测 区域选择4格", 格.SelectedCells != null && 格.SelectedCells.Count == 4);
+            窗.复制选区(false);
+            真("编辑烟测 复制页脚", 取文本(根, "FooterStatusText").Contains("已复制 2 行 × 2 列"));
+            窗.设置选择区域(1, 2, 1, 2, true, true);
+            点按钮(根, "PasteButton");
+            Dp表格数据 数据 = 取表格工作数据(窗);
+            真("编辑烟测 复制粘贴2x2", 数据 != null && 数据.文本(1, 2) == "1" && 数据.文本(1, 3) == "M6螺母"
+                && 数据.文本(2, 2) == "2" && 数据.文本(2, 3) == "M8螺栓");
+            真("编辑烟测 粘贴后撤销可用", 撤销钮 != null && 撤销钮.IsEnabled);
+            窗.执行撤销();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 撤销恢复粘贴", 数据 != null && 数据.文本(1, 2) == "M6" && 数据.文本(1, 3) == "Alpha"
+                && 数据.文本(2, 2) == "M8" && 数据.文本(2, 3) == "alpha-2");
+            真("编辑烟测 撤销后重做可用", 重做钮 != null && 重做钮.IsEnabled);
+            窗.执行重做();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 重做恢复粘贴", 数据 != null && 数据.文本(1, 2) == "1" && 数据.文本(1, 3) == "M6螺母"
+                && 数据.文本(2, 2) == "2" && 数据.文本(2, 3) == "M8螺栓");
+            真("编辑烟测 复制粘贴未写宿主", 宿主.i写回次数 == 0);
+
+            // 剪切粘贴：清空源区域，撤销可完整恢复
+            窗.设置选择区域(2, 2, 2, 3, true, true);
+            窗.复制选区(true);
+            真("编辑烟测 剪切页脚", 取文本(根, "FooterStatusText").Contains("已剪切 1 行 × 2 列"));
+            窗.设置选择区域(1, 2, 1, 2, true, true);
+            点按钮(根, "PasteButton");
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 剪切粘贴目标", 数据 != null && 数据.文本(1, 2) == "2" && 数据.文本(1, 3) == "M8螺栓");
+            真("编辑烟测 剪切清空源", 数据 != null && 数据.文本(2, 2) == "" && 数据.文本(2, 3) == "");
+            窗.执行撤销();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 撤销恢复剪切", 数据 != null && 数据.文本(1, 2) == "1" && 数据.文本(1, 3) == "M6螺母"
+                && 数据.文本(2, 2) == "2" && 数据.文本(2, 3) == "M8螺栓");
+
+            // 还原初始并验证撤销栈清空
+            点按钮(根, "RevertButton");
+            格 = 根.FindName("TableGrid") as DataGrid;
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 还原初始", 数据 != null && 数据.文本(1, 2) == "M6" && 数据.文本(2, 3) == "alpha-2"
+                && 取表格工作数据(窗).l文本.Count == 3);
+            真("编辑烟测 还原后撤销重做禁用", 撤销钮 != null && !撤销钮.IsEnabled && 重做钮 != null && !重做钮.IsEnabled);
+
+            // 原格编辑 + Enter 下移 + 撤销
+            窗.设置选择区域(1, 1, 1, 1, true, true);
+            窗.开始原地编辑(false, null);
+            真("编辑烟测 开始编辑显示", 编辑框.Visibility == Visibility.Visible && 编辑框.Text == "M6螺母");
+            编辑框.Text = "改名测试";
+            窗.结束原地编辑(true, true);
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 原格编辑生效", 数据 != null && 数据.文本(1, 1) == "改名测试");
+            真("编辑烟测 回车移动到下一行", 取当前选中行(格) == 2 && 取当前选中列(格) == 1);
+            窗.执行撤销();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 撤销恢复原格编辑", 数据 != null && 数据.文本(1, 1) == "M6螺母");
+            真("编辑烟测 撤销恢复选区", 取当前选中行(格) == 1 && 取当前选中列(格) == 1);
+            窗.执行重做();
+            真("编辑烟测 重做恢复文本", 取表格工作数据(窗).文本(1, 1) == "改名测试");
+            点按钮(根, "RevertButton");
+            格 = 根.FindName("TableGrid") as DataGrid;
+
+            // 清除内容与撤销
+            窗.设置选择区域(1, 0, 1, 1, true, true);
+            窗.清除选区内容();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 清除选区内容", 数据 != null && 数据.文本(1, 0) == "" && 数据.文本(1, 1) == "");
+            窗.执行撤销();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 撤销恢复清除", 数据 != null && 数据.文本(1, 0) == "1" && 数据.文本(1, 1) == "M6螺母");
+
+            // 向下/向右填充与撤销
+            窗.设置选择区域(1, 0, 2, 0, true, true);
+            窗.向下填充();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 向下填充", 数据 != null && 数据.文本(2, 0) == "1");
+            窗.执行撤销();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 撤销恢复向下填充", 数据 != null && 数据.文本(2, 0) == "2");
+            窗.设置选择区域(1, 0, 1, 2, true, true);
+            窗.向右填充();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 向右填充", 数据 != null && 数据.文本(1, 1) == "1" && 数据.文本(1, 2) == "1");
+            窗.执行撤销();
+            数据 = 取表格工作数据(窗);
+            真("编辑烟测 撤销恢复向右填充", 数据 != null && 数据.文本(1, 1) == "M6螺母" && 数据.文本(1, 2) == "M6");
+
+            // 键盘方向导航
+            窗.设置选择区域(1, 1, 1, 1, true, true);
+            窗.移动当前单元格(0, 1);
+            真("编辑烟测 向右移动一格", 取当前选中行(格) == 1 && 取当前选中列(格) == 2);
+            窗.移动当前单元格(1, 0);
+            真("编辑烟测 向下移动一格", 取当前选中行(格) == 2 && 取当前选中列(格) == 2);
+
+            // 删除列本地暂存、撤销、重做
+            窗.设置选择区域(0, 3, 2, 3, true, true);
+            窗.删除选中列();
+            真("编辑烟测 删除列本地生效", 格.Columns.Count == 3 && 取文本(根, "GridHintText").Contains("删除 1 列")
+                && 取文本(根, "FooterStatusText").Contains("已在本地删除 1 列"));
+            真("编辑烟测 删除列未写宿主", 宿主.i删除列次数 == 0);
+            窗.执行撤销();
+            真("编辑烟测 撤销恢复删除列", 格.Columns.Count == 4);
+            窗.执行重做();
+            真("编辑烟测 重做恢复删除列", 格.Columns.Count == 3);
+            窗.执行撤销();
+            真("编辑烟测 再撤销恢复4列", 格.Columns.Count == 4);
+
+            // 删除行本地暂存与撤销
+            窗.设置选择区域(2, 0, 2, 2, true, true);
+            窗.删除选中行();
+            真("编辑烟测 删除行本地生效", 格.Items.Count == 2 && 取文本(根, "GridHintText").Contains("删除 1 行"));
+            窗.执行撤销();
+            真("编辑烟测 撤销恢复删除行", 格.Items.Count == 3);
+
+            // 删除行+列后应用到宿主
+            窗.设置选择区域(2, 0, 2, 2, true, true);
+            窗.删除选中行();
+            窗.设置选择区域(0, 3, 1, 3, true, true);
+            窗.删除选中列();
+            真("编辑烟测 待应用同时含删除行列", 取文本(根, "GridHintText").Contains("删除 1 行")
+                && 取文本(根, "GridHintText").Contains("删除 1 列"));
+            点按钮(根, "ApplyButton");
+            真("编辑烟测 应用调用宿主删除", 宿主.i删除行次数 == 1 && 宿主.i删除列次数 == 1
+                && 宿主.l表[0].行数 == 2 && 宿主.l表[0].列数 == 3);
+            真("编辑烟测 应用删除摘要", 取文本(根, "FooterStatusText").Contains("已应用：")
+                && 取文本(根, "FooterStatusText").Contains("删除 1 行")
+                && 取文本(根, "FooterStatusText").Contains("删除 1 列"));
+            真("编辑烟测 应用后撤销清空", 撤销钮 != null && !撤销钮.IsEnabled);
+            格 = 根.FindName("TableGrid") as DataGrid;
+            真("编辑烟测 应用后网格2行3列", 格.Items.Count == 2 && 格.Columns.Count == 3);
+        }
+
+        static int 取当前选中行(DataGrid 格)
+        {
+            try
+            {
+                if (格.CurrentCell.Item == null || 格.CurrentCell.Column == null) return -1;
+                return 格.Items.IndexOf(格.CurrentCell.Item);
+            }
+            catch { return -1; }
+        }
+
+        static int 取当前选中列(DataGrid 格)
+        {
+            try
+            {
+                if (格.CurrentCell.Column == null) return -1;
+                return 格.Columns.IndexOf(格.CurrentCell.Column);
+            }
+            catch { return -1; }
+        }
         static int 运行配置改名烟测(string s模式, string s根)
         {
             i通过 = 0;
@@ -2046,7 +2265,7 @@ namespace DpCostSw
         {
             public List<Dp表格数据> l表 = new List<Dp表格数据>();
             public int i写回次数 = 0, i整理次数 = 0, i最后格式索引 = -1;
-            public int i插入行次数 = 0, i插入列次数 = 0, i合并次数 = 0, i拆分次数 = 0;
+            public int i插入行次数 = 0, i插入列次数 = 0, i删除行次数 = 0, i删除列次数 = 0, i合并次数 = 0, i拆分次数 = 0;
             public IList<Dp表格单元格修改> l最后修改;
             public Dp表格格式选项 o最后格式;
             public string s文档名 = "DP装配体.SLDDRW";
@@ -2189,6 +2408,47 @@ namespace DpCostSw
                 return r;
             }
 
+            public Dp表格写回结果 删除行(int i索引, int i行)
+            {
+                i删除行次数++;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                if (!表.信息.b可批量编辑) { r.s错误 = "只读表格"; return r; }
+                if (表.行数 <= 1) { r.s错误 = "表格至少保留 1 行"; return r; }
+                if (i行 < 0 || i行 >= 表.行数) { r.s错误 = "行号越界"; return r; }
+                表.确保对齐数组();
+                表.l文本.RemoveAt(i行); 表.l可编辑.RemoveAt(i行); 表.l水平对齐.RemoveAt(i行); 表.l垂直对齐.RemoveAt(i行);
+                if (i行 < 表.l行高mm.Count) 表.l行高mm.RemoveAt(i行);
+                if (i行 < 表.l锁定行高.Count) 表.l锁定行高.RemoveAt(i行);
+                DpTableCore.删除行后调整合并(表.l合并, i行, 1);
+                r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已删除 1 行（模拟）；不自动保存。";
+                return r;
+            }
+
+            public Dp表格写回结果 删除列(int i索引, int i列)
+            {
+                i删除列次数++;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                if (!表.信息.b可批量编辑) { r.s错误 = "只读表格"; return r; }
+                if (表.列数 <= 1) { r.s错误 = "表格至少保留 1 列"; return r; }
+                if (i列 < 0 || i列 >= 表.列数) { r.s错误 = "列号越界"; return r; }
+                表.确保对齐数组();
+                for (int rr = 0; rr < 表.行数; rr++)
+                {
+                    if (i列 < 表.l文本[rr].Count) 表.l文本[rr].RemoveAt(i列);
+                    if (i列 < 表.l可编辑[rr].Count) 表.l可编辑[rr].RemoveAt(i列);
+                    if (i列 < 表.l水平对齐[rr].Count) 表.l水平对齐[rr].RemoveAt(i列);
+                    if (i列 < 表.l垂直对齐[rr].Count) 表.l垂直对齐[rr].RemoveAt(i列);
+                }
+                if (i列 < 表.l列宽mm.Count) 表.l列宽mm.RemoveAt(i列);
+                if (i列 < 表.l锁定列宽.Count) 表.l锁定列宽.RemoveAt(i列);
+                DpTableCore.删除列后调整合并(表.l合并, i列, 1);
+                r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已删除 1 列（模拟）；不自动保存。";
+                return r;
+            }
             public Dp表格写回结果 合并单元格(int i索引, int i起始行, int i结束行, int i起始列, int i结束列)
             {
                 i合并次数++;

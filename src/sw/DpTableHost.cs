@@ -501,6 +501,57 @@ namespace DpCostSw
             }
         }
 
+        public Dp表格写回结果 删除行(int i索引, int i行)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s错误;
+            ITableAnnotation o表 = 取可编辑表(i索引, out s错误);
+            if (o表 == null) { r.s错误 = s错误; return r; }
+            try
+            {
+                int i行数 = o表.RowCount;
+                if (i行数 <= 1) { r.s错误 = "表格至少需要保留一行，不能全部删除。"; return r; }
+                if (i行 < 0 || i行 >= i行数) { r.s错误 = "删除的行号超出表格范围。"; return r; }
+                bool b成 = o表.DeleteRow2(i行, true);
+                if (!b成) { r.s错误 = "SolidWorks 拒绝删除该行（可能被模板锁定）。"; return r; }
+                r.b成功 = true; r.i修改数 = 1;
+                r.s摘要 = "已删除第 " + (i行 + 1) + " 行；不自动保存。";
+                DpCostLog.写("表格删除行：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false; r.s错误 = "删除行失败：" + ex.Message;
+                DpCostLog.写("表格删除行失败：" + r.s错误);
+                return r;
+            }
+        }
+
+        public Dp表格写回结果 删除列(int i索引, int i列)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s错误;
+            ITableAnnotation o表 = 取可编辑表(i索引, out s错误);
+            if (o表 == null) { r.s错误 = s错误; return r; }
+            try
+            {
+                int i列数 = o表.ColumnCount;
+                if (i列数 <= 1) { r.s错误 = "表格至少需要保留一列，不能全部删除。"; return r; }
+                if (i列 < 0 || i列 >= i列数) { r.s错误 = "删除的列号超出表格范围。"; return r; }
+                bool b成 = o表.DeleteColumn2(i列, true);
+                if (!b成) { r.s错误 = "SolidWorks 拒绝删除该列（可能被模板锁定）。"; return r; }
+                r.b成功 = true; r.i修改数 = 1;
+                r.s摘要 = "已删除第 " + (i列 + 1) + " 列；不自动保存。";
+                DpCostLog.写("表格删除列：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false; r.s错误 = "删除列失败：" + ex.Message;
+                DpCostLog.写("表格删除列失败：" + r.s错误);
+                return r;
+            }
+        }
         public Dp表格写回结果 合并单元格(int i索引, int i起始行, int i结束行, int i起始列, int i结束列)
         {
             Dp表格写回结果 r = new Dp表格写回结果();
@@ -546,6 +597,14 @@ namespace DpCostSw
             {
                 int i行数 = o表.RowCount; int i列数 = o表.ColumnCount;
                 if (i行 < 0 || i行 >= i行数 || i列 < 0 || i列 >= i列数) { r.s错误 = "取消合并的单元格超出表格范围。"; return r; }
+                int i合行 = -1, i合列 = -1;
+                bool b已合并 = false;
+                try { b已合并 = o表.IsCellMerged(i行, i列, ref i合行, ref i合列); } catch { }
+                if (!b已合并)
+                {
+                    r.b成功 = true; r.i修改数 = 0; r.s摘要 = "当前单元格未合并（无需取消）";
+                    return r;
+                }
                 bool b成 = o表.UnmergeCells(i行, i列);
                 if (!b成) { r.s错误 = "所选单元格未合并，或 SolidWorks 拒绝取消合并。"; return r; }
                 r.b成功 = true; r.i修改数 = 1;

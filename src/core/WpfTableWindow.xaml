@@ -319,8 +319,8 @@
                       Height="28" MinWidth="76" Padding="10,0" Margin="0,0,10,0"/>
               <Button x:Name="PasteButton" Grid.Column="6" Content="粘贴多格" Style="{StaticResource SecondaryButton}"
                       Height="28" MinWidth="76" Padding="10,0" Margin="0,0,8,0"/>
-              <Button x:Name="RevertButton" Grid.Column="7" Content="撤销未应用修改" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="108" Padding="10,0"/>
+              <Button x:Name="RevertButton" Grid.Column="7" Content="还原初始" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0"/>
             </Grid>
             <Grid Margin="0,2,0,4">
               <Grid.ColumnDefinitions>
@@ -347,7 +347,38 @@
               <Button x:Name="UnmergeCellsButton" Grid.Column="6" Content="取消合并" Style="{StaticResource SecondaryButton}"
                       Height="28" MinWidth="78" Padding="10,0"/>
             </Grid>
-            <TextBlock Text="选中单元格后直接输入或双击即可在原单元格编辑，按回车暂存（Esc 取消）；支持从 Excel/WPS 复制多格后选中起始单元格按 Ctrl+V 粘贴。插入行/列与合并/取消合并以当前选中单元格或选区为准（合并需选中至少两个单元格；按住 Shift 可框选区域）。仅普通表格可批量编辑，材料明细表等自动表格只读（仍可一键整理格式）；所有操作不自动保存。"
+            <Grid Margin="0,2,0,4">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="单元格操作" Style="{StaticResource LabelText}" Margin="0,0,8,0"/>
+              <Button x:Name="CopyButton" Grid.Column="1" Content="复制" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="CutButton" Grid.Column="2" Content="剪切" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="DeleteRowButton" Grid.Column="3" Content="删除行" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="68" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="DeleteColButton" Grid.Column="4" Content="删除列" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="68" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="FillDownButton" Grid.Column="5" Content="向下填充" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="82" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="FillRightButton" Grid.Column="6" Content="向右填充" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="82" Padding="10,0" Margin="0,0,10,0"/>
+              <Button x:Name="UndoButton" Grid.Column="7" Content="撤销" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="RedoButton" Grid.Column="8" Content="重做" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="62" Padding="10,0"/>
+            </Grid>
+            <TextBlock Text="鼠标拖拽可框选连续区域（Shift 扩展选区、Ctrl 加选、点行/列头选整行/整列）；选中后直接输入或双击在原单元格编辑，Enter 提交下移、Tab 提交右移、Esc 取消；Ctrl+C/X/V 复制剪切粘贴，Delete 清除内容，Ctrl+Z/Y 撤销重做，Ctrl+D 向下填充、Ctrl+R 向右填充，右键有完整菜单。插入行/列、删除行/列与合并/取消合并以当前选区为准。仅普通表格可批量编辑，材料明细表等只读；所有操作不自动保存。"
                        Style="{StaticResource HintText}" TextWrapping="Wrap"/>
           </StackPanel>
         </Border>
@@ -366,7 +397,7 @@
               </Grid.RowDefinitions>
               <Border Grid.Row="0" Background="#F4F8FD" BorderBrush="#E4ECF5" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0">
                 <Grid Margin="12,0,12,0">
-                  <TextBlock Text="表格内容（选中单元格直接输入或双击编辑 · Ctrl+V 粘贴多格）" Style="{StaticResource LabelText}"
+                  <TextBlock Text="表格内容（拖选或 Shift 扩展 · 双击/直接输入编辑 · Ctrl+C/X/V · Ctrl+Z/Y）" Style="{StaticResource LabelText}"
                              FontWeight="SemiBold" HorizontalAlignment="Left"/>
                   <TextBlock x:Name="GridHintText" Style="{StaticResource HintText}" HorizontalAlignment="Right"/>
                 </Grid>
