@@ -1,4 +1,4 @@
-﻿param(
+param(
     [switch]$SkipBuild,
     [string]$SwRoot = "C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS"
 )
@@ -11,6 +11,8 @@ $输出 = Join-Path $dist "HTSW工具箱_setup.exe"
 $七压 = "C:\Program Files\7-Zip\7z.exe"
 $七壳 = Join-Path $PSScriptRoot "tools\7zSD.sfx"
 $启动壳 = Join-Path $PSScriptRoot "tools\launcher.exe"
+$品牌图标 = Join-Path $PSScriptRoot "tools\HTSW品牌标.ico"
+$图标修补脚本 = Join-Path $PSScriptRoot "tools\patch-sfx-icon.ps1"
 
 if (-not $SkipBuild) {
     & (Join-Path $插件根 "build.ps1") -SwRoot $SwRoot
@@ -22,6 +24,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $dist "DpCostSw.dll"))) {
 if (-not (Test-Path -LiteralPath $七压)) { throw "找不到 7-Zip：$七压" }
 if (-not (Test-Path -LiteralPath $七壳)) { throw "找不到 7zSD.sfx：$七壳" }
 if (-not (Test-Path -LiteralPath $启动壳)) { throw "找不到 launcher.exe：$启动壳" }
+if (-not (Test-Path -LiteralPath $品牌图标)) { throw "找不到安装包品牌图标：$品牌图标" }
+if (-not (Test-Path -LiteralPath $图标修补脚本)) { throw "找不到 SFX 图标替换脚本：$图标修补脚本" }
 
 # Windows PowerShell 5.1 读无 BOM 的 UTF-8 .ps1 会按 ANSI 解析，中文变量名会直接语法错误；
 # cmd 用 LF 则 launcher 调 call 时会出现 9009。打包前强制检查，避免“退出码 0 但没装进去”。
@@ -81,7 +85,16 @@ Progress="no"
 "@
 [System.IO.File]::WriteAllText($配置, $配置文本, (New-Object System.Text.UTF8Encoding($false)))
 
-$壳字节 = [System.IO.File]::ReadAllBytes($七壳)
+# 把 7zSD.sfx 的图标资源替换为图标5品牌标（brand/app-icon.ico），使 setup.exe 在资源管理器显示 HTSW 品牌标。
+$品牌壳 = Join-Path $env:TEMP ("HTSW_7zSD_brand_" + [Guid]::NewGuid().ToString("N") + ".sfx")
+try {
+    & $图标修补脚本 -SourceSfx $七壳 -IconFile $品牌图标 -OutputSfx $品牌壳 | Out-Null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $品牌壳)) { throw "替换安装包图标失败。" }
+    $壳字节 = [System.IO.File]::ReadAllBytes($品牌壳)
+}
+finally {
+    if (Test-Path -LiteralPath $品牌壳) { Remove-Item -LiteralPath $品牌壳 -Force }
+}
 $配置字节 = [System.IO.File]::ReadAllBytes($配置)
 $归档字节 = [System.IO.File]::ReadAllBytes($归档)
 $总字节 = New-Object byte[] ($壳字节.Length + $配置字节.Length + $归档字节.Length)
