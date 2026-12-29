@@ -56,6 +56,7 @@ namespace DpCostSw
                 测参数存储();
                 测注塑成本();
                 测配置改名();
+                测属性同步();
                 测检查更新();
                 测更新窗冻结刷();
                 测本轮修复();
@@ -1488,9 +1489,33 @@ namespace DpCostSw
             return sb.ToString();
         }
 
+        static void 测属性同步()
+        {
+            string s零件代号 = DpAttrSyncCore.代号代码(Dp属性文档类型.零件);
+            string s零件名称 = DpAttrSyncCore.名称代码(Dp属性文档类型.零件);
+            string s装配代号 = DpAttrSyncCore.代号代码(Dp属性文档类型.装配体);
+            string s装配名称 = DpAttrSyncCore.名称代码(Dp属性文档类型.装配体);
+            真("属性同步 零件代号用part", s零件代号.StartsWith("part.Extension."));
+            真("属性同步 零件名称用part", s零件名称.StartsWith("part.Extension."));
+            真("属性同步 装配代号用assembly", s装配代号.StartsWith("assembly.Extension."));
+            真("属性同步 装配名称用assembly", s装配名称.StartsWith("assembly.Extension."));
+            真("属性同步 零件识别SLDPRT/PRTDOT", s零件代号.Contains("\".SLDPRT\"") && s零件代号.Contains("\".PRTDOT\""));
+            真("属性同步 装配识别SLDASM/ASMDOT", s装配代号.Contains("\".SLDASM\"") && s装配代号.Contains("\".ASMDOT\""));
+            真("属性同步 不再用完整路径", !s零件代号.Contains("GetPathName") && !s装配名称.Contains("GetPathName"));
+            真("属性同步 不再用最后空格", !s零件代号.Contains("InStrRev"));
+            真("属性同步 代号按第一个空格截取", s零件代号.Contains("InStr(") && s零件代号.Contains(" & \" \""));
+            真("属性同步 名称保留中间空格", s零件名称.Contains("Mid(") && s零件名称.Contains("Len(part.GetTitle)"));
+            串("属性同步 代号方程式", DpAttrSyncCore.方程式代号(), "\"代号\" = \"代号代码\"");
+            串("属性同步 名称方程式", DpAttrSyncCore.方程式名称(), "\"名称\" = \"名称代码\"");
+            真("属性同步 识别代号旧/新", DpAttrSyncCore.是代号方程式(" \"代号\"=\"代号代码\" ")
+                && !DpAttrSyncCore.是代号方程式("\"代号\" = \"其他\""));
+            真("属性同步 识别名称旧/新", DpAttrSyncCore.是名称方程式("\"名称\" = \"名称代码\"")
+                && !DpAttrSyncCore.是名称方程式("\"名称\" = \"其他\""));
+        }
+
         static void 测检查更新()
         {
-            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.29.1");
+            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.29.2");
             串("更新 批次解析 release", DpUpdateCore.解析批次("release-2026.12.26.1"), "2026.12.26.1");
             串("更新 批次解析补零", DpUpdateCore.解析批次("2026.2.3.4"), "2026.02.03.4");
             串("更新 批次解析拒绝非法", DpUpdateCore.解析批次("release-2026.13.01.1"), "");
