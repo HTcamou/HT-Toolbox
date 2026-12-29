@@ -1515,7 +1515,7 @@ namespace DpCostSw
 
         static void 测检查更新()
         {
-            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.29.4");
+            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.29.5");
             串("更新 批次解析 release", DpUpdateCore.解析批次("release-2026.12.26.1"), "2026.12.26.1");
             串("更新 批次解析补零", DpUpdateCore.解析批次("2026.2.3.4"), "2026.02.03.4");
             串("更新 批次解析拒绝非法", DpUpdateCore.解析批次("release-2026.13.01.1"), "");

@@ -14,14 +14,14 @@ namespace DpCostSw
         public static void 执行并提示(ISldWorks o应用)
         {
             Dp属性同步结果 r = 执行(o应用);
-            string s标题 = DpBrand.产品名 + " - 图号名称同步";
+            string s标题 = DpBrand.产品名 + " - 图号分离";
             if (!r.b成功)
             {
-                DpCostLog.写("图号名称同步未执行：" + r.s错误);
+                DpCostLog.写("图号分离未执行：" + r.s错误);
                 MessageBox.Show(r.s错误, s标题, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
                 return;
             }
-            DpCostLog.写("图号名称同步：" + r.s结果文本.Replace("\r\n", "；"));
+            DpCostLog.写("图号分离：" + r.s结果文本.Replace("\r\n", "；"));
             MessageBox.Show(r.s结果文本, s标题, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
@@ -46,7 +46,7 @@ namespace DpCostSw
                 else if (i类型 == (int)swDocumentTypes_e.swDocASSEMBLY) e类型 = Dp属性文档类型.装配体;
                 else
                 {
-                    r.s错误 = "当前文档不是零件或装配体，图号名称同步只支持零件和装配体。";
+                    r.s错误 = "当前文档不是零件或装配体，图号分离只支持零件和装配体。";
                     return r;
                 }
                 r.s文档类型 = e类型 == Dp属性文档类型.零件 ? "零件" : "装配体";
@@ -111,23 +111,23 @@ namespace DpCostSw
                     if (!b有代号)
                     {
                         if (添加方程(o方程, DpAttrSyncCore.方程式代号())) r.b方程式补齐 = true;
-                        else DpCostLog.写("图号名称同步：补加代号方程式返回失败");
+                        else DpCostLog.写("图号分离：补加代号方程式返回失败");
                     }
                     if (!b有名称)
                     {
                         if (添加方程(o方程, DpAttrSyncCore.方程式名称())) r.b方程式补齐 = true;
-                        else DpCostLog.写("图号名称同步：补加名称方程式返回失败");
+                        else DpCostLog.写("图号分离：补加名称方程式返回失败");
                     }
                 }
                 else
                 {
-                    DpCostLog.写("图号名称同步：GetEquationMgr 返回空");
+                    DpCostLog.写("图号分离：GetEquationMgr 返回空");
                 }
 
                 // 重建后让 SolidWorks 执行属性代码；不自动保存。
                 bool b重建 = false;
                 try { b重建 = o文档.ForceRebuild3(false); }
-                catch (Exception ex) { DpCostLog.写("图号名称同步：重建异常 " + ex.Message); }
+                catch (Exception ex) { DpCostLog.写("图号分离：重建异常 " + ex.Message); }
                 try { o文档.SetSaveFlag(); } catch { }
 
                 string s当前代号 = 读属性(属性管理器(o文档, ""), DpAttrSyncCore.属性代号);
@@ -150,8 +150,8 @@ namespace DpCostSw
             catch (Exception ex)
             {
                 r.b成功 = false;
-                r.s错误 = "图号名称同步失败：" + ex.Message;
-                DpCostLog.写("图号名称同步异常：" + ex);
+                r.s错误 = "图号分离失败：" + ex.Message;
+                DpCostLog.写("图号分离异常：" + ex);
                 return r;
             }
         }

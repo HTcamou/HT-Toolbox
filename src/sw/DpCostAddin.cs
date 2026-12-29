@@ -135,7 +135,7 @@ namespace DpCostSw
                         "CmdSort", "EnableSort", "按名称自然排序当前装配体的顶级零部件", "");
                     int i改名 = o应用.AddMenuItem4(i, iCookie, "配置改名(&R)...@" + s菜单, 4,
                         "CmdRenameConfig", "EnableRenameConfig", "列出当前零件/装配体的配置并批量改名（不自动保存）", "");
-                    int i属性 = o应用.AddMenuItem4(i, iCookie, "图号名称同步(&N)...@" + s菜单, 5,
+                    int i属性 = o应用.AddMenuItem4(i, iCookie, "图号分离(&N)...@" + s菜单, 5,
                         "CmdAttrSync", "EnableAttrSync", "自动识别零件/装配体，为当前文档补齐或升级图号/名称跟随文件名的属性代码与方程式", "");
                     int i更新 = o应用.AddMenuItem4(i, iCookie, "检查更新(&U)...@" + s菜单, 6,
                         "CmdCheckUpdate", "EnableAlways", "从项目 GitHub 批次 Release 检查并下载最新安装包", "");
@@ -151,7 +151,7 @@ namespace DpCostSw
                     if (i关于 >= 0) 记.l项ID.Add(i关于);
                     l菜单.Add(记);
                     DpCostLog.写("菜单项（类型 " + i + "）：计算=" + i计算 + "，注塑=" + i注塑 + "，参数=" + i参数
-                        + "，排序=" + i排序 + "，配置改名=" + i改名 + "，图号名称同步=" + i属性
+                        + "，排序=" + i排序 + "，配置改名=" + i改名 + "，图号分离=" + i属性
                         + "，检查更新=" + i更新 + "，关于=" + i关于);
                 }
                 catch (Exception ex)
@@ -274,7 +274,7 @@ namespace DpCostSw
             catch (Exception ex)
             {
                 DpCostLog.写("CmdAttrSync 失败：" + ex);
-                MessageBox.Show("图号名称同步失败：" + ex.Message, DpBrand.产品名 + " - 错误",
+                MessageBox.Show("图号分离失败：" + ex.Message, DpBrand.产品名 + " - 错误",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -366,7 +366,7 @@ namespace DpCostSw
             {
                 return DpBrand.三段版本(Assembly.GetExecutingAssembly().GetName().Version);
             }
-            catch { return "2.1.10"; }
+            catch { return "2.1.11"; }
         }
 
         string 环境信息()

@@ -100,7 +100,7 @@ namespace DpCostSw
                 int i图关于 = b多图标 ? 6 : 0;
                 int i图属性 = b多图标 ? 7 : 0;
 
-                // 命令号固定：50001 成本计算 / 50002 材料与参数 / 50003 关于 / 50004 零件自动排序 / 50005 注塑成本 / 50006 配置改名 / 50007 检查更新 / 50008 图号名称同步。
+                // 命令号固定：50001 成本计算 / 50002 材料与参数 / 50003 关于 / 50004 零件自动排序 / 50005 注塑成本 / 50006 配置改名 / 50007 检查更新 / 50008 图号分离。
                 int i返回计算 = o组.AddCommandItem2("车制成本计算", 0,
                     "计算当前图纸（车制零件）的成本价格", "车制成本计算", i图计算, "CmdCost", "EnableDoc", 50001, 3);
                 int i返回注塑 = o组.AddCommandItem2("注塑成本计算", 1,
@@ -115,8 +115,8 @@ namespace DpCostSw
                     "从项目 GitHub 批次 Release 检查最新版本并下载安装包", "检查更新", i图更新, "CmdCheckUpdate", "EnableAlways", 50007, 3);
                 int i返回关于 = o组.AddCommandItem2("关于", 6,
                     "版本、配置位置与日志位置", "关于", i图关于, "CmdAbout", "EnableAlways", 50003, 3);
-                int i返回属性 = o组.AddCommandItem2("图号名称同步", 7,
-                    "自动识别零件/装配体，为现有文档补齐或升级图号/名称跟随文件名的属性代码与方程式", "图号名称同步", i图属性, "CmdAttrSync", "EnableAttrSync", 50008, 3);
+                int i返回属性 = o组.AddCommandItem2("图号分离", 7,
+                    "自动识别零件/装配体，为现有文档补齐或升级图号/名称跟随文件名的属性代码与方程式", "图号分离", i图属性, "CmdAttrSync", "EnableAttrSync", 50008, 3);
 
                 bool b激活 = o组.Activate();
                 int i计算 = o组.CommandID[i返回计算];
@@ -129,7 +129,7 @@ namespace DpCostSw
                 int i属性 = o组.CommandID[i返回属性];
                 DpCostLog.写("功能区按钮ID：车制成本计算=" + i计算 + "，注塑成本计算=" + i注塑 + "，材料与参数=" + i参数
                     + "，零件自动排序=" + i排序 + "，配置改名=" + i改名 + "，检查更新=" + i更新 + "，关于=" + i关于
-                    + "，图号名称同步=" + i属性
+                    + "，图号分离=" + i属性
                     + "（AddCommandItem2 返回 " + i返回计算 + "/" + i返回注塑 + "/" + i返回参数 + "/" + i返回排序
                     + "/" + i返回改名 + "/" + i返回更新 + "/" + i返回关于 + "/" + i返回属性 + "）");
 
