@@ -53,7 +53,7 @@ namespace DpCostSw
         readonly Dp表格宿主 o宿主;
         readonly Window 窗;
         readonly Grid 根, GridHost;
-        readonly Canvas MergedOverlay, EditOverlay;
+        readonly Canvas MergedOverlay;
         readonly TextBlock DocTitleText, TableInfoText, GridHintText, FooterStatusText, FormatSummaryText;
         readonly ComboBox TableCombo;
         readonly Button RefreshButton, ReplaceButton, PasteButton, RevertButton, FormatButton, ApplyButton, CloseButton,
@@ -89,7 +89,6 @@ namespace DpCostSw
             根 = 加载界面();
             GridHost = 查找<Grid>("GridHost");
             MergedOverlay = 查找<Canvas>("MergedOverlay");
-            EditOverlay = 查找<Canvas>("EditOverlay");
             DocTitleText = 查找<TextBlock>("DocTitleText");
             TableInfoText = 查找<TextBlock>("TableInfoText");
             GridHintText = 查找<TextBlock>("GridHintText");
@@ -188,9 +187,10 @@ namespace DpCostSw
             TableGrid.CurrentCellChanged += delegate
             {
                 if (b初始化中 || b执行中) return;
-                if (b正在编辑) 结束原地编辑(true, false);
+                if (b正在编辑) return;
                 同步选择状态();
             };
+
             TableGrid.PreviewMouseLeftButtonDown += delegate(object o发送者, MouseButtonEventArgs e)
             {
                 if (e.ClickCount != 2) return;
@@ -219,6 +219,7 @@ namespace DpCostSw
             {
                 if (b执行中 || b初始化中 || o工作数据 == null || !表可编辑(o工作数据.信息)) return;
                 if (e.Text == null || e.Text.Length == 0) return;
+                if (i选中行 < 0 || i选中列 < 0) 同步选择状态();
                 if (i选中行 < 0 || i选中列 < 0 || !o工作数据.可编辑(i选中行, i选中列)) return;
                 if (b正在编辑) 结束原地编辑(true, false);
                 开始原地编辑(true, e.Text);
@@ -787,6 +788,7 @@ namespace DpCostSw
         internal void 开始原地编辑(bool b带初值, string s初值)
         {
             if (b执行中 || o工作数据 == null || !表可编辑(o工作数据.信息)) return;
+            if (i选中行 < 0 || i选中列 < 0) 同步选择状态();
             if (i选中行 < 0 || i选中列 < 0 || !o工作数据.可编辑(i选中行, i选中列)) return;
             if (b正在编辑) return;
             b正在编辑 = true;
@@ -836,8 +838,7 @@ namespace DpCostSw
             for (int i = c; i <= c2 && i < a宽.Length; i++) w总 += a宽[i];
             if (w总 <= 1) w总 = 默认列宽;
             double y = r * 默认行高, h总 = (r2 - r + 1) * 默认行高;
-            Canvas.SetLeft(CellEditBox, x - hOff);
-            Canvas.SetTop(CellEditBox, y - vOff + 1);
+            CellEditBox.Margin = new Thickness(x - hOff, y - vOff + 1, 0, 0);
             CellEditBox.Width = Math.Max(40, w总);
             CellEditBox.Height = Math.Max(28, h总 - 2);
         }

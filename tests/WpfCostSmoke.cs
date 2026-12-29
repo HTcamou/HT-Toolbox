@@ -1343,6 +1343,11 @@ namespace DpCostSw
             DataGrid 格 = 根.FindName("TableGrid") as DataGrid;
             真("表格 网格3行4列", 格 != null && 格.Items.Count == 3 && 格.Columns.Count == 4);
             真("表格 网格禁用内联编辑防崩溃", 格 != null && 格.IsReadOnly);
+            格.UpdateLayout();
+            IInputElement 命中 = 格.InputHitTest(new Point(150, 45));
+            DependencyObject 命父 = 命中 as DependencyObject;
+            while (命父 != null && !(命父 is DataGridCell)) 命父 = VisualTreeHelper.GetParent(命父);
+            真("表格 网格可正常点击命中", 命父 is DataGridCell);
             Button 应用 = 根.FindName("ApplyButton") as Button;
             Button 整理 = 根.FindName("FormatButton") as Button;
             真("表格 初始可应用可整理", 应用 != null && 应用.IsEnabled && 整理 != null && 整理.IsEnabled);
@@ -1358,8 +1363,11 @@ namespace DpCostSw
             {
                 窗.开始原地编辑(false, null);
                 存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT_EDIT"));
+                try { 格.CurrentCell = 格.CurrentCell; } catch { }
+                try { 根.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ContextIdle); } catch { }
+                真("表格 编辑中当前格同步不关闭编辑框", 编辑框.Visibility == Visibility.Visible);
                 真("表格 原地编辑框显示在单元格上", 编辑框.Visibility == Visibility.Visible && 编辑框.Text == "1"
-                    && Math.Abs(Canvas.GetLeft(编辑框)) < 0.1 && Math.Abs(Canvas.GetTop(编辑框) - 31) < 0.1
+                    && Math.Abs(编辑框.Margin.Left) < 0.1 && Math.Abs(编辑框.Margin.Top - 31) < 0.1
                     && Math.Abs(编辑框.Width - 120) < 1 && 编辑框.TextAlignment == TextAlignment.Center);
                 编辑框.Text = "10";
                 窗.结束原地编辑(true, false);

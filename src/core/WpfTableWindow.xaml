@@ -382,12 +382,12 @@
                           CellStyle="{StaticResource GridCellStyle}" ColumnHeaderStyle="{StaticResource GridHeaderStyle}"/>
                 <Canvas x:Name="MergedOverlay" Margin="44,30,0,0" Panel.ZIndex="10" IsHitTestVisible="False"
                         ClipToBounds="True" Background="Transparent"/>
-                <Canvas x:Name="EditOverlay" Margin="44,30,0,0" Panel.ZIndex="20" ClipToBounds="True">
-                  <TextBox x:Name="CellEditBox" Visibility="Collapsed" Style="{StaticResource FieldBox}"
-                           Padding="6,0" Height="28" MinWidth="40" Background="White" BorderBrush="#2F80ED"
-                           BorderThickness="1.5" FontFamily="Microsoft YaHei UI" FontSize="12" Foreground="#26354A"
-                           VerticalContentAlignment="Center"/>
-                </Canvas>
+                <TextBox x:Name="CellEditBox" Visibility="Collapsed" Panel.ZIndex="20"
+                         HorizontalAlignment="Left" VerticalAlignment="Top"
+                         Style="{StaticResource FieldBox}"
+                         Padding="6,0" Height="28" MinWidth="40" Background="White" BorderBrush="#2F80ED"
+                         BorderThickness="1.5" FontFamily="Microsoft YaHei UI" FontSize="12" Foreground="#26354A"
+                         VerticalContentAlignment="Center"/>
               </Grid>
             </Grid>
           </Border>
