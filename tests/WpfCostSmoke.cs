@@ -1360,7 +1360,7 @@ namespace DpCostSw
                 存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT_EDIT"));
                 真("表格 原地编辑框显示在单元格上", 编辑框.Visibility == Visibility.Visible && 编辑框.Text == "1"
                     && Math.Abs(Canvas.GetLeft(编辑框)) < 0.1 && Math.Abs(Canvas.GetTop(编辑框) - 31) < 0.1
-                    && Math.Abs(编辑框.Width - 120) < 1);
+                    && Math.Abs(编辑框.Width - 120) < 1 && 编辑框.TextAlignment == TextAlignment.Center);
                 编辑框.Text = "10";
                 窗.结束原地编辑(true, false);
                 Dp表格数据 数据0 = 取表格工作数据(窗);
@@ -1477,6 +1477,9 @@ namespace DpCostSw
             try { 根.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ContextIdle); } catch { }
             Canvas 合并层 = 根.FindName("MergedOverlay") as Canvas;
             真("表格 合并覆盖层绘制", 合并层 != null && 合并层.Children.Count == 1);
+            Border 合并块 = 合并层 != null && 合并层.Children.Count > 0 ? 合并层.Children[0] as Border : null;
+            TextBlock 合并文本 = 合并块 == null ? null : 合并块.Child as TextBlock;
+            真("表格 合并文本对齐与单元格一致", 合并文本 != null && 合并文本.TextAlignment == TextAlignment.Center);
             存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT_MERGE"));
             真("表格 合并尚未调用宿主", 宿主.i合并次数 == 0 && 宿主.l表[0].l合并.Count == 0);
             点按钮(根, "ApplyButton");
@@ -2053,6 +2056,11 @@ namespace DpCostSw
                 普.l可编辑.Add(new List<bool>(new bool[] { false, false, false, false }));
                 普.l可编辑.Add(new List<bool>(new bool[] { true, true, true, true }));
                 普.l可编辑.Add(new List<bool>(new bool[] { true, true, true, true }));
+                for (int r = 0; r < 3; r++)
+                {
+                    普.l水平对齐.Add(new List<int>(new int[] { 1, 1, 1, 1 }));
+                    普.l垂直对齐.Add(new List<int>(new int[] { 1, 1, 1, 1 }));
+                }
                 for (int i = 0; i < 3; i++) { 普.l行高mm.Add(6); 普.l锁定行高.Add(false); }
                 double[] a宽 = new double[] { 10, 30, 20, 40 };
                 for (int i = 0; i < a宽.Length; i++) { 普.l列宽mm.Add(a宽[i]); 普.l锁定列宽.Add(false); }
@@ -2069,6 +2077,11 @@ namespace DpCostSw
                 明.l可编辑.Add(new List<bool>(new bool[] { false, false, false }));
                 明.l可编辑.Add(new List<bool>(new bool[] { false, false, false }));
                 明.l可编辑.Add(new List<bool>(new bool[] { false, false, false }));
+                for (int r = 0; r < 3; r++)
+                {
+                    明.l水平对齐.Add(new List<int>(new int[] { 1, 1, 1 }));
+                    明.l垂直对齐.Add(new List<int>(new int[] { 1, 1, 1 }));
+                }
                 for (int i = 0; i < 3; i++) { 明.l行高mm.Add(6); 明.l锁定行高.Add(false); }
                 for (int i = 0; i < 3; i++) { 明.l列宽mm.Add(20); 明.l锁定列宽.Add(false); }
                 l表.Add(明);
@@ -2132,7 +2145,12 @@ namespace DpCostSw
                 int 位置 = Math.Max(0, Math.Min(i参考行 + (b之后 ? 1 : 0), 表.行数));
                 List<string> 新行 = new List<string>(); List<bool> 新编 = new List<bool>();
                 for (int c = 0; c < 表.列数; c++) { 新行.Add(""); 新编.Add(true); }
+                表.确保对齐数组();
+                int i源 = Math.Min(i参考行, 表.行数 - 1);
+                List<int> 新水 = new List<int>(); List<int> 新垂 = new List<int>();
+                for (int c = 0; c < 表.列数; c++) { 新水.Add(i源 >= 0 ? 表.取水平对齐(i源, c) : 0); 新垂.Add(i源 >= 0 ? 表.取垂直对齐(i源, c) : 1); }
                 表.l文本.Insert(位置, 新行); 表.l可编辑.Insert(位置, 新编);
+                表.l水平对齐.Insert(位置, 新水); 表.l垂直对齐.Insert(位置, 新垂);
                 表.l行高mm.Insert(位置, 表.l行高mm.Count > 0 ? 表.l行高mm[0] : 6);
                 表.l锁定行高.Insert(位置, false);
                 DpTableCore.插入行后调整合并(表.l合并, 位置);
@@ -2148,7 +2166,15 @@ namespace DpCostSw
                 Dp表格数据 表 = l表[i索引];
                 if (!表.信息.b可批量编辑) { r.s错误 = "只读表格"; return r; }
                 int 位置 = Math.Max(0, Math.Min(i参考列 + (b之后 ? 1 : 0), 表.列数));
-                for (int rr = 0; rr < 表.行数; rr++) { 表.l文本[rr].Insert(位置, ""); 表.l可编辑[rr].Insert(位置, rr > 0); }
+                表.确保对齐数组();
+                int i源列 = Math.Min(i参考列, 表.列数 - 1);
+                for (int rr = 0; rr < 表.行数; rr++)
+                {
+                    int 水 = i源列 >= 0 ? 表.取水平对齐(rr, i源列) : 0;
+                    int 垂 = i源列 >= 0 ? 表.取垂直对齐(rr, i源列) : 1;
+                    表.l文本[rr].Insert(位置, ""); 表.l可编辑[rr].Insert(位置, rr > 0);
+                    表.l水平对齐[rr].Insert(位置, 水); 表.l垂直对齐[rr].Insert(位置, 垂);
+                }
                 表.l列宽mm.Insert(位置, 20); 表.l锁定列宽.Insert(位置, false);
                 DpTableCore.插入列后调整合并(表.l合并, 位置);
                 r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已插入 1 列（模拟）；不自动保存。";
@@ -2190,6 +2216,9 @@ namespace DpCostSw
                     {
                         if (!表.可编辑(rr, c) || !目标.可编辑(rr, c)) continue;
                         if (表.文本(rr, c) != 目标.文本(rr, c)) { 表.设文本(rr, c, 目标.文本(rr, c)); n++; }
+                        表.确保对齐数组();
+                        表.l水平对齐[rr][c] = 目标.取水平对齐(rr, c);
+                        表.l垂直对齐[rr][c] = 目标.取垂直对齐(rr, c);
                     }
                 }
                 r.b成功 = true; r.i修改数 = n;

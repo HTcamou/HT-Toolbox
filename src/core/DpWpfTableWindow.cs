@@ -17,6 +17,23 @@ using System.Xml;
 
 namespace DpCostSw
 {
+    public sealed class Dp对齐转换 : IValueConverter
+    {
+        public bool b垂直;
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            int v = 0;
+            try { v = System.Convert.ToInt32(value); } catch { }
+            if (b垂直)
+                return v == 0 ? VerticalAlignment.Top : (v == 2 ? VerticalAlignment.Bottom : VerticalAlignment.Center);
+            return v == 1 ? TextAlignment.Center : (v == 2 ? TextAlignment.Right : TextAlignment.Left);
+        }
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            return Binding.DoNothing;
+        }
+    }
+
     // 工程图表格批量编辑窗口：所有文本修改、插行/插列、合并/取消合并、格式整理都先在本地工作数据中完成，
     // 只有点击「应用到表格」才一次性写回 SolidWorks 并刷新一次；合并单元格用覆盖层按合并范围绘制显示。
     public sealed class DpWpfTableWindow : IDisposable
@@ -174,11 +191,29 @@ namespace DpCostSw
                 if (b正在编辑) 结束原地编辑(true, false);
                 同步选择状态();
             };
-            TableGrid.MouseDoubleClick += delegate
+            TableGrid.PreviewMouseLeftButtonDown += delegate(object o发送者, MouseButtonEventArgs e)
             {
+                if (e.ClickCount != 2) return;
                 if (b执行中 || b初始化中 || o工作数据 == null || !表可编辑(o工作数据.信息)) return;
-                if (i选中行 >= 0 && i选中列 >= 0 && o工作数据.可编辑(i选中行, i选中列))
-                    开始原地编辑(false, null);
+                DataGridCell 格 = 找祖先<DataGridCell>(e.OriginalSource as DependencyObject);
+                if (格 == null || 格.Column == null) return;
+                DataGridRow 行 = 找祖先<DataGridRow>(格);
+                if (行 == null) return;
+                int r = 行.GetIndex();
+                int c = TableGrid.Columns.IndexOf(格.Column);
+                if (r < 0 || c < 0 || r >= o工作数据.行数 || c >= o工作数据.列数 || !o工作数据.可编辑(r, c)) return;
+                if (b正在编辑) 结束原地编辑(true, false);
+                try
+                {
+                    if (TableGrid.SelectedCells != null) TableGrid.SelectedCells.Clear();
+                    DataGridCellInfo 新格 = new DataGridCellInfo(TableGrid.Items[r], TableGrid.Columns[c]);
+                    TableGrid.CurrentCell = 新格;
+                    TableGrid.SelectedCells.Add(新格);
+                }
+                catch { }
+                i选中行 = r; i选中列 = c;
+                e.Handled = true;
+                开始原地编辑(false, null);
             };
             TableGrid.PreviewTextInput += delegate(object o发送者, TextCompositionEventArgs e)
             {
@@ -449,24 +484,49 @@ namespace DpCostSw
             }
             int i行 = o工作数据.行数;
             int i列 = o工作数据.列数;
+            o工作数据.确保对齐数组();
             o表 = new DataTable();
-            for (int c = 0; c < i列; c++) o表.Columns.Add("C" + c, typeof(string));
+            for (int c = 0; c < i列; c++)
+            {
+                o表.Columns.Add("C" + c, typeof(string));
+                o表.Columns.Add("H" + c, typeof(int));
+                o表.Columns.Add("V" + c, typeof(int));
+            }
             for (int r = 0; r < i行; r++)
             {
                 DataRow 行 = o表.NewRow();
-                for (int c = 0; c < i列; c++) 行["C" + c] = 显示文本(r, c);
+                for (int c = 0; c < i列; c++)
+                {
+                    行["C" + c] = 显示文本(r, c);
+                    行["H" + c] = 预览水平对齐(r, c);
+                    行["V" + c] = 预览垂直对齐(r, c);
+                }
                 o表.Rows.Add(行);
             }
             TableGrid.Columns.Clear();
+            Dp对齐转换 水平转换 = new Dp对齐转换();
+            水平转换.b垂直 = false;
+            Dp对齐转换 垂直转换 = new Dp对齐转换();
+            垂直转换.b垂直 = true;
             for (int c = 0; c < i列; c++)
             {
-                DataGridTextColumn 列 = new DataGridTextColumn();
+                DataGridTemplateColumn 列 = new DataGridTemplateColumn();
                 列.Header = "列 " + (c + 1);
                 列.Width = new DataGridLength(默认列宽);
                 列.MinWidth = 54;
-                Binding 绑 = new Binding("[" + "C" + c + "]");
-                绑.Mode = BindingMode.OneWay;
-                列.Binding = 绑;
+                DataTemplate 模板 = new DataTemplate();
+                FrameworkElementFactory 文 = new FrameworkElementFactory(typeof(TextBlock));
+                文.SetBinding(TextBlock.TextProperty, new Binding("C" + c));
+                Binding 绑水 = new Binding("H" + c);
+                绑水.Converter = 水平转换;
+                文.SetBinding(TextBlock.TextAlignmentProperty, 绑水);
+                Binding 绑垂 = new Binding("V" + c);
+                绑垂.Converter = 垂直转换;
+                文.SetBinding(TextBlock.VerticalAlignmentProperty, 绑垂);
+                文.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
+                文.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+                模板.VisualTree = 文;
+                列.CellTemplate = 模板;
                 TableGrid.Columns.Add(列);
             }
             TableGrid.IsReadOnly = true;
@@ -494,6 +554,30 @@ namespace DpCostSw
             Dp表格合并区域 区 = DpTableCore.取合并区域(o工作数据, r, c);
             if (区 != null && (r != 区.i起始行 || c != 区.i起始列)) return "";
             return o工作数据.文本(r, c);
+        }
+
+        int 预览水平对齐(int r, int c)
+        {
+            if (o工作数据 == null) return 0;
+            if (o待应用格式 != null && o待应用格式.b水平居中) return 1;
+            return o工作数据.取水平对齐(r, c);
+        }
+
+        int 预览垂直对齐(int r, int c)
+        {
+            if (o工作数据 == null) return 1;
+            if (o待应用格式 != null && o待应用格式.b垂直居中) return 1;
+            return o工作数据.取垂直对齐(r, c);
+        }
+
+        static TextAlignment 转文本对齐(int i对齐)
+        {
+            return i对齐 == 1 ? TextAlignment.Center : (i对齐 == 2 ? TextAlignment.Right : TextAlignment.Left);
+        }
+
+        static VerticalAlignment 转垂直对齐(int i对齐)
+        {
+            return i对齐 == 0 ? VerticalAlignment.Top : (i对齐 == 2 ? VerticalAlignment.Bottom : VerticalAlignment.Center);
         }
 
         void SetFormatInputsEnabled(bool b可用)
@@ -641,13 +725,26 @@ namespace DpCostSw
                 tb.FontSize = 12;
                 tb.Foreground = 刷文字;
                 tb.TextTrimming = TextTrimming.CharacterEllipsis;
-                tb.VerticalAlignment = VerticalAlignment.Center;
-                tb.Margin = new Thickness(7, 0, 4, 0);
+                tb.TextAlignment = 转文本对齐(预览水平对齐(r1, c1));
+                int i垂 = 预览垂直对齐(r1, c1);
+                tb.VerticalAlignment = 转垂直对齐(i垂);
+                tb.Margin = new Thickness(6, i垂 == 0 ? 3 : 0, 6, i垂 == 2 ? 3 : 0);
                 bd.Child = tb;
                 Canvas.SetLeft(bd, x - hOff);
                 Canvas.SetTop(bd, y - vOff);
                 MergedOverlay.Children.Add(bd);
             }
+        }
+
+        static T 找祖先<T>(DependencyObject o) where T : DependencyObject
+        {
+            while (o != null)
+            {
+                T t = o as T;
+                if (t != null) return t;
+                try { o = VisualTreeHelper.GetParent(o); } catch { o = null; }
+            }
+            return null;
         }
 
         static T 找子<T>(DependencyObject o) where T : DependencyObject
@@ -694,6 +791,8 @@ namespace DpCostSw
             if (b正在编辑) return;
             b正在编辑 = true;
             CellEditBox.Text = b带初值 ? (s初值 ?? "") : (o工作数据.文本(i选中行, i选中列) ?? "");
+            CellEditBox.TextAlignment = 转文本对齐(预览水平对齐(i选中行, i选中列));
+            CellEditBox.VerticalContentAlignment = 转垂直对齐(预览垂直对齐(i选中行, i选中列));
             CellEditBox.IsEnabled = true;
             CellEditBox.Visibility = Visibility.Visible;
             定位编辑框();
@@ -785,8 +884,14 @@ namespace DpCostSw
         {
             if (o工作数据 == null || o表 == null) return;
             for (int r = 0; r < o工作数据.行数 && r < o表.Rows.Count; r++)
+            {
                 for (int c = 0; c < o工作数据.列数; c++)
+                {
                     o表.Rows[r]["C" + c] = 显示文本(r, c);
+                    if (o表.Columns.Contains("H" + c)) o表.Rows[r]["H" + c] = 预览水平对齐(r, c);
+                    if (o表.Columns.Contains("V" + c)) o表.Rows[r]["V" + c] = 预览垂直对齐(r, c);
+                }
+            }
             更新网格提示();
             更新合并显示();
             if (!b执行中 && !b正在编辑) 同步选择状态();
@@ -957,7 +1062,7 @@ namespace DpCostSw
             string s摘 = DpTableCore.格式摘要(选项);
             FormatSummaryText.Text = "待应用：" + s摘;
             ApplyButton.IsEnabled = 可应用();
-            更新网格提示();
+            同步工作数据到网格();
             设页脚("格式整理已加入待应用：" + s摘 + "；点击「应用到表格」后与其他修改一次性写回，不自动保存。", false);
         }
 
@@ -1049,11 +1154,22 @@ namespace DpCostSw
             提交编辑框待写();
             int i位置 = Math.Max(0, Math.Min(b之后 ? r2 + 1 : r1, o工作数据.行数));
             int i列 = o工作数据.列数;
+            o工作数据.确保对齐数组();
             List<string> l新文本 = new List<string>();
             List<bool> l新编 = new List<bool>();
-            for (int c = 0; c < i列; c++) { l新文本.Add(""); l新编.Add(true); }
+            List<int> l新水 = new List<int>();
+            List<int> l新垂 = new List<int>();
+            int i对齐源行 = Math.Min(r1, o工作数据.行数 - 1);
+            for (int c = 0; c < i列; c++)
+            {
+                l新文本.Add(""); l新编.Add(true);
+                l新水.Add(i对齐源行 >= 0 ? o工作数据.取水平对齐(i对齐源行, c) : 0);
+                l新垂.Add(i对齐源行 >= 0 ? o工作数据.取垂直对齐(i对齐源行, c) : 1);
+            }
             o工作数据.l文本.Insert(i位置, l新文本);
             o工作数据.l可编辑.Insert(i位置, l新编);
+            if (o工作数据.l水平对齐.Count > i位置) o工作数据.l水平对齐.Insert(i位置, l新水); else o工作数据.l水平对齐.Add(l新水);
+            if (o工作数据.l垂直对齐.Count > i位置) o工作数据.l垂直对齐.Insert(i位置, l新垂); else o工作数据.l垂直对齐.Add(l新垂);
             double n高 = 6;
             if (o工作数据.l行高mm.Count > 0)
             {
@@ -1080,11 +1196,21 @@ namespace DpCostSw
 
             提交编辑框待写();
             int i位置 = Math.Max(0, Math.Min(b之后 ? c2 + 1 : c1, o工作数据.列数));
+            o工作数据.确保对齐数组();
+            int i对齐源列 = Math.Min(c1, Math.Max(0, o工作数据.列数 - 1));
             for (int r = 0; r < o工作数据.行数; r++)
             {
+                int i水 = o工作数据.取水平对齐(r, i对齐源列);
+                int i垂 = o工作数据.取垂直对齐(r, i对齐源列);
                 o工作数据.l文本[r].Insert(i位置, "");
                 List<bool> l编 = o工作数据.l可编辑[r];
                 if (l编.Count > i位置) l编.Insert(i位置, true); else l编.Add(true);
+                List<int> l水 = o工作数据.l水平对齐[r];
+                List<int> l垂 = o工作数据.l垂直对齐[r];
+                if (l水 == null) { l水 = new List<int>(); o工作数据.l水平对齐[r] = l水; }
+                if (l垂 == null) { l垂 = new List<int>(); o工作数据.l垂直对齐[r] = l垂; }
+                if (l水.Count > i位置) l水.Insert(i位置, i水); else l水.Add(i水);
+                if (l垂.Count > i位置) l垂.Insert(i位置, i垂); else l垂.Add(i垂);
             }
             if (o工作数据.l列宽mm.Count > i位置) o工作数据.l列宽mm.Insert(i位置, 20); else o工作数据.l列宽mm.Add(20);
             if (o工作数据.l锁定列宽.Count > i位置) o工作数据.l锁定列宽.Insert(i位置, false); else o工作数据.l锁定列宽.Add(false);

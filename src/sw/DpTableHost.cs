@@ -96,6 +96,21 @@ namespace DpCostSw
                 try { i行 = o表.RowCount; } catch { }
                 try { i列 = o表.ColumnCount; } catch { }
 
+                int i表水 = 0, i表垂 = 1;
+                try
+                {
+                    int v = o表.TextHorizontalJustification;
+                    if (v == (int)swTextJustification_e.swTextJustificationCenter) i表水 = 1;
+                    else if (v == (int)swTextJustification_e.swTextJustificationRight) i表水 = 2;
+                }
+                catch { }
+                try
+                {
+                    int v = o表.TextVerticalJustification;
+                    if (v == (int)swVerticalJustification_e.swVerticalJustificationTop) i表垂 = 0;
+                    else if (v == (int)swVerticalJustification_e.swVerticalJustificationBottom) i表垂 = 2;
+                }
+                catch { }
                 for (int c = 0; c < i列; c++)
                 {
                     double n宽 = 0; bool b锁 = false;
@@ -114,6 +129,8 @@ namespace DpCostSw
 
                     List<string> l行 = new List<string>();
                     List<bool> l编 = new List<bool>();
+                    List<int> l水 = new List<int>();
+                    List<int> l垂 = new List<int>();
                     for (int c = 0; c < i列; c++)
                     {
                         string s文本 = "";
@@ -122,9 +139,30 @@ namespace DpCostSw
                         try { b可编 = o表.IsCellTextEditable(rr, c); } catch { }
                         l行.Add(s文本);
                         l编.Add(b可编);
+                        int i水 = i表水, i垂 = i表垂;
+                        try
+                        {
+                            int v = (int)o表.get_CellTextHorizontalJustification(rr, c);
+                            if (v == (int)swTextJustification_e.swTextJustificationCenter) i水 = 1;
+                            else if (v == (int)swTextJustification_e.swTextJustificationRight) i水 = 2;
+                            else if (v == (int)swTextJustification_e.swTextJustificationLeft) i水 = 0;
+                        }
+                        catch { }
+                        try
+                        {
+                            int v = (int)o表.get_CellTextVerticalJustification(rr, c);
+                            if (v == (int)swVerticalJustification_e.swVerticalJustificationTop) i垂 = 0;
+                            else if (v == (int)swVerticalJustification_e.swVerticalJustificationBottom) i垂 = 2;
+                            else if (v == (int)swVerticalJustification_e.swVerticalJustificationMiddle) i垂 = 1;
+                        }
+                        catch { }
+                        l水.Add(i水);
+                        l垂.Add(i垂);
                     }
                     数据.l文本.Add(l行);
                     数据.l可编辑.Add(l编);
+                    数据.l水平对齐.Add(l水);
+                    数据.l垂直对齐.Add(l垂);
                 }
                 数据.l合并 = 读取合并区域(o表, i行, i列);
                 try { DpCostLog.写("读取表格合并区域：" + 数据.信息.s名称 + "，" + i行 + "行×" + i列 + "列，合并 " + (数据.l合并 == null ? 0 : 数据.l合并.Count) + " 处"); } catch { }
@@ -242,6 +280,15 @@ namespace DpCostSw
                         Dp表格单元格修改 改 = new Dp表格单元格修改();
                         改.i行 = rr; 改.i列 = c; 改.s新文本 = s新;
                         l已写.Add(改); l旧值.Add(s旧);
+                    }
+                }
+                for (int rr = 0; rr < i行; rr++)
+                {
+                    for (int c = 0; c < i列; c++)
+                    {
+                        if (!目标.可编辑(rr, c)) continue;
+                        try { o表.set_CellTextHorizontalJustification(rr, c, 水平枚举(目标.取水平对齐(rr, c))); } catch { }
+                        try { o表.set_CellTextVerticalJustification(rr, c, 垂直枚举(目标.取垂直对齐(rr, c))); } catch { }
                     }
                 }
                 r.b成功 = true; r.i修改数 = l已写.Count;
@@ -467,8 +514,13 @@ namespace DpCostSw
                 if (i起始列 > i结束列) { int t = i起始列; i起始列 = i结束列; i结束列 = t; }
                 int i行 = o表.RowCount; int i列 = o表.ColumnCount;
                 if (i结束行 >= i行 || i结束列 >= i列) { r.s错误 = "合并区域超出表格行列范围。"; return r; }
+                int i原水平 = -1, i原垂直 = -1;
+                try { i原水平 = o表.get_CellTextHorizontalJustification(i起始行, i起始列); } catch { }
+                try { i原垂直 = o表.get_CellTextVerticalJustification(i起始行, i起始列); } catch { }
                 bool b成 = o表.MergeCells(i起始行, i起始列, i结束行, i结束列);
                 if (!b成) { r.s错误 = "SolidWorks 拒绝合并所选区域（区域可能包含已合并单元格或表头限制）。"; return r; }
+                if (i原水平 >= 0) { try { o表.set_CellTextHorizontalJustification(i起始行, i起始列, i原水平); } catch { } }
+                if (i原垂直 >= 0) { try { o表.set_CellTextVerticalJustification(i起始行, i起始列, i原垂直); } catch { } }
                 int i合并行 = -1, i合并列 = -1;
                 try { o表.IsCellMerged(i起始行, i起始列, ref i合并行, ref i合并列); } catch { }
                 r.b成功 = true; r.i修改数 = 1;
@@ -507,6 +559,20 @@ namespace DpCostSw
                 DpCostLog.写("表格取消合并失败：" + r.s错误);
                 return r;
             }
+        }
+
+        static int 水平枚举(int i对齐)
+        {
+            if (i对齐 == 1) return (int)swTextJustification_e.swTextJustificationCenter;
+            if (i对齐 == 2) return (int)swTextJustification_e.swTextJustificationRight;
+            return (int)swTextJustification_e.swTextJustificationLeft;
+        }
+
+        static int 垂直枚举(int i对齐)
+        {
+            if (i对齐 == 0) return (int)swVerticalJustification_e.swVerticalJustificationTop;
+            if (i对齐 == 2) return (int)swVerticalJustification_e.swVerticalJustificationBottom;
+            return (int)swVerticalJustification_e.swVerticalJustificationMiddle;
         }
 
         static List<Dp表格合并区域> 读取合并区域(ITableAnnotation o表, int i行, int i列)

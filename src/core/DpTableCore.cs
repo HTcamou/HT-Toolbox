@@ -41,6 +41,9 @@ namespace DpCostSw
         public List<bool> l锁定行高 = new List<bool>();
         public List<bool> l锁定列宽 = new List<bool>();
         public List<Dp表格合并区域> l合并 = new List<Dp表格合并区域>();
+        // 单元格文本对齐（与 SolidWorks 预览/写回保持一致）：水平 0=左 1=居中 2=右；垂直 0=上 1=居中 2=下。
+        public List<List<int>> l水平对齐 = new List<List<int>>();
+        public List<List<int>> l垂直对齐 = new List<List<int>>();
 
         public int 行数
         {
@@ -86,6 +89,36 @@ namespace DpCostSw
             if (l文本 == null || r < 0 || r >= l文本.Count) return;
             while (l文本[r].Count <= c) l文本[r].Add("");
             l文本[r][c] = s ?? "";
+        }
+
+        public int 取水平对齐(int r, int c)
+        {
+            if (l水平对齐 == null || r < 0 || r >= l水平对齐.Count) return 0;
+            List<int> l行 = l水平对齐[r];
+            if (l行 == null || c < 0 || c >= l行.Count) return 0;
+            return l行[c];
+        }
+
+        public int 取垂直对齐(int r, int c)
+        {
+            if (l垂直对齐 == null || r < 0 || r >= l垂直对齐.Count) return 1;
+            List<int> l行 = l垂直对齐[r];
+            if (l行 == null || c < 0 || c >= l行.Count) return 1;
+            return l行[c];
+        }
+
+        public void 确保对齐数组()
+        {
+            if (l水平对齐 == null) l水平对齐 = new List<List<int>>();
+            if (l垂直对齐 == null) l垂直对齐 = new List<List<int>>();
+            int i列 = 列数;
+            while (l水平对齐.Count < 行数) l水平对齐.Add(new List<int>());
+            while (l垂直对齐.Count < 行数) l垂直对齐.Add(new List<int>());
+            for (int r = 0; r < 行数; r++)
+            {
+                while (l水平对齐[r].Count < i列) l水平对齐[r].Add(0);
+                while (l垂直对齐[r].Count < i列) l垂直对齐[r].Add(1);
+            }
         }
     }
 
@@ -230,6 +263,15 @@ namespace DpCostSw
             新.l列宽mm = 源.l列宽mm == null ? new List<double>() : new List<double>(源.l列宽mm);
             新.l锁定行高 = 源.l锁定行高 == null ? new List<bool>() : new List<bool>(源.l锁定行高);
             新.l锁定列宽 = 源.l锁定列宽 == null ? new List<bool>() : new List<bool>(源.l锁定列宽);
+            新.l水平对齐 = new List<List<int>>();
+            新.l垂直对齐 = new List<List<int>>();
+            if (源.l水平对齐 != null)
+                for (int r = 0; r < 源.l水平对齐.Count; r++)
+                    新.l水平对齐.Add(源.l水平对齐[r] == null ? new List<int>() : new List<int>(源.l水平对齐[r]));
+            if (源.l垂直对齐 != null)
+                for (int r = 0; r < 源.l垂直对齐.Count; r++)
+                    新.l垂直对齐.Add(源.l垂直对齐[r] == null ? new List<int>() : new List<int>(源.l垂直对齐[r]));
+            新.确保对齐数组();
             return 新;
         }
 
