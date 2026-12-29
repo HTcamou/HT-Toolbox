@@ -122,6 +122,10 @@ namespace DpCostSw
         Dp表格读取结果 读取表格(int i索引);
         Dp表格写回结果 写回修改(int i索引, IList<Dp表格单元格修改> l修改);
         Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项);
+        Dp表格写回结果 插入行(int i索引, int i参考行, bool b之后);
+        Dp表格写回结果 插入列(int i索引, int i参考列, bool b之后);
+        Dp表格写回结果 合并单元格(int i索引, int i起始行, int i结束行, int i起始列, int i结束列);
+        Dp表格写回结果 拆分单元格(int i索引, int i行, int i列);
     }
 
     // 工程图表格纯逻辑：类型判定、快照复制、查找替换、剪贴板解析/粘贴、修改对比、格式选项校验与摘要。
@@ -366,6 +370,24 @@ namespace DpCostSw
             return 收集修改(原, 新).Count;
         }
 
+        // 校验合并区域：必须为合法矩形且至少包含两个单元格。
+        public static bool 校验合并区域(int i起始行, int i结束行, int i起始列, int i结束列, out string s错误)
+        {
+            s错误 = "";
+            if (i起始行 < 0 || i结束行 < 0 || i起始列 < 0 || i结束列 < 0)
+            {
+                s错误 = "合并区域坐标无效。";
+                return false;
+            }
+            if (i起始行 > i结束行) { int t = i起始行; i起始行 = i结束行; i结束行 = t; }
+            if (i起始列 > i结束列) { int t = i起始列; i起始列 = i结束列; i结束列 = t; }
+            if (i起始行 == i结束行 && i起始列 == i结束列)
+            {
+                s错误 = "请至少选择两个单元格再合并。";
+                return false;
+            }
+            return true;
+        }
         public static bool 校验格式选项(Dp表格格式选项 选项, out string s错误)
         {
             s错误 = "";

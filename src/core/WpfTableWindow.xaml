@@ -320,7 +320,32 @@
               <Button x:Name="RevertButton" Grid.Column="7" Content="撤销未应用修改" Style="{StaticResource SecondaryButton}"
                       Height="28" MinWidth="108" Padding="10,0"/>
             </Grid>
-            <TextBlock Text="可直接在下方网格双击编辑；支持从 Excel/WPS 复制多格后选中起始单元格按 Ctrl+V 粘贴。仅普通表格可批量编辑，材料明细表等自动表格只读（仍可一键整理格式）；写回不自动保存。"
+            <Grid Margin="0,2,0,4">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="结构操作" Style="{StaticResource LabelText}" Margin="0,0,8,0"/>
+              <Button x:Name="InsertRowAboveButton" Grid.Column="1" Content="上方插入行" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="InsertRowBelowButton" Grid.Column="2" Content="下方插入行" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="InsertColLeftButton" Grid.Column="3" Content="左侧插入列" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="InsertColRightButton" Grid.Column="4" Content="右侧插入列" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,12,0"/>
+              <Button x:Name="MergeCellsButton" Grid.Column="5" Content="合并单元格" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
+              <Button x:Name="UnmergeCellsButton" Grid.Column="6" Content="取消合并" Style="{StaticResource SecondaryButton}"
+                      Height="28" MinWidth="78" Padding="10,0"/>
+            </Grid>
+            <TextBlock Text="可直接在下方网格双击编辑；支持从 Excel/WPS 复制多格后选中起始单元格按 Ctrl+V 粘贴。插入行/列与合并/取消合并以当前选中单元格或选区为准（合并需选中至少两个单元格；按住 Shift 可框选区域）。仅普通表格可批量编辑，材料明细表等自动表格只读（仍可一键整理格式）；所有操作不自动保存。"
                        Style="{StaticResource HintText}" TextWrapping="Wrap"/>
           </StackPanel>
         </Border>

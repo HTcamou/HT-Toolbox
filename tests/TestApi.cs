@@ -1672,6 +1672,12 @@ namespace DpCostSw
             真("修改收集 仅可编辑变化", l改.Count == 1 && l改[0].i行 == 1 && l改[0].i列 == 2 && l改[0].s新文本 == "改");
             真("统计差异 一致", DpTableCore.统计差异(原, 新) == 1 && DpTableCore.统计差异(原, 原) == 0);
 
+            // 合并区域校验
+            string s合错;
+            真("合并校验 单格拒绝", !DpTableCore.校验合并区域(1, 1, 1, 1, out s合错) && s合错.Length > 0);
+            真("合并校验 两格通过", DpTableCore.校验合并区域(1, 1, 1, 2, out s合错));
+            真("合并校验 矩形通过", DpTableCore.校验合并区域(0, 2, 1, 3, out s合错));
+            真("合并校验 负坐标拒绝", !DpTableCore.校验合并区域(-1, 1, 0, 1, out s合错));
             // 格式选项校验与摘要
             string s错;
             Dp表格格式选项 o空 = new Dp表格格式选项();

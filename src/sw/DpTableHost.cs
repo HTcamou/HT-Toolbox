@@ -320,6 +320,164 @@ namespace DpCostSw
             }
         }
 
+        public Dp表格写回结果 插入行(int i索引, int i参考行, bool b之后)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s错误;
+            ITableAnnotation o表 = 取可编辑表(i索引, out s错误);
+            if (o表 == null) { r.s错误 = s错误; return r; }
+            try
+            {
+                int i行 = o表.RowCount;
+                if (i行 <= 0) { r.s错误 = "当前表格没有行，无法插入行。"; return r; }
+                int i参考 = Math.Max(0, Math.Min(i参考行, i行 - 1));
+                int i位置;
+                int i下标;
+                if (b之后)
+                {
+                    if (i参考 >= i行 - 1) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_Last; i下标 = 0; }
+                    else { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_After; i下标 = i参考; }
+                }
+                else
+                {
+                    if (i参考 <= 0) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_First; i下标 = 0; }
+                    else { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_Before; i下标 = i参考; }
+                }
+                bool b成 = o表.InsertRow(i位置, i下标);
+                if (!b成) { r.s错误 = "SolidWorks 拒绝插入行。"; return r; }
+                int i新行 = o表.RowCount;
+                if (i新行 != i行 + 1) { r.s错误 = "插入行后行数未按预期增加（" + i行 + " → " + i新行 + "）。"; return r; }
+                try { if (o应用 != null) (o应用.ActiveDoc as IModelDoc2).ForceRebuild3(false); } catch { }
+                r.b成功 = true; r.i修改数 = 1;
+                r.s摘要 = "已插入 1 行（第 " + (i参考 + 1) + " 行" + (b之后 ? "下方" : "上方") + "）；不自动保存。";
+                DpCostLog.写("表格插入行：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false; r.s错误 = "插入行失败：" + ex.Message;
+                DpCostLog.写("表格插入行失败：" + r.s错误);
+                return r;
+            }
+        }
+
+        public Dp表格写回结果 插入列(int i索引, int i参考列, bool b之后)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s错误;
+            ITableAnnotation o表 = 取可编辑表(i索引, out s错误);
+            if (o表 == null) { r.s错误 = s错误; return r; }
+            try
+            {
+                int i列 = o表.ColumnCount;
+                if (i列 <= 0) { r.s错误 = "当前表格没有列，无法插入列。"; return r; }
+                int i参考 = Math.Max(0, Math.Min(i参考列, i列 - 1));
+                int i位置;
+                int i下标;
+                if (b之后)
+                {
+                    if (i参考 >= i列 - 1) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_Last; i下标 = 0; }
+                    else { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_After; i下标 = i参考; }
+                }
+                else
+                {
+                    if (i参考 <= 0) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_First; i下标 = 0; }
+                    else { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_Before; i下标 = i参考; }
+                }
+                bool b成 = o表.InsertColumn2(i位置, i下标, "新列", (int)swInsertTableColumnWidthStyle_e.swInsertColumn_DefaultWidth);
+                if (!b成) { r.s错误 = "SolidWorks 拒绝插入列。"; return r; }
+                int i新列 = o表.ColumnCount;
+                if (i新列 != i列 + 1) { r.s错误 = "插入列后列数未按预期增加（" + i列 + " → " + i新列 + "）。"; return r; }
+                try { if (o应用 != null) (o应用.ActiveDoc as IModelDoc2).ForceRebuild3(false); } catch { }
+                r.b成功 = true; r.i修改数 = 1;
+                r.s摘要 = "已插入 1 列（第 " + (i参考 + 1) + " 列" + (b之后 ? "右侧" : "左侧") + "）；不自动保存。";
+                DpCostLog.写("表格插入列：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false; r.s错误 = "插入列失败：" + ex.Message;
+                DpCostLog.写("表格插入列失败：" + r.s错误);
+                return r;
+            }
+        }
+
+        public Dp表格写回结果 合并单元格(int i索引, int i起始行, int i结束行, int i起始列, int i结束列)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s错误;
+            if (!DpTableCore.校验合并区域(i起始行, i结束行, i起始列, i结束列, out s错误)) { r.s错误 = s错误; return r; }
+            ITableAnnotation o表 = 取可编辑表(i索引, out s错误);
+            if (o表 == null) { r.s错误 = s错误; return r; }
+            try
+            {
+                if (i起始行 > i结束行) { int t = i起始行; i起始行 = i结束行; i结束行 = t; }
+                if (i起始列 > i结束列) { int t = i起始列; i起始列 = i结束列; i结束列 = t; }
+                int i行 = o表.RowCount; int i列 = o表.ColumnCount;
+                if (i结束行 >= i行 || i结束列 >= i列) { r.s错误 = "合并区域超出表格行列范围。"; return r; }
+                bool b成 = o表.MergeCells(i起始行, i起始列, i结束行, i结束列);
+                if (!b成) { r.s错误 = "SolidWorks 拒绝合并所选区域（区域可能包含已合并单元格或表头限制）。"; return r; }
+                int i合并行 = -1, i合并列 = -1;
+                try { o表.IsCellMerged(i起始行, i起始列, ref i合并行, ref i合并列); } catch { }
+                try { if (o应用 != null) (o应用.ActiveDoc as IModelDoc2).ForceRebuild3(false); } catch { }
+                r.b成功 = true; r.i修改数 = 1;
+                r.s摘要 = "已合并单元格（第 " + (i起始行 + 1) + "～" + (i结束行 + 1) + " 行，第 " + (i起始列 + 1) + "～" + (i结束列 + 1) + " 列）；不自动保存。";
+                DpCostLog.写("表格合并单元格：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false; r.s错误 = "合并单元格失败：" + ex.Message;
+                DpCostLog.写("表格合并单元格失败：" + r.s错误);
+                return r;
+            }
+        }
+
+        public Dp表格写回结果 拆分单元格(int i索引, int i行, int i列)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s错误;
+            ITableAnnotation o表 = 取可编辑表(i索引, out s错误);
+            if (o表 == null) { r.s错误 = s错误; return r; }
+            try
+            {
+                int i行数 = o表.RowCount; int i列数 = o表.ColumnCount;
+                if (i行 < 0 || i行 >= i行数 || i列 < 0 || i列 >= i列数) { r.s错误 = "取消合并的单元格超出表格范围。"; return r; }
+                bool b成 = o表.UnmergeCells(i行, i列);
+                if (!b成) { r.s错误 = "所选单元格未合并，或 SolidWorks 拒绝取消合并。"; return r; }
+                try { if (o应用 != null) (o应用.ActiveDoc as IModelDoc2).ForceRebuild3(false); } catch { }
+                r.b成功 = true; r.i修改数 = 1;
+                r.s摘要 = "已取消合并（第 " + (i行 + 1) + " 行第 " + (i列 + 1) + " 列）；不自动保存。";
+                DpCostLog.写("表格拆分单元格：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false; r.s错误 = "取消合并失败：" + ex.Message;
+                DpCostLog.写("表格取消合并失败：" + r.s错误);
+                return r;
+            }
+        }
+
+        ITableAnnotation 取可编辑表(int i索引, out string s错误)
+        {
+            s错误 = "";
+            if (i索引 < 0 || i索引 >= l表.Count)
+            {
+                s错误 = "找不到指定的表格，请点击「刷新列表」重新读取。";
+                return null;
+            }
+            ITableAnnotation o表 = l表[i索引];
+            int i类型 = -1;
+            try { i类型 = o表.Type; } catch { }
+            if (!DpTableCore.可批量编辑(i类型))
+            {
+                s错误 = "当前表格为自动生成表格（" + DpTableCore.类型名(i类型) + "），只读，仅支持一键整理格式。";
+                return null;
+            }
+            return o表;
+        }
+
         IModelDoc2 取当前工程图(out string s错误)
         {
             s错误 = "";

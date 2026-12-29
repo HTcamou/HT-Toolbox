@@ -1397,9 +1397,31 @@ namespace DpCostSw
             真("表格 整理后摘要显示", 取文本(根, "FormatSummaryText").Contains("末列宽 35 mm")
                 && 取文本(根, "FooterStatusText").Contains("已整理格式"));
 
+            // 结构操作：插行、插列、单格合并拦截
+            try { 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[1]); } catch { }
+            点按钮(根, "InsertRowBelowButton");
+            真("表格 下方插入行", 宿主.i插入行次数 == 1 && 格.Items.Count == 4
+                && 取文本(根, "FooterStatusText").Contains("已插入 1 行")
+                && 取文本(根, "GridHintText").Contains("4 行 × 4 列"));
+            try { 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[1]); } catch { }
+            点按钮(根, "InsertColRightButton");
+            真("表格 右侧插入列", 宿主.i插入列次数 == 1 && 格.Columns.Count == 5
+                && 取文本(根, "FooterStatusText").Contains("已插入 1 列")
+                && 取文本(根, "GridHintText").Contains("4 行 × 5 列"));
+            try { 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[1]); } catch { }
+            if (格.SelectedCells != null) 格.SelectedCells.Clear();
+            try { 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[1]); } catch { }
+            点按钮(根, "MergeCellsButton");
+            真("表格 合并单格被拦截", 宿主.i合并次数 == 0
+                && 取文本(根, "FooterStatusText").Contains("至少选择两个单元格"));
+            Button 上插 = 根.FindName("InsertRowAboveButton") as Button;
+            Button 合并 = 根.FindName("MergeCellsButton") as Button;
+            真("表格 普通表结构按钮可用", 上插 != null && 上插.IsEnabled && 合并 != null && 合并.IsEnabled);
+
             // 切换材料明细表：只读但可一键整理格式
             表选择.SelectedIndex = 1;
             真("表格 BOM只读", 格.IsReadOnly && !应用.IsEnabled);
+            真("表格 BOM结构按钮禁用", 上插 != null && !上插.IsEnabled && 合并 != null && !合并.IsEnabled);
             真("表格 BOM可整理", 整理.IsEnabled && 取文本(根, "GridHintText").Contains("只读"));
             ((TextBox)根.FindName("RowHeightBox")).Text = "";
             ((TextBox)根.FindName("ColWidthBox")).Text = "18";
@@ -1919,6 +1941,7 @@ namespace DpCostSw
         {
             public List<Dp表格数据> l表 = new List<Dp表格数据>();
             public int i写回次数 = 0, i整理次数 = 0, i最后格式索引 = -1;
+            public int i插入行次数 = 0, i插入列次数 = 0, i合并次数 = 0, i拆分次数 = 0;
             public IList<Dp表格单元格修改> l最后修改;
             public Dp表格格式选项 o最后格式;
             public string s文档名 = "DP装配体.SLDDRW";
@@ -2005,6 +2028,54 @@ namespace DpCostSw
                 return r;
             }
 
+            public Dp表格写回结果 插入行(int i索引, int i参考行, bool b之后)
+            {
+                i插入行次数++;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                if (!表.信息.b可批量编辑) { r.s错误 = "只读表格"; return r; }
+                int 位置 = Math.Max(0, Math.Min(i参考行 + (b之后 ? 1 : 0), 表.行数));
+                List<string> 新行 = new List<string>(); List<bool> 新编 = new List<bool>();
+                for (int c = 0; c < 表.列数; c++) { 新行.Add(""); 新编.Add(true); }
+                表.l文本.Insert(位置, 新行); 表.l可编辑.Insert(位置, 新编);
+                表.l行高mm.Insert(位置, 表.l行高mm.Count > 0 ? 表.l行高mm[0] : 6);
+                表.l锁定行高.Insert(位置, false);
+                r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已插入 1 行（模拟）；不自动保存。";
+                return r;
+            }
+
+            public Dp表格写回结果 插入列(int i索引, int i参考列, bool b之后)
+            {
+                i插入列次数++;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                if (!表.信息.b可批量编辑) { r.s错误 = "只读表格"; return r; }
+                int 位置 = Math.Max(0, Math.Min(i参考列 + (b之后 ? 1 : 0), 表.列数));
+                for (int rr = 0; rr < 表.行数; rr++) { 表.l文本[rr].Insert(位置, "新列"); 表.l可编辑[rr].Insert(位置, rr > 0); }
+                表.l列宽mm.Insert(位置, 20); 表.l锁定列宽.Insert(位置, false);
+                r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已插入 1 列（模拟）；不自动保存。";
+                return r;
+            }
+
+            public Dp表格写回结果 合并单元格(int i索引, int i起始行, int i结束行, int i起始列, int i结束列)
+            {
+                i合并次数++;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                string s错;
+                if (!DpTableCore.校验合并区域(i起始行, i结束行, i起始列, i结束列, out s错)) { r.s错误 = s错; return r; }
+                r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已合并单元格（模拟）；不自动保存。";
+                return r;
+            }
+
+            public Dp表格写回结果 拆分单元格(int i索引, int i行, int i列)
+            {
+                i拆分次数++;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已取消合并（模拟）；不自动保存。";
+                return r;
+            }
             public Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项)
             {
                 i整理次数++;
