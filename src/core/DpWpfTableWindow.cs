@@ -17,8 +17,8 @@ using System.Xml;
 
 namespace DpCostSw
 {
-    // 工程图表格批量编辑窗口：列出当前工程图里的表格，普通表格可在 Excel 式网格中批量编辑并写回，
-    // 普通表格/材料明细表支持一键整理行高列宽、锁定行列并统一对齐；不自动保存图纸。
+    // 工程图表格批量编辑窗口：所有文本修改、插行/插列、合并/取消合并、格式整理都先在本地工作数据中完成，
+    // 只有点击「应用到表格」才一次性写回 SolidWorks 并刷新一次；合并单元格用覆盖层按合并范围绘制显示。
     public sealed class DpWpfTableWindow : IDisposable
     {
         static Brush 冻结刷(byte r, byte g, byte b)
@@ -30,10 +30,13 @@ namespace DpCostSw
         static readonly Brush 刷错误 = 冻结刷(0xC9, 0x3E, 0x3E);
         static readonly Brush 刷普通 = 冻结刷(0x7C, 0x8D, 0xA3);
         static readonly Brush 刷成功 = 冻结刷(0x2A, 0x8A, 0x4B);
+        static readonly Brush 刷合并边 = 冻结刷(0xA9, 0xC2, 0xDF);
+        static readonly Brush 刷文字 = 冻结刷(0x34, 0x4A, 0x66);
 
         readonly Dp表格宿主 o宿主;
         readonly Window 窗;
-        readonly Grid 根;
+        readonly Grid 根, GridHost;
+        readonly Canvas MergedOverlay;
         readonly TextBlock DocTitleText, TableInfoText, GridHintText, FooterStatusText, FormatSummaryText;
         readonly ComboBox TableCombo;
         readonly Button RefreshButton, ReplaceButton, PasteButton, RevertButton, FormatButton, ApplyButton, CloseButton,
@@ -49,8 +52,14 @@ namespace DpCostSw
         Dp表格数据 o原始数据;
         Dp表格数据 o工作数据;
         DataTable o表;
+        readonly List<Dp表格插入操作> l待插入 = new List<Dp表格插入操作>();
+        List<Dp表格合并区域> l初始合并 = new List<Dp表格合并区域>();
+        Dp表格格式选项 o待应用格式;
         bool b初始化中 = true;
         bool b执行中 = false;
+        bool b编辑中 = false;
+        const double 默认列宽 = 120;
+        const double 默认行高 = 30;
 
         public DpWpfTableWindow(Dp表格宿主 o宿主)
         {
@@ -60,6 +69,8 @@ namespace DpCostSw
             this.o宿主 = o宿主;
 
             根 = 加载界面();
+            GridHost = 查找<Grid>("GridHost");
+            MergedOverlay = 查找<Canvas>("MergedOverlay");
             DocTitleText = 查找<TextBlock>("DocTitleText");
             TableInfoText = 查找<TextBlock>("TableInfoText");
             GridHintText = 查找<TextBlock>("GridHintText");
@@ -128,7 +139,7 @@ namespace DpCostSw
             MinButton.Click += delegate { 窗.WindowState = WindowState.Minimized; };
             WinCloseButton.Click += delegate { 窗.Close(); };
             CloseButton.Click += delegate { 窗.Close(); };
-            RefreshButton.Click += delegate { 刷新清单(true); };
+            RefreshButton.Click += delegate { 刷新清单(false); };
             ReplaceButton.Click += delegate { 执行查找替换(); };
             PasteButton.Click += delegate { 粘贴剪贴板(); };
             RevertButton.Click += delegate { 重新载入当前表(true); };
@@ -155,7 +166,13 @@ namespace DpCostSw
                 }
                 int r = e.Row == null ? -1 : e.Row.GetIndex();
                 int c = e.Column == null ? -1 : TableGrid.Columns.IndexOf(e.Column);
-                if (r < 0 || c < 0 || !o工作数据.可编辑(r, c)) e.Cancel = true;
+                if (r < 0 || c < 0 || !o工作数据.可编辑(r, c))
+                {
+                    e.Cancel = true;
+                    return;
+                }
+                b编辑中 = true;
+                更新合并显示();
             };
             TableGrid.CellEditEnding += delegate
             {
@@ -163,12 +180,16 @@ namespace DpCostSw
                 {
                     try
                     {
-                        if (b执行中 || b初始化中) return;
                         if (TableGrid.CommitEdit(DataGridEditingUnit.Cell, true)) TableGrid.CommitEdit(DataGridEditingUnit.Row, true);
-                        同步网格到工作数据();
-                        更新网格提示();
+                        b编辑中 = false;
+                        if (!b执行中 && !b初始化中)
+                        {
+                            同步网格到工作数据();
+                            更新网格提示();
+                        }
+                        更新合并显示();
                     }
-                    catch { }
+                    catch { b编辑中 = false; }
                 }), DispatcherPriority.Background);
             };
             TableGrid.PreviewKeyDown += delegate(object o发送者, KeyEventArgs e)
@@ -183,6 +204,12 @@ namespace DpCostSw
             {
                 try { e.Row.Header = (e.Row.GetIndex() + 1).ToString(); } catch { }
             };
+            TableGrid.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(delegate(object o发送者, ScrollChangedEventArgs e)
+            {
+                更新合并显示();
+            }));
+            GridHost.SizeChanged += delegate { 更新合并显示(); };
+            TableGrid.Loaded += delegate { 更新合并显示(); };
 
             窗.Loaded += delegate
             {
@@ -244,6 +271,22 @@ namespace DpCostSw
             FooterStatusText.ToolTip = s ?? "";
         }
 
+        static List<Dp表格合并区域> 克隆合并(List<Dp表格合并区域> l)
+        {
+            List<Dp表格合并区域> 新 = new List<Dp表格合并区域>();
+            if (l != null) for (int i = 0; i < l.Count; i++) if (l[i] != null) 新.Add(l[i].克隆());
+            return 新;
+        }
+
+        void 重置待应用()
+        {
+            l待插入.Clear();
+            l初始合并 = o原始数据 == null ? new List<Dp表格合并区域>() : 克隆合并(o原始数据.l合并);
+            o待应用格式 = null;
+            b编辑中 = false;
+            FormatSummaryText.Text = "";
+        }
+
         void 刷新清单(bool 自动选表)
         {
             if (b执行中) return;
@@ -257,8 +300,10 @@ namespace DpCostSw
                 o原始数据 = null;
                 o工作数据 = null;
                 o表 = null;
+                重置待应用();
                 TableGrid.ItemsSource = null;
                 TableGrid.Columns.Clear();
+                MergedOverlay.Children.Clear();
                 if (o清单 == null) o清单 = new Dp表格清单();
                 string s文档 = string.IsNullOrEmpty(o清单.s文档名) ? "工程图表格" : o清单.s文档名;
                 DocTitleText.Text = s文档;
@@ -267,6 +312,7 @@ namespace DpCostSw
                 {
                     TableInfoText.Text = "";
                     GridHintText.Text = "";
+                    TableCombo.IsEnabled = false;
                     禁用全部操作();
                     SetFormatInputsEnabled(false);
                     设页脚(string.IsNullOrEmpty(o清单.s错误) ? "未能读取当前工程图。" : o清单.s错误, true);
@@ -281,11 +327,13 @@ namespace DpCostSw
                 {
                     TableInfoText.Text = "当前工程图里没有找到表格。";
                     GridHintText.Text = "";
+                    TableCombo.IsEnabled = false;
                     禁用全部操作();
                     SetFormatInputsEnabled(false);
                     设页脚("当前工程图里没有找到表格。", true);
                     return;
                 }
+                TableCombo.IsEnabled = true;
                 int i选 = 自动选表 ? 0 : i旧;
                 if (自动选表)
                 {
@@ -300,7 +348,11 @@ namespace DpCostSw
                 b初始化中 = false;
             }
             int i当前 = TableCombo.SelectedIndex;
-            if (i当前 >= 0 && i当前 < l表.Count) 载入表格(i当前, true);
+            if (i当前 >= 0 && i当前 < l表.Count)
+            {
+                载入表格(i当前, true);
+                if (自动选表 == false) 设页脚("已刷新表格列表与当前表格（未应用的修改已撤销）。", false);
+            }
         }
 
         void 重新载入当前表(bool 提示)
@@ -317,8 +369,9 @@ namespace DpCostSw
             }
             o原始数据 = 读.数据;
             o工作数据 = DpTableCore.克隆(o原始数据);
+            重置待应用();
             绑定网格();
-            if (提示) 设页脚("已重新读取当前表格，未应用的修改已撤销。", false);
+            if (提示) 设页脚("已重新读取当前表格，未应用的修改、插行插列与合并均已撤销。", false);
         }
 
         void 载入表格(int i列表, bool 显示状态)
@@ -334,8 +387,10 @@ namespace DpCostSw
                 o原始数据 = null;
                 o工作数据 = null;
                 o表 = null;
+                重置待应用();
                 TableGrid.ItemsSource = null;
                 TableGrid.Columns.Clear();
+                MergedOverlay.Children.Clear();
                 禁用全部操作();
                 SetFormatInputsEnabled(false);
                 设页脚(s, true);
@@ -343,19 +398,22 @@ namespace DpCostSw
             }
             o原始数据 = 读.数据;
             o工作数据 = DpTableCore.克隆(o原始数据);
+            重置待应用();
             绑定网格();
             if (显示状态)
                 设页脚("已读取「" + 信息.s名称 + "」；" + (表可编辑(信息)
-                    ? "可编辑单元格，修改后点击「应用到表格」。"
+                    ? "所有修改先暂存在本窗口，点击「应用到表格」后一次性写回 SolidWorks。"
                     : "自动生成表格只读，仅支持「一键整理格式」。"), false);
         }
 
         void 绑定网格()
         {
+            b编辑中 = false;
             if (o工作数据 == null)
             {
                 TableGrid.ItemsSource = null;
                 TableGrid.Columns.Clear();
+                MergedOverlay.Children.Clear();
                 return;
             }
             int i行 = o工作数据.行数;
@@ -365,7 +423,7 @@ namespace DpCostSw
             for (int r = 0; r < i行; r++)
             {
                 DataRow 行 = o表.NewRow();
-                for (int c = 0; c < i列; c++) 行["C" + c] = o工作数据.文本(r, c);
+                for (int c = 0; c < i列; c++) 行["C" + c] = 显示文本(r, c);
                 o表.Rows.Add(行);
             }
             TableGrid.Columns.Clear();
@@ -373,7 +431,7 @@ namespace DpCostSw
             {
                 DataGridTextColumn 列 = new DataGridTextColumn();
                 列.Header = "列 " + (c + 1);
-                列.Width = new DataGridLength(120);
+                列.Width = new DataGridLength(默认列宽);
                 列.MinWidth = 54;
                 Binding 绑 = new Binding("[" + "C" + c + "]");
                 绑.Mode = BindingMode.TwoWay;
@@ -394,6 +452,15 @@ namespace DpCostSw
             设置结构按钮可用(b编);
             SetFormatInputsEnabled(表可整理格式(o工作数据.信息));
             更新网格提示();
+            try { 窗.Dispatcher.BeginInvoke(new Action(更新合并显示), DispatcherPriority.Loaded); } catch { }
+        }
+
+        string 显示文本(int r, int c)
+        {
+            if (o工作数据 == null) return "";
+            Dp表格合并区域 区 = DpTableCore.取合并区域(o工作数据, r, c);
+            if (区 != null && (r != 区.i起始行 || c != 区.i起始列)) return "";
+            return o工作数据.文本(r, c);
         }
 
         void SetFormatInputsEnabled(bool b可用)
@@ -419,7 +486,6 @@ namespace DpCostSw
             FormatButton.IsEnabled = false;
             ApplyButton.IsEnabled = false;
             设置结构按钮可用(false);
-            TableCombo.IsEnabled = l表.Count > 0;
         }
 
         void 设置结构按钮可用(bool b可用)
@@ -431,6 +497,28 @@ namespace DpCostSw
             MergeCellsButton.IsEnabled = b可用 && !b执行中;
             UnmergeCellsButton.IsEnabled = b可用 && !b执行中;
         }
+
+        static bool 合并列表相同(List<Dp表格合并区域> a, List<Dp表格合并区域> b)
+        {
+            if (a == null) a = new List<Dp表格合并区域>();
+            if (b == null) b = new List<Dp表格合并区域>();
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+                if (!DpTableCore.包含合并区域(b, a[i])) return false;
+            return true;
+        }
+
+        bool 有待应用修改()
+        {
+            if (o原始数据 == null || o工作数据 == null) return false;
+            if (l待插入.Count > 0) return true;
+            if (o待应用格式 != null) return true;
+            if (o原始数据.行数 != o工作数据.行数 || o原始数据.列数 != o工作数据.列数) return true;
+            if (!合并列表相同(l初始合并, o工作数据.l合并)) return true;
+            if (!合并列表相同(o原始数据.l合并, o工作数据.l合并)) return true;
+            return DpTableCore.统计差异(o原始数据, o工作数据) > 0;
+        }
+
         void 更新网格提示()
         {
             if (o工作数据 == null)
@@ -442,11 +530,104 @@ namespace DpCostSw
             if (!表可编辑(o工作数据.信息)) s += " · 只读（自动生成）";
             else
             {
-                int n = DpTableCore.统计差异(o原始数据, o工作数据);
-                s += n > 0 ? " · 已修改 " + n + " 格（未写回）" : " · 未修改";
+                int i格式 = o待应用格式 == null ? 0 : 1;
+                bool b待 = 有待应用修改();
+                if (b待)
+                {
+                    List<string> l = new List<string>();
+                    int n格 = (o原始数据 != null && o原始数据.行数 == o工作数据.行数 && o原始数据.列数 == o工作数据.列数)
+                        ? DpTableCore.统计差异(o原始数据, o工作数据) : 0;
+                    int i插行 = 0, i插列 = 0;
+                    for (int i = 0; i < l待插入.Count; i++) { if (l待插入[i].b列) i插列++; else i插行++; }
+                    int i合并差 = 0;
+                    for (int i = 0; i < o工作数据.l合并.Count; i++)
+                        if (!DpTableCore.包含合并区域(l初始合并, o工作数据.l合并[i])) i合并差++;
+                    for (int i = 0; i < l初始合并.Count; i++)
+                        if (!DpTableCore.包含合并区域(o工作数据.l合并, l初始合并[i])) i合并差++;
+                    if (n格 > 0) l.Add(n格 + " 格文本");
+                    if (i插行 > 0) l.Add("插入 " + i插行 + " 行");
+                    if (i插列 > 0) l.Add("插入 " + i插列 + " 列");
+                    if (i合并差 > 0) l.Add("合并变更 " + i合并差 + " 处");
+                    if (i格式 > 0) l.Add("待整理格式");
+                    if (l.Count == 0) l.Add("待应用");
+                    s += " · 待应用（" + string.Join("、", l.ToArray()) + "）";
+                }
+                else s += " · 未修改";
             }
             GridHintText.Text = s;
             GridHintText.ToolTip = s;
+        }
+
+        void 更新合并显示()
+        {
+            if (MergedOverlay == null) return;
+            MergedOverlay.Children.Clear();
+            if (o工作数据 == null || b编辑中 || TableGrid.Columns.Count == 0)
+            {
+                MergedOverlay.Visibility = Visibility.Collapsed;
+                return;
+            }
+            MergedOverlay.Visibility = Visibility.Visible;
+            if (o工作数据.l合并 == null || o工作数据.l合并.Count == 0) return;
+            double hOff = 0, vOff = 0;
+            try
+            {
+                ScrollViewer sv = 找子<ScrollViewer>(TableGrid);
+                if (sv != null) { hOff = sv.HorizontalOffset; vOff = sv.VerticalOffset; }
+            }
+            catch { }
+            double[] a宽 = new double[TableGrid.Columns.Count];
+            for (int c = 0; c < a宽.Length; c++)
+            {
+                double w = 0;
+                try { w = TableGrid.Columns[c].ActualWidth; } catch { }
+                a宽[c] = w > 1 ? w : 默认列宽;
+            }
+            for (int i = 0; i < o工作数据.l合并.Count; i++)
+            {
+                Dp表格合并区域 区 = o工作数据.l合并[i];
+                if (区 == null) continue;
+                int r1 = Math.Max(0, 区.i起始行), r2 = Math.Min(o工作数据.行数 - 1, 区.i结束行);
+                int c1 = Math.Max(0, 区.i起始列), c2 = Math.Min(o工作数据.列数 - 1, 区.i结束列);
+                if (r2 <= r1 || c2 <= c1) continue;
+                double x = 0, w总 = 0;
+                for (int c = 0; c < c1 && c < a宽.Length; c++) x += a宽[c];
+                for (int c = c1; c <= c2 && c < a宽.Length; c++) w总 += a宽[c];
+                double y = r1 * 默认行高, h总 = (r2 - r1 + 1) * 默认行高;
+                Border bd = new Border();
+                bd.Background = Brushes.White;
+                bd.BorderBrush = 刷合并边;
+                bd.BorderThickness = new Thickness(1);
+                bd.Width = w总;
+                bd.Height = h总;
+                TextBlock tb = new TextBlock();
+                tb.Text = o工作数据.文本(r1, c1) ?? "";
+                tb.FontFamily = new FontFamily("Microsoft YaHei UI");
+                tb.FontSize = 12;
+                tb.Foreground = 刷文字;
+                tb.TextTrimming = TextTrimming.CharacterEllipsis;
+                tb.VerticalAlignment = VerticalAlignment.Center;
+                tb.Margin = new Thickness(7, 0, 4, 0);
+                bd.Child = tb;
+                Canvas.SetLeft(bd, x - hOff);
+                Canvas.SetTop(bd, y - vOff);
+                MergedOverlay.Children.Add(bd);
+            }
+        }
+
+        static T 找子<T>(DependencyObject o) where T : DependencyObject
+        {
+            if (o == null) return null;
+            int n = VisualTreeHelper.GetChildrenCount(o);
+            for (int i = 0; i < n; i++)
+            {
+                DependencyObject 子 = VisualTreeHelper.GetChild(o, i);
+                T t = 子 as T;
+                if (t != null) return t;
+                T 深 = 找子<T>(子);
+                if (深 != null) return 深;
+            }
+            return null;
         }
 
         bool 提交网格编辑()
@@ -470,6 +651,7 @@ namespace DpCostSw
             {
                 for (int c = 0; c < o工作数据.列数; c++)
                 {
+                    if (!o工作数据.可编辑(r, c)) continue;
                     object o值 = o表.Rows[r]["C" + c];
                     o工作数据.设文本(r, c, o值 == null ? "" : o值.ToString());
                 }
@@ -481,8 +663,9 @@ namespace DpCostSw
             if (o工作数据 == null || o表 == null) return;
             for (int r = 0; r < o工作数据.行数 && r < o表.Rows.Count; r++)
                 for (int c = 0; c < o工作数据.列数; c++)
-                    o表.Rows[r]["C" + c] = o工作数据.文本(r, c);
+                    o表.Rows[r]["C" + c] = 显示文本(r, c);
             更新网格提示();
+            更新合并显示();
         }
 
         void 执行查找替换()
@@ -499,7 +682,7 @@ namespace DpCostSw
             }
             int n = DpTableCore.应用查找替换(o工作数据, s查找, ReplaceBox.Text ?? "", CaseCheckBox.IsChecked == true);
             同步工作数据到网格();
-            if (n > 0) 设页脚("已替换 " + n + " 个单元格，核对后点击「应用到表格」。", false, true);
+            if (n > 0) 设页脚("已在本地替换 " + n + " 个单元格，核对后点击「应用到表格」一次性写回。", false, true);
             else 设页脚("没有匹配的可编辑单元格。", false);
         }
 
@@ -594,6 +777,7 @@ namespace DpCostSw
             s += "；核对后点击「应用到表格」。";
             设页脚(s, false, n > 0);
         }
+
         bool 解析尺寸(TextBox 框, string 名称, out bool b已设, out double n毫米, out string s错误)
         {
             b已设 = false;
@@ -638,75 +822,34 @@ namespace DpCostSw
             }
             string s错误;
             Dp表格格式选项 选项 = 读取格式选项(out s错误);
-            FormatSummaryText.Text = 选项 == null ? (s错误 ?? "") : DpTableCore.格式摘要(选项);
             if (选项 == null)
             {
+                FormatSummaryText.Text = s错误 ?? "";
                 设页脚(string.IsNullOrEmpty(s错误) ? "格式参数无效。" : s错误, true);
                 return;
             }
-            int i表索引 = o工作数据.信息.i索引;
-            b执行中 = true;
-            SetFormatInputsEnabled(false);
-            设置结构按钮可用(false);
-            ApplyButton.IsEnabled = false;
-            RefreshButton.IsEnabled = false;
-            设页脚("正在整理格式，请稍候…", false);
-            try
-            {
-                提交网格编辑();
-                同步网格到工作数据();
-                Dp表格写回结果 结 = o宿主.整理格式(i表索引, 选项);
-                if (结 == null)
-                {
-                    设页脚("整理格式失败：宿主没有返回结果。", true);
-                    return;
-                }
-                if (结.b成功)
-                {
-                    重新载入当前表(false);
-                    FormatSummaryText.Text = 结.s摘要;
-                    设页脚(结.s摘要, false, true);
-                }
-                else
-                {
-                    设页脚(string.IsNullOrEmpty(结.s错误) ? "整理格式失败。" : 结.s错误, true);
-                }
-            }
-            catch (Exception ex)
-            {
-                设页脚("整理格式异常：" + ex.Message, true);
-            }
-            finally
-            {
-                b执行中 = false;
-                RefreshButton.IsEnabled = true;
-                if (o工作数据 != null) SetFormatInputsEnabled(表可整理格式(o工作数据.信息));
-                if (o工作数据 != null)
-                {
-                    bool b编2 = 表可编辑(o工作数据.信息);
-                    ApplyButton.IsEnabled = b编2;
-                    设置结构按钮可用(b编2);
-                }
-            }
+            o待应用格式 = 选项;
+            string s摘 = DpTableCore.格式摘要(选项);
+            FormatSummaryText.Text = "待应用：" + s摘;
+            ApplyButton.IsEnabled = 可应用();
+            更新网格提示();
+            设页脚("格式整理已加入待应用：" + s摘 + "；点击「应用到表格」后与其他修改一次性写回，不自动保存。", false);
         }
 
-        void 应用修改()
+        bool 可应用()
         {
-            if (b执行中 || o工作数据 == null) return;
-            if (!表可编辑(o工作数据.信息))
-            {
-                设页脚("当前表格为只读（自动生成），不能批量写回。", true);
-                return;
-            }
-            提交网格编辑();
-            同步网格到工作数据();
-            List<Dp表格单元格修改> l改 = DpTableCore.收集修改(o原始数据, o工作数据);
-            if (l改.Count == 0)
-            {
-                设页脚("没有需要写回的修改。", false);
-                return;
-            }
-            int i表索引 = o工作数据.信息.i索引;
+            if (o工作数据 == null) return false;
+            if (表可编辑(o工作数据.信息)) return true;
+            return 表可整理格式(o工作数据.信息) && o待应用格式 != null;
+        }
+
+        int 取当前表索引()
+        {
+            return o工作数据 == null ? -1 : o工作数据.信息.i索引;
+        }
+
+        void 开始执行态(string s提示)
+        {
             b执行中 = true;
             ApplyButton.IsEnabled = false;
             FormatButton.IsEnabled = false;
@@ -714,49 +857,21 @@ namespace DpCostSw
             ReplaceButton.IsEnabled = false;
             PasteButton.IsEnabled = false;
             设置结构按钮可用(false);
-            设页脚("正在写回表格，请稍候…", false);
-            try
-            {
-                Dp表格写回结果 结 = o宿主.写回修改(i表索引, l改);
-                if (结 == null)
-                {
-                    设页脚("写回失败：宿主没有返回结果。", true);
-                    return;
-                }
-                if (结.b成功)
-                {
-                    for (int r = 0; r < o原始数据.行数; r++)
-                        for (int c = 0; c < o原始数据.列数; c++)
-                            o原始数据.设文本(r, c, o工作数据.文本(r, c));
-                    更新网格提示();
-                    设页脚(string.IsNullOrEmpty(结.s摘要) ? "已写回 " + l改.Count + " 个单元格（不自动保存）。" : 结.s摘要, false, true);
-                }
-                else
-                {
-                    设页脚(string.IsNullOrEmpty(结.s错误) ? "写回表格失败。" : 结.s错误, true);
-                }
-            }
-            catch (Exception ex)
-            {
-                设页脚("写回表格异常：" + ex.Message, true);
-            }
-            finally
-            {
-                b执行中 = false;
-                RefreshButton.IsEnabled = true;
-                if (o工作数据 != null)
-                {
-                    bool b编 = 表可编辑(o工作数据.信息);
-                    FindBox.IsEnabled = b编;
-                    ReplaceBox.IsEnabled = b编;
-                    CaseCheckBox.IsEnabled = b编;
-                    ReplaceButton.IsEnabled = b编;
-                    PasteButton.IsEnabled = b编;
-                    ApplyButton.IsEnabled = b编;
-                    SetFormatInputsEnabled(表可整理格式(o工作数据.信息));
-                    设置结构按钮可用(b编);
-                }
-            }
+            SetFormatInputsEnabled(false);
+            设页脚(s提示, false);
+        }
+
+        void 恢复编辑状态()
+        {
+            b执行中 = false;
+            RefreshButton.IsEnabled = true;
+            if (o工作数据 == null) return;
+            bool b编 = 表可编辑(o工作数据.信息);
+            FindBox.IsEnabled = b编; ReplaceBox.IsEnabled = b编; CaseCheckBox.IsEnabled = b编;
+            ReplaceButton.IsEnabled = b编; PasteButton.IsEnabled = b编; ApplyButton.IsEnabled = 可应用();
+            RevertButton.IsEnabled = true;
+            设置结构按钮可用(b编);
+            SetFormatInputsEnabled(表可整理格式(o工作数据.信息));
         }
 
         bool 取选择范围(out int i最小行, out int i最小列, out int i最大行, out int i最大列)
@@ -797,82 +912,36 @@ namespace DpCostSw
             return b有;
         }
 
-        bool 准备结构操作()
-        {
-            提交网格编辑();
-            同步网格到工作数据();
-            if (o原始数据 == null || o工作数据 == null) return false;
-            List<Dp表格单元格修改> l改 = DpTableCore.收集修改(o原始数据, o工作数据);
-            if (l改.Count == 0) return true;
-            Dp表格写回结果 结 = o宿主.写回修改(o工作数据.信息.i索引, l改);
-            if (结 == null || !结.b成功)
-            {
-                设页脚(结 == null ? "结构操作前写回未保存修改失败。" : 结.s错误, true);
-                return false;
-            }
-            for (int r = 0; r < o原始数据.行数; r++)
-                for (int c = 0; c < o原始数据.列数; c++)
-                    o原始数据.设文本(r, c, o工作数据.文本(r, c));
-            更新网格提示();
-            return true;
-        }
-
-        void 执行结构操作(Dp表格写回结果 结)
-        {
-            if (结 == null)
-            {
-                设页脚("结构操作失败：宿主没有返回结果。", true);
-                return;
-            }
-            if (结.b成功)
-            {
-                b执行中 = false;
-                刷新清单(false);
-                设页脚(string.IsNullOrEmpty(结.s摘要) ? "结构操作完成。" : 结.s摘要, false, true);
-            }
-            else
-            {
-                设页脚(string.IsNullOrEmpty(结.s错误) ? "结构操作失败。" : 结.s错误, true);
-            }
-        }
-
-        void 恢复编辑按钮状态()
-        {
-            b执行中 = false;
-            RefreshButton.IsEnabled = true;
-            if (o工作数据 == null) return;
-            bool b编 = 表可编辑(o工作数据.信息);
-            FindBox.IsEnabled = b编; ReplaceBox.IsEnabled = b编; CaseCheckBox.IsEnabled = b编;
-            ReplaceButton.IsEnabled = b编; PasteButton.IsEnabled = b编; ApplyButton.IsEnabled = b编;
-            设置结构按钮可用(b编);
-            SetFormatInputsEnabled(表可整理格式(o工作数据.信息));
-        }
-
-        void 开始结构操作UI()
-        {
-            b执行中 = true;
-            设置结构按钮可用(false); ApplyButton.IsEnabled = false; FormatButton.IsEnabled = false; RefreshButton.IsEnabled = false;
-            ReplaceButton.IsEnabled = false; PasteButton.IsEnabled = false;
-        }
-
         void 插入行(bool b之后)
         {
             if (b执行中 || o工作数据 == null) return;
             if (!表可编辑(o工作数据.信息)) { 设页脚("当前表格为只读（自动生成），不能插入行。", true); return; }
             int r1, c1, r2, c2;
             if (!取选择范围(out r1, out c1, out r2, out c2)) { 设页脚("请先在表格中选中一行或一个单元格，再插入行。", true); return; }
-            int i表索引 = o工作数据.信息.i索引;
-            int i参考行 = b之后 ? r2 : r1;
-            开始结构操作UI();
-            设页脚("正在插入行，请稍候…", false);
-            try
+            提交网格编辑();
+            同步网格到工作数据();
+            int i位置 = Math.Max(0, Math.Min(b之后 ? r2 + 1 : r1, o工作数据.行数));
+            int i列 = o工作数据.列数;
+            List<string> l新文本 = new List<string>();
+            List<bool> l新编 = new List<bool>();
+            for (int c = 0; c < i列; c++) { l新文本.Add(""); l新编.Add(true); }
+            o工作数据.l文本.Insert(i位置, l新文本);
+            o工作数据.l可编辑.Insert(i位置, l新编);
+            double n高 = 6;
+            if (o工作数据.l行高mm.Count > 0)
             {
-                if (!准备结构操作()) return;
-                Dp表格写回结果 结 = o宿主.插入行(i表索引, i参考行, b之后);
-                执行结构操作(结);
+                int i源 = Math.Min(r1, o工作数据.l行高mm.Count - 1);
+                if (i源 >= 0) n高 = o工作数据.l行高mm[i源];
             }
-            catch (Exception ex) { 设页脚("插入行异常：" + ex.Message, true); }
-            finally { 恢复编辑按钮状态(); }
+            if (o工作数据.l行高mm.Count > i位置) o工作数据.l行高mm.Insert(i位置, n高); else o工作数据.l行高mm.Add(n高);
+            if (o工作数据.l锁定行高.Count > i位置) o工作数据.l锁定行高.Insert(i位置, false); else o工作数据.l锁定行高.Add(false);
+            DpTableCore.插入行后调整合并(o工作数据.l合并, i位置);
+            DpTableCore.插入行后调整合并(l初始合并, i位置);
+            Dp表格插入操作 op = new Dp表格插入操作();
+            op.b列 = false; op.i插入前索引 = i位置;
+            l待插入.Add(op);
+            绑定网格();
+            设页脚("已在本地插入 1 行（未应用，点击「应用到表格」后一次性写回）。", false);
         }
 
         void 插入列(bool b之后)
@@ -881,18 +950,24 @@ namespace DpCostSw
             if (!表可编辑(o工作数据.信息)) { 设页脚("当前表格为只读（自动生成），不能插入列。", true); return; }
             int r1, c1, r2, c2;
             if (!取选择范围(out r1, out c1, out r2, out c2)) { 设页脚("请先在表格中选中一列或一个单元格，再插入列。", true); return; }
-            int i表索引 = o工作数据.信息.i索引;
-            int i参考列 = b之后 ? c2 : c1;
-            开始结构操作UI();
-            设页脚("正在插入列，请稍候…", false);
-            try
+            提交网格编辑();
+            同步网格到工作数据();
+            int i位置 = Math.Max(0, Math.Min(b之后 ? c2 + 1 : c1, o工作数据.列数));
+            for (int r = 0; r < o工作数据.行数; r++)
             {
-                if (!准备结构操作()) return;
-                Dp表格写回结果 结 = o宿主.插入列(i表索引, i参考列, b之后);
-                执行结构操作(结);
+                o工作数据.l文本[r].Insert(i位置, "");
+                List<bool> l编 = o工作数据.l可编辑[r];
+                if (l编.Count > i位置) l编.Insert(i位置, true); else l编.Add(true);
             }
-            catch (Exception ex) { 设页脚("插入列异常：" + ex.Message, true); }
-            finally { 恢复编辑按钮状态(); }
+            if (o工作数据.l列宽mm.Count > i位置) o工作数据.l列宽mm.Insert(i位置, 20); else o工作数据.l列宽mm.Add(20);
+            if (o工作数据.l锁定列宽.Count > i位置) o工作数据.l锁定列宽.Insert(i位置, false); else o工作数据.l锁定列宽.Add(false);
+            DpTableCore.插入列后调整合并(o工作数据.l合并, i位置);
+            DpTableCore.插入列后调整合并(l初始合并, i位置);
+            Dp表格插入操作 op = new Dp表格插入操作();
+            op.b列 = true; op.i插入前索引 = i位置;
+            l待插入.Add(op);
+            绑定网格();
+            设页脚("已在本地插入 1 列（未应用，点击「应用到表格」后一次性写回）。", false);
         }
 
         void 合并选中单元格()
@@ -901,19 +976,13 @@ namespace DpCostSw
             if (!表可编辑(o工作数据.信息)) { 设页脚("当前表格为只读（自动生成），不能合并单元格。", true); return; }
             int r1, c1, r2, c2;
             if (!取选择范围(out r1, out c1, out r2, out c2)) { 设页脚("请先在表格中选中要合并的单元格区域，再点击合并。", true); return; }
+            提交网格编辑();
+            同步网格到工作数据();
             string s错误;
-            if (!DpTableCore.校验合并区域(r1, r2, c1, c2, out s错误)) { 设页脚(s错误, true); return; }
-            int i表索引 = o工作数据.信息.i索引;
-            开始结构操作UI();
-            设页脚("正在合并单元格，请稍候…", false);
-            try
-            {
-                if (!准备结构操作()) return;
-                Dp表格写回结果 结 = o宿主.合并单元格(i表索引, r1, r2, c1, c2);
-                执行结构操作(结);
-            }
-            catch (Exception ex) { 设页脚("合并单元格异常：" + ex.Message, true); }
-            finally { 恢复编辑按钮状态(); }
+            if (!DpTableCore.本地合并区域(o工作数据, r1, r2, c1, c2, out s错误)) { 设页脚(s错误, true); return; }
+            绑定网格();
+            设页脚("已在本地合并单元格（第 " + (Math.Min(r1, r2) + 1) + "～" + (Math.Max(r1, r2) + 1) + " 行，第 "
+                + (Math.Min(c1, c2) + 1) + "～" + (Math.Max(c1, c2) + 1) + " 列）；未应用，点击「应用到表格」后一次性写回。", false);
         }
 
         void 取消合并单元格()
@@ -922,17 +991,109 @@ namespace DpCostSw
             if (!表可编辑(o工作数据.信息)) { 设页脚("当前表格为只读（自动生成），不能取消合并。", true); return; }
             int r1, c1, r2, c2;
             if (!取选择范围(out r1, out c1, out r2, out c2)) { 设页脚("请先在表格中选中已合并的单元格，再点击取消合并。", true); return; }
-            int i表索引 = o工作数据.信息.i索引;
-            开始结构操作UI();
-            设页脚("正在取消合并，请稍候…", false);
+            提交网格编辑();
+            同步网格到工作数据();
+            if (!DpTableCore.本地取消合并(o工作数据, r1, c1))
+            {
+                设页脚("所选单元格当前没有合并。", true);
+                return;
+            }
+            绑定网格();
+            设页脚("已在本地取消合并；未应用，点击「应用到表格」后一次性写回。", false);
+        }
+
+        void 应用修改()
+        {
+            if (b执行中 || o工作数据 == null) return;
+            bool b编 = 表可编辑(o工作数据.信息);
+            if (!b编 && (o待应用格式 == null || !表可整理格式(o工作数据.信息)))
+            {
+                设页脚("当前表格为只读（自动生成），仅支持「一键整理格式」后应用。", true);
+                return;
+            }
+            if (b编)
+            {
+                提交网格编辑();
+                同步网格到工作数据();
+            }
+            if (!有待应用修改())
+            {
+                设页脚("没有需要应用的修改。", false);
+                return;
+            }
+            int i索引 = 取当前表索引();
+            开始执行态("正在一次性应用到表格，请稍候…");
             try
             {
-                if (!准备结构操作()) return;
-                Dp表格写回结果 结 = o宿主.拆分单元格(i表索引, r1, c1);
-                执行结构操作(结);
+                List<string> l摘要 = new List<string>();
+                if (b编)
+                {
+                    int i插行 = 0, i插列 = 0;
+                    for (int i = 0; i < l待插入.Count; i++)
+                    {
+                        Dp表格插入操作 op = l待插入[i];
+                        Dp表格写回结果 结 = op.b列
+                            ? o宿主.插入列(i索引, op.i插入前索引, false)
+                            : o宿主.插入行(i索引, op.i插入前索引, false);
+                        if (结 == null || !结.b成功)
+                            throw new Exception(结 == null ? "宿主没有返回结果。" : 结.s错误);
+                        if (op.b列) i插列++; else i插行++;
+                    }
+                    if (i插行 > 0 || i插列 > 0)
+                    {
+                        string s插 = "";
+                        if (i插行 > 0) s插 += "插入 " + i插行 + " 行";
+                        if (i插列 > 0) { if (s插.Length > 0) s插 += "、"; s插 += "插入 " + i插列 + " 列"; }
+                        l摘要.Add(s插);
+                    }
+                    int i取消 = 0, i合并 = 0;
+                    for (int i = 0; i < l初始合并.Count; i++)
+                    {
+                        Dp表格合并区域 旧 = l初始合并[i];
+                        if (DpTableCore.包含合并区域(o工作数据.l合并, 旧)) continue;
+                        Dp表格写回结果 结 = o宿主.拆分单元格(i索引, 旧.i起始行, 旧.i起始列);
+                        if (结 == null || !结.b成功) throw new Exception(结 == null ? "取消合并宿主没有返回结果。" : 结.s错误);
+                        i取消++;
+                    }
+                    for (int i = 0; i < o工作数据.l合并.Count; i++)
+                    {
+                        Dp表格合并区域 新 = o工作数据.l合并[i];
+                        if (DpTableCore.包含合并区域(l初始合并, 新)) continue;
+                        Dp表格写回结果 结 = o宿主.合并单元格(i索引, 新.i起始行, 新.i结束行, 新.i起始列, 新.i结束列);
+                        if (结 == null || !结.b成功) throw new Exception(结 == null ? "合并单元格宿主没有返回结果。" : 结.s错误);
+                        i合并++;
+                    }
+                    if (i取消 > 0) l摘要.Add("取消合并 " + i取消 + " 处");
+                    if (i合并 > 0) l摘要.Add("合并 " + i合并 + " 处");
+
+                    Dp表格写回结果 文 = o宿主.写回整表文本(i索引, o工作数据);
+                    if (文 == null || !文.b成功) throw new Exception(文 == null ? "写回文本宿主没有返回结果。" : 文.s错误);
+                    if (文.i修改数 > 0) l摘要.Add("文本 " + 文.i修改数 + " 格");
+                }
+
+                if (o待应用格式 != null)
+                {
+                    Dp表格写回结果 格 = o宿主.整理格式(i索引, o待应用格式);
+                    if (格 == null || !格.b成功) throw new Exception(格 == null ? "整理格式宿主没有返回结果。" : 格.s错误);
+                    l摘要.Add("格式：" + DpTableCore.格式摘要(o待应用格式));
+                }
+                string s摘要 = "已应用：" + (l摘要.Count > 0 ? string.Join("、", l摘要.ToArray()) : "无变化")
+                    + "；不自动保存，请在 SolidWorks 中手动保存图纸。";
+                b执行中 = false;
+                刷新清单(false);
+                设页脚(s摘要, false, true);
             }
-            catch (Exception ex) { 设页脚("取消合并异常：" + ex.Message, true); }
-            finally { 恢复编辑按钮状态(); }
+            catch (Exception ex)
+            {
+                string s错 = ex.Message;
+                b执行中 = false;
+                try { 刷新清单(false); } catch { }
+                设页脚("应用失败：" + s错 + "（已重新读取表格当前状态，请核对）", true);
+            }
+            finally
+            {
+                恢复编辑状态();
+            }
         }
     }
 }

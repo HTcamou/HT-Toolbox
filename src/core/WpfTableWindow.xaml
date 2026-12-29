@@ -369,14 +369,18 @@
                   <TextBlock x:Name="GridHintText" Style="{StaticResource HintText}" HorizontalAlignment="Right"/>
                 </Grid>
               </Border>
-              <DataGrid x:Name="TableGrid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
-                        CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserSortColumns="False"
-                        CanUserResizeRows="False" SelectionUnit="Cell" SelectionMode="Extended"
-                        HeadersVisibility="All" RowHeaderWidth="44" RowHeight="30" ColumnHeaderHeight="30"
-                        GridLinesVisibility="All" HorizontalGridLinesBrush="#E4ECF5" VerticalGridLinesBrush="#E4ECF5"
-                        Background="White" BorderThickness="0" FontFamily="Microsoft YaHei UI" FontSize="12"
-                        Foreground="#344A66" AlternationCount="2" RowStyle="{StaticResource GridRowStyle}"
-                        CellStyle="{StaticResource GridCellStyle}" ColumnHeaderStyle="{StaticResource GridHeaderStyle}"/>
+              <Grid x:Name="GridHost" Grid.Row="1" Background="White">
+                <DataGrid x:Name="TableGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                          CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserSortColumns="False"
+                          CanUserResizeRows="False" CanUserResizeColumns="False" SelectionUnit="Cell" SelectionMode="Extended"
+                          HeadersVisibility="All" RowHeaderWidth="44" RowHeight="30" ColumnHeaderHeight="30"
+                          GridLinesVisibility="All" HorizontalGridLinesBrush="#E4ECF5" VerticalGridLinesBrush="#E4ECF5"
+                          Background="White" BorderThickness="0" FontFamily="Microsoft YaHei UI" FontSize="12"
+                          Foreground="#344A66" AlternationCount="2" RowStyle="{StaticResource GridRowStyle}"
+                          CellStyle="{StaticResource GridCellStyle}" ColumnHeaderStyle="{StaticResource GridHeaderStyle}"/>
+                <Canvas x:Name="MergedOverlay" Margin="44,30,0,0" Panel.ZIndex="10" IsHitTestVisible="False"
+                        ClipToBounds="True" Background="Transparent"/>
+              </Grid>
             </Grid>
           </Border>
 

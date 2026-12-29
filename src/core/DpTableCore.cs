@@ -40,6 +40,7 @@ namespace DpCostSw
         public List<double> l列宽mm = new List<double>();
         public List<bool> l锁定行高 = new List<bool>();
         public List<bool> l锁定列宽 = new List<bool>();
+        public List<Dp表格合并区域> l合并 = new List<Dp表格合并区域>();
 
         public int 行数
         {
@@ -55,12 +56,21 @@ namespace DpCostSw
             }
         }
 
-        public bool 可编辑(int r, int c)
+        public bool 基础可编辑(int r, int c)
         {
             if (l可编辑 == null || r < 0 || r >= l可编辑.Count) return false;
             List<bool> l行 = l可编辑[r];
             if (l行 == null || c < 0 || c >= l行.Count) return false;
             return l行[c];
+        }
+
+        // 可编辑 = 基础可编辑且不是合并区域中被覆盖的非左上角单元格。
+        public bool 可编辑(int r, int c)
+        {
+            if (!基础可编辑(r, c)) return false;
+            Dp表格合并区域 o区 = DpTableCore.取合并区域(this, r, c);
+            if (o区 != null && (r != o区.i起始行 || c != o区.i起始列)) return false;
+            return true;
         }
 
         public string 文本(int r, int c)
@@ -93,6 +103,27 @@ namespace DpCostSw
         public string s新文本 = "";
     }
 
+    public class Dp表格合并区域
+    {
+        public int i起始行;
+        public int i结束行;
+        public int i起始列;
+        public int i结束列;
+
+        public Dp表格合并区域 克隆()
+        {
+            Dp表格合并区域 o = new Dp表格合并区域();
+            o.i起始行 = i起始行; o.i结束行 = i结束行; o.i起始列 = i起始列; o.i结束列 = i结束列;
+            return o;
+        }
+    }
+
+    public class Dp表格插入操作
+    {
+        public bool b列;
+        public int i插入前索引;
+    }
+
     public class Dp表格格式选项
     {
         public bool b设置行高;
@@ -121,6 +152,7 @@ namespace DpCostSw
         Dp表格清单 读取清单();
         Dp表格读取结果 读取表格(int i索引);
         Dp表格写回结果 写回修改(int i索引, IList<Dp表格单元格修改> l修改);
+        Dp表格写回结果 写回整表文本(int i索引, Dp表格数据 目标);
         Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项);
         Dp表格写回结果 插入行(int i索引, int i参考行, bool b之后);
         Dp表格写回结果 插入列(int i索引, int i参考列, bool b之后);
@@ -191,6 +223,9 @@ namespace DpCostSw
                 for (int c = 0; c < 旧行.Count; c++) 新编.Add(c < 旧编.Count && 旧编[c]);
                 新.l可编辑.Add(新编);
             }
+            新.l合并 = new List<Dp表格合并区域>();
+            if (源.l合并 != null)
+                for (int i = 0; i < 源.l合并.Count; i++) if (源.l合并[i] != null) 新.l合并.Add(源.l合并[i].克隆());
             新.l行高mm = 源.l行高mm == null ? new List<double>() : new List<double>(源.l行高mm);
             新.l列宽mm = 源.l列宽mm == null ? new List<double>() : new List<double>(源.l列宽mm);
             新.l锁定行高 = 源.l锁定行高 == null ? new List<bool>() : new List<bool>(源.l锁定行高);
@@ -370,6 +405,104 @@ namespace DpCostSw
             return 收集修改(原, 新).Count;
         }
 
+        public static Dp表格合并区域 取合并区域(Dp表格数据 数据, int r, int c)
+        {
+            if (数据 == null || 数据.l合并 == null) return null;
+            for (int i = 0; i < 数据.l合并.Count; i++)
+            {
+                Dp表格合并区域 区 = 数据.l合并[i];
+                if (区 == null) continue;
+                if (r >= 区.i起始行 && r <= 区.i结束行 && c >= 区.i起始列 && c <= 区.i结束列) return 区;
+            }
+            return null;
+        }
+
+        public static bool 合并区域相同(Dp表格合并区域 a, Dp表格合并区域 b)
+        {
+            if (a == null || b == null) return a == b;
+            return a.i起始行 == b.i起始行 && a.i结束行 == b.i结束行
+                && a.i起始列 == b.i起始列 && a.i结束列 == b.i结束列;
+        }
+
+        public static bool 包含合并区域(List<Dp表格合并区域> l, Dp表格合并区域 区)
+        {
+            if (l == null || 区 == null) return false;
+            for (int i = 0; i < l.Count; i++) if (合并区域相同(l[i], 区)) return true;
+            return false;
+        }
+
+        // 本地插入行后同步更新合并区域坐标（与 SolidWorks 插入行的区域平移/扩张一致）。
+        public static void 插入行后调整合并(List<Dp表格合并区域> l, int i插入前行索引)
+        {
+            if (l == null) return;
+            for (int i = 0; i < l.Count; i++)
+            {
+                Dp表格合并区域 区 = l[i];
+                if (区 == null) continue;
+                if (i插入前行索引 <= 区.i起始行) { 区.i起始行++; 区.i结束行++; }
+                else if (i插入前行索引 <= 区.i结束行) { 区.i结束行++; }
+            }
+        }
+
+        public static void 插入列后调整合并(List<Dp表格合并区域> l, int i插入前列索引)
+        {
+            if (l == null) return;
+            for (int i = 0; i < l.Count; i++)
+            {
+                Dp表格合并区域 区 = l[i];
+                if (区 == null) continue;
+                if (i插入前列索引 <= 区.i起始列) { 区.i起始列++; 区.i结束列++; }
+                else if (i插入前列索引 <= 区.i结束列) { 区.i结束列++; }
+            }
+        }
+
+        // 本地添加合并区域：校验重叠、只保留左上角文本、其余覆盖单元格清空。
+        public static bool 本地合并区域(Dp表格数据 数据, int i起始行, int i结束行, int i起始列, int i结束列, out string s错误)
+        {
+            s错误 = "";
+            if (数据 == null) { s错误 = "没有表格数据。"; return false; }
+            if (!校验合并区域(i起始行, i结束行, i起始列, i结束列, out s错误)) return false;
+            if (i起始行 > i结束行) { int t = i起始行; i起始行 = i结束行; i结束行 = t; }
+            if (i起始列 > i结束列) { int t = i起始列; i起始列 = i结束列; i结束列 = t; }
+            if (i结束行 >= 数据.行数 || i结束列 >= 数据.列数) { s错误 = "合并区域超出表格行列范围。"; return false; }
+            if (数据.l合并 == null) 数据.l合并 = new List<Dp表格合并区域>();
+            for (int i = 0; i < 数据.l合并.Count; i++)
+            {
+                Dp表格合并区域 旧 = 数据.l合并[i];
+                if (旧 == null) continue;
+                bool b行交 = !(i结束行 < 旧.i起始行 || i起始行 > 旧.i结束行);
+                bool b列交 = !(i结束列 < 旧.i起始列 || i起始列 > 旧.i结束列);
+                if (b行交 && b列交)
+                {
+                    s错误 = "选区与已合并单元格重叠，请先取消合并。";
+                    return false;
+                }
+            }
+            Dp表格合并区域 新 = new Dp表格合并区域();
+            新.i起始行 = i起始行; 新.i结束行 = i结束行; 新.i起始列 = i起始列; 新.i结束列 = i结束列;
+            数据.l合并.Add(新);
+            for (int r = i起始行; r <= i结束行; r++)
+                for (int c = i起始列; c <= i结束列; c++)
+                    if (r != i起始行 || c != i起始列) 数据.设文本(r, c, "");
+            return true;
+        }
+
+        // 本地取消合并区域，返回是否找到并移除。
+        public static bool 本地取消合并(Dp表格数据 数据, int r, int c)
+        {
+            if (数据 == null || 数据.l合并 == null) return false;
+            for (int i = 0; i < 数据.l合并.Count; i++)
+            {
+                Dp表格合并区域 区 = 数据.l合并[i];
+                if (区 == null) continue;
+                if (r >= 区.i起始行 && r <= 区.i结束行 && c >= 区.i起始列 && c <= 区.i结束列)
+                {
+                    数据.l合并.RemoveAt(i);
+                    return true;
+                }
+            }
+            return false;
+        }
         // 校验合并区域：必须为合法矩形且至少包含两个单元格。
         public static bool 校验合并区域(int i起始行, int i结束行, int i起始列, int i结束列, out string s错误)
         {

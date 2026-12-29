@@ -126,6 +126,7 @@ namespace DpCostSw
                     数据.l文本.Add(l行);
                     数据.l可编辑.Add(l编);
                 }
+                数据.l合并 = 读取合并区域(o表, i行, i列);
                 r.b成功 = true;
                 r.数据 = 数据;
                 return r;
@@ -208,6 +209,56 @@ namespace DpCostSw
             }
         }
 
+        // 结构操作/合并完成后一次性按本地工作数据写回文本；跳过不可编辑和合并覆盖的单元格。
+        public Dp表格写回结果 写回整表文本(int i索引, Dp表格数据 目标)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s错误;
+            ITableAnnotation o表 = 取可编辑表(i索引, out s错误);
+            if (o表 == null) { r.s错误 = s错误; return r; }
+            if (目标 == null) { r.s错误 = "没有目标表格数据。"; return r; }
+            List<Dp表格单元格修改> l已写 = new List<Dp表格单元格修改>();
+            List<string> l旧值 = new List<string>();
+            try
+            {
+                int i行 = o表.RowCount; int i列 = o表.ColumnCount;
+                if (i行 != 目标.行数 || i列 != 目标.列数)
+                    throw new Exception("表格行列数与本地工作数据不一致（SW " + i行 + "×" + i列 + "，本地 " + 目标.行数 + "×" + 目标.列数 + "）。");
+                for (int rr = 0; rr < i行; rr++)
+                {
+                    for (int c = 0; c < i列; c++)
+                    {
+                        if (!目标.可编辑(rr, c)) continue;
+                        bool b可编 = false;
+                        try { b可编 = o表.IsCellTextEditable(rr, c); } catch { }
+                        if (!b可编) continue;
+                        string s旧 = "";
+                        try { s旧 = o表.get_Text(rr, c) ?? ""; } catch { }
+                        string s新 = 目标.文本(rr, c) ?? "";
+                        if (string.Equals(s旧, s新, StringComparison.Ordinal)) continue;
+                        try { o表.set_Text(rr, c, s新); }
+                        catch (Exception ex) { throw new Exception("写入第 " + (rr + 1) + " 行第 " + (c + 1) + " 列失败：" + ex.Message); }
+                        Dp表格单元格修改 改 = new Dp表格单元格修改();
+                        改.i行 = rr; 改.i列 = c; 改.s新文本 = s新;
+                        l已写.Add(改); l旧值.Add(s旧);
+                    }
+                }
+                r.b成功 = true; r.i修改数 = l已写.Count;
+                r.s摘要 = "写回文本 " + l已写.Count + " 格";
+                return r;
+            }
+            catch (Exception ex)
+            {
+                for (int i = l已写.Count - 1; i >= 0; i--)
+                {
+                    try { o表.set_Text(l已写[i].i行, l已写[i].i列, l旧值[i] ?? ""); } catch { }
+                }
+                r.b成功 = false; r.i修改数 = 0;
+                r.s错误 = "写回整表文本失败：" + ex.Message;
+                DpCostLog.写("写回整表文本失败：" + r.s错误);
+                return r;
+            }
+        }
         public Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项)
         {
             Dp表格写回结果 r = new Dp表格写回结果();
@@ -330,7 +381,7 @@ namespace DpCostSw
             {
                 int i行 = o表.RowCount;
                 if (i行 <= 0) { r.s错误 = "当前表格没有行，无法插入行。"; return r; }
-                int i参考 = Math.Max(0, Math.Min(i参考行, i行 - 1));
+                int i参考 = Math.Max(0, Math.Min(i参考行, i行));
                 int i位置;
                 int i下标;
                 if (b之后)
@@ -340,14 +391,14 @@ namespace DpCostSw
                 }
                 else
                 {
-                    if (i参考 <= 0) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_First; i下标 = 0; }
+                    if (i参考 >= i行) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_Last; i下标 = 0; }
+                    else if (i参考 <= 0) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_First; i下标 = 0; }
                     else { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_Before; i下标 = i参考; }
                 }
                 bool b成 = o表.InsertRow(i位置, i下标);
                 if (!b成) { r.s错误 = "SolidWorks 拒绝插入行。"; return r; }
                 int i新行 = o表.RowCount;
                 if (i新行 != i行 + 1) { r.s错误 = "插入行后行数未按预期增加（" + i行 + " → " + i新行 + "）。"; return r; }
-                try { if (o应用 != null) (o应用.ActiveDoc as IModelDoc2).ForceRebuild3(false); } catch { }
                 r.b成功 = true; r.i修改数 = 1;
                 r.s摘要 = "已插入 1 行（第 " + (i参考 + 1) + " 行" + (b之后 ? "下方" : "上方") + "）；不自动保存。";
                 DpCostLog.写("表格插入行：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
@@ -371,7 +422,7 @@ namespace DpCostSw
             {
                 int i列 = o表.ColumnCount;
                 if (i列 <= 0) { r.s错误 = "当前表格没有列，无法插入列。"; return r; }
-                int i参考 = Math.Max(0, Math.Min(i参考列, i列 - 1));
+                int i参考 = Math.Max(0, Math.Min(i参考列, i列));
                 int i位置;
                 int i下标;
                 if (b之后)
@@ -381,14 +432,14 @@ namespace DpCostSw
                 }
                 else
                 {
-                    if (i参考 <= 0) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_First; i下标 = 0; }
+                    if (i参考 >= i列) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_Last; i下标 = 0; }
+                    else if (i参考 <= 0) { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_First; i下标 = 0; }
                     else { i位置 = (int)swTableItemInsertPosition_e.swTableItemInsertPosition_Before; i下标 = i参考; }
                 }
                 bool b成 = o表.InsertColumn2(i位置, i下标, "新列", (int)swInsertTableColumnWidthStyle_e.swInsertColumn_DefaultWidth);
                 if (!b成) { r.s错误 = "SolidWorks 拒绝插入列。"; return r; }
                 int i新列 = o表.ColumnCount;
                 if (i新列 != i列 + 1) { r.s错误 = "插入列后列数未按预期增加（" + i列 + " → " + i新列 + "）。"; return r; }
-                try { if (o应用 != null) (o应用.ActiveDoc as IModelDoc2).ForceRebuild3(false); } catch { }
                 r.b成功 = true; r.i修改数 = 1;
                 r.s摘要 = "已插入 1 列（第 " + (i参考 + 1) + " 列" + (b之后 ? "右侧" : "左侧") + "）；不自动保存。";
                 DpCostLog.写("表格插入列：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
@@ -419,7 +470,6 @@ namespace DpCostSw
                 if (!b成) { r.s错误 = "SolidWorks 拒绝合并所选区域（区域可能包含已合并单元格或表头限制）。"; return r; }
                 int i合并行 = -1, i合并列 = -1;
                 try { o表.IsCellMerged(i起始行, i起始列, ref i合并行, ref i合并列); } catch { }
-                try { if (o应用 != null) (o应用.ActiveDoc as IModelDoc2).ForceRebuild3(false); } catch { }
                 r.b成功 = true; r.i修改数 = 1;
                 r.s摘要 = "已合并单元格（第 " + (i起始行 + 1) + "～" + (i结束行 + 1) + " 行，第 " + (i起始列 + 1) + "～" + (i结束列 + 1) + " 列）；不自动保存。";
                 DpCostLog.写("表格合并单元格：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
@@ -445,7 +495,6 @@ namespace DpCostSw
                 if (i行 < 0 || i行 >= i行数 || i列 < 0 || i列 >= i列数) { r.s错误 = "取消合并的单元格超出表格范围。"; return r; }
                 bool b成 = o表.UnmergeCells(i行, i列);
                 if (!b成) { r.s错误 = "所选单元格未合并，或 SolidWorks 拒绝取消合并。"; return r; }
-                try { if (o应用 != null) (o应用.ActiveDoc as IModelDoc2).ForceRebuild3(false); } catch { }
                 r.b成功 = true; r.i修改数 = 1;
                 r.s摘要 = "已取消合并（第 " + (i行 + 1) + " 行第 " + (i列 + 1) + " 列）；不自动保存。";
                 DpCostLog.写("表格拆分单元格：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
@@ -459,6 +508,80 @@ namespace DpCostSw
             }
         }
 
+        static List<Dp表格合并区域> 读取合并区域(ITableAnnotation o表, int i行, int i列)
+        {
+            List<Dp表格合并区域> l区 = new List<Dp表格合并区域>();
+            if (o表 == null || i行 <= 0 || i列 <= 0) return l区;
+            int n = i行 * i列;
+            int[] parent = new int[n];
+            bool[] b合并 = new bool[n];
+            for (int i = 0; i < n; i++) parent[i] = i;
+            for (int r = 0; r < i行; r++)
+            {
+                for (int c = 0; c < i列; c++)
+                {
+                    int wr = -1, wc = -1;
+                    bool b = false;
+                    try { b = o表.IsCellMerged(r, c, ref wr, ref wc); } catch { }
+                    if (!b) continue;
+                    int idx = r * i列 + c;
+                    b合并[idx] = true;
+                    if (wr >= 0 && wr < i行 && wc >= 0 && wc < i列)
+                    {
+                        int idx2 = wr * i列 + wc;
+                        int a = 查根(parent, idx), bb = 查根(parent, idx2);
+                        if (a != bb) parent[bb] = a;
+                    }
+                }
+            }
+            Dictionary<int, int[]> d区 = new Dictionary<int, int[]>();
+            for (int r = 0; r < i行; r++)
+            {
+                for (int c = 0; c < i列; c++)
+                {
+                    int idx = r * i列 + c;
+                    if (!b合并[idx]) continue;
+                    int root = 查根(parent, idx);
+                    int[] b;
+                    if (!d区.TryGetValue(root, out b))
+                    {
+                        b = new int[] { r, r, c, c };
+                        d区[root] = b;
+                    }
+                    else
+                    {
+                        if (r < b[0]) b[0] = r;
+                        if (r > b[1]) b[1] = r;
+                        if (c < b[2]) b[2] = c;
+                        if (c > b[3]) b[3] = c;
+                    }
+                }
+            }
+            foreach (KeyValuePair<int, int[]> kv in d区)
+            {
+                int[] b = kv.Value;
+                if (b[0] == b[1] && b[2] == b[3]) continue;
+                Dp表格合并区域 区 = new Dp表格合并区域();
+                区.i起始行 = b[0]; 区.i结束行 = b[1]; 区.i起始列 = b[2]; 区.i结束列 = b[3];
+                l区.Add(区);
+            }
+            l区.Sort(delegate(Dp表格合并区域 a, Dp表格合并区域 b)
+            {
+                if (a.i起始行 != b.i起始行) return a.i起始行.CompareTo(b.i起始行);
+                return a.i起始列.CompareTo(b.i起始列);
+            });
+            return l区;
+        }
+
+        static int 查根(int[] parent, int i)
+        {
+            while (parent[i] != i)
+            {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            return i;
+        }
         ITableAnnotation 取可编辑表(int i索引, out string s错误)
         {
             s错误 = "";

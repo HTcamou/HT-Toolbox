@@ -1349,14 +1349,14 @@ namespace DpCostSw
             真("表格 初始未修改提示", 取文本(根, "GridHintText").Contains("3 行 × 4 列")
                 && 取文本(根, "GridHintText").Contains("未修改"));
 
-            // 查找替换
+            // 查找替换（本地暂存，不立即写 SolidWorks）
             ((TextBox)根.FindName("FindBox")).Text = "螺母";
             ((TextBox)根.FindName("ReplaceBox")).Text = "螺帽";
             点按钮(根, "ReplaceButton");
             Dp表格数据 数据 = 取表格工作数据(窗);
             真("表格 查找替换生效", 数据 != null && 数据.文本(1, 1) == "M6螺帽");
-            真("表格 查找替换页脚", 取文本(根, "FooterStatusText").Contains("已替换 1 个单元格"));
-            真("表格 修改计数1", 取文本(根, "GridHintText").Contains("已修改 1 格"));
+            真("表格 查找替换页脚", 取文本(根, "FooterStatusText").Contains("已在本地替换 1 个单元格"));
+            真("表格 修改计数1", 取文本(根, "GridHintText").Contains("待应用") && 取文本(根, "GridHintText").Contains("1 格文本"));
 
             // 多格粘贴（从第2行第3列开始；直接传入制表符文本避免烟测进程剪贴板被占用）
             try
@@ -1371,21 +1371,27 @@ namespace DpCostSw
                 && 数据.文本(2, 2) == "P3" && 数据.文本(2, 3) == "P4");
             真("表格 粘贴页脚", 取文本(根, "FooterStatusText").Contains("已粘贴 2 行 × 2 列")
                 && 取文本(根, "FooterStatusText").Contains("更新 4 格"));
-            真("表格 修改计数5", 取文本(根, "GridHintText").Contains("已修改 5 格"));
+            真("表格 修改计数5", 取文本(根, "GridHintText").Contains("5 格文本"));
+            真("表格 文本修改尚未调用宿主", 宿主.i写回次数 == 0);
 
-            // 写回
+            // 应用文本
             点按钮(根, "ApplyButton");
-            真("表格 写回宿主次数", 宿主.i写回次数 == 1 && 宿主.l最后修改 != null && 宿主.l最后修改.Count == 5);
+            真("表格 写回宿主次数", 宿主.i写回次数 == 1);
             真("表格 写回宿主内容", 宿主.l表[0].文本(1, 1) == "M6螺帽" && 宿主.l表[0].文本(2, 3) == "P4");
-            真("表格 写回后提示手动保存", 取文本(根, "FooterStatusText").Contains("已写回 5 个单元格")
-                && 取文本(根, "FooterStatusText").Contains("模拟，不自动保存"));
+            真("表格 写回后提示手动保存", 取文本(根, "FooterStatusText").Contains("已应用：")
+                && 取文本(根, "FooterStatusText").Contains("文本 5 格")
+                && 取文本(根, "FooterStatusText").Contains("不自动保存"));
             真("表格 写回后未修改", 取文本(根, "GridHintText").Contains("未修改"));
 
-            // 一键整理格式
+            // 一键整理格式：先加入待应用，点击应用后才调用宿主
             ((TextBox)根.FindName("RowHeightBox")).Text = "6.5";
             ((TextBox)根.FindName("ColWidthBox")).Text = "25";
             ((TextBox)根.FindName("LastColWidthBox")).Text = "35";
             点按钮(根, "FormatButton");
+            真("表格 整理暂存不调宿主", 宿主.i整理次数 == 0 && 取文本(根, "FooterStatusText").Contains("加入待应用"));
+            真("表格 整理摘要待应用", 取文本(根, "FormatSummaryText").Contains("待应用：")
+                && 取文本(根, "FormatSummaryText").Contains("末列宽 35 mm"));
+            点按钮(根, "ApplyButton");
             真("表格 整理宿主次数", 宿主.i整理次数 == 1 && 宿主.o最后格式 != null && 宿主.i最后格式索引 == 0);
             真("表格 整理选项", 宿主.o最后格式 != null && 宿主.o最后格式.b设置行高 && Math.Abs(宿主.o最后格式.n行高mm - 6.5) < 1e-9
                 && 宿主.o最后格式.b设置列宽 && Math.Abs(宿主.o最后格式.n列宽mm - 25) < 1e-9
@@ -1394,20 +1400,23 @@ namespace DpCostSw
             真("表格 整理后末列宽生效", Math.Abs(宿主.l表[0].l列宽mm[3] - 35) < 1e-9
                 && Math.Abs(宿主.l表[0].l列宽mm[0] - 25) < 1e-9);
             真("表格 整理后行列锁定", 宿主.l表[0].l锁定列宽[3] && 宿主.l表[0].l锁定行高[0]);
-            真("表格 整理后摘要显示", 取文本(根, "FormatSummaryText").Contains("末列宽 35 mm")
-                && 取文本(根, "FooterStatusText").Contains("已整理格式"));
+            真("表格 整理应用后提示", 取文本(根, "FooterStatusText").Contains("已应用：")
+                && 取文本(根, "FooterStatusText").Contains("格式："));
+            格 = 根.FindName("TableGrid") as DataGrid;
 
-            // 结构操作：插行、插列、单格合并拦截
+            // 结构操作：本地插行、插列，点击应用后才调用宿主并只刷新一次
             try { 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[1]); } catch { }
             点按钮(根, "InsertRowBelowButton");
-            真("表格 下方插入行", 宿主.i插入行次数 == 1 && 格.Items.Count == 4
-                && 取文本(根, "FooterStatusText").Contains("已插入 1 行")
-                && 取文本(根, "GridHintText").Contains("4 行 × 4 列"));
+            真("表格 下方插入行本地暂存", 宿主.i插入行次数 == 0 && 格.Items.Count == 4
+                && 取文本(根, "FooterStatusText").Contains("已在本地插入 1 行")
+                && 取文本(根, "GridHintText").Contains("4 行 × 4 列")
+                && 取文本(根, "GridHintText").Contains("插入 1 行"));
             try { 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[1]); } catch { }
             点按钮(根, "InsertColRightButton");
-            真("表格 右侧插入列", 宿主.i插入列次数 == 1 && 格.Columns.Count == 5
-                && 取文本(根, "FooterStatusText").Contains("已插入 1 列")
-                && 取文本(根, "GridHintText").Contains("4 行 × 5 列"));
+            真("表格 右侧插入列本地暂存", 宿主.i插入列次数 == 0 && 格.Columns.Count == 5
+                && 取文本(根, "FooterStatusText").Contains("已在本地插入 1 列")
+                && 取文本(根, "GridHintText").Contains("4 行 × 5 列")
+                && 取文本(根, "GridHintText").Contains("插入 1 列"));
             try { 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[1]); } catch { }
             if (格.SelectedCells != null) 格.SelectedCells.Clear();
             try { 格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[1]); } catch { }
@@ -1417,8 +1426,42 @@ namespace DpCostSw
             Button 上插 = 根.FindName("InsertRowAboveButton") as Button;
             Button 合并 = 根.FindName("MergeCellsButton") as Button;
             真("表格 普通表结构按钮可用", 上插 != null && 上插.IsEnabled && 合并 != null && 合并.IsEnabled);
+            点按钮(根, "ApplyButton");
+            真("表格 结构应用调用宿主", 宿主.i插入行次数 == 1 && 宿主.i插入列次数 == 1
+                && 宿主.l表[0].行数 == 4 && 宿主.l表[0].列数 == 5);
+            格 = 根.FindName("TableGrid") as DataGrid;
+            真("表格 结构应用后刷新", 格 != null && 格.Items.Count == 4 && 格.Columns.Count == 5
+                && 取文本(根, "FooterStatusText").Contains("已应用：")
+                && 取文本(根, "FooterStatusText").Contains("插入 1 行")
+                && 取文本(根, "FooterStatusText").Contains("插入 1 列")
+                && 取文本(根, "GridHintText").Contains("未修改"));
 
-            // 切换材料明细表：只读但可一键整理格式
+            // 多格合并：本地合并 + 覆盖层显示，点应用后才调用宿主
+            格.UpdateLayout();
+            try
+            {
+                if (格.SelectedCells != null) 格.SelectedCells.Clear();
+                格.SelectedCells.Add(new DataGridCellInfo(格.Items[1], 格.Columns[1]));
+                格.SelectedCells.Add(new DataGridCellInfo(格.Items[2], 格.Columns[2]));
+            }
+            catch { }
+            点按钮(根, "MergeCellsButton");
+            Dp表格数据 并数据 = 取表格工作数据(窗);
+            真("表格 合并本地生效", 并数据 != null && 并数据.l合并.Count == 1
+                && 并数据.l合并[0].i起始行 == 1 && 并数据.l合并[0].i结束行 == 2
+                && 并数据.l合并[0].i起始列 == 1 && 并数据.l合并[0].i结束列 == 2);
+            try { 根.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ContextIdle); } catch { }
+            Canvas 合并层 = 根.FindName("MergedOverlay") as Canvas;
+            真("表格 合并覆盖层绘制", 合并层 != null && 合并层.Children.Count == 1);
+            存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT_MERGE"));
+            真("表格 合并尚未调用宿主", 宿主.i合并次数 == 0 && 宿主.l表[0].l合并.Count == 0);
+            点按钮(根, "ApplyButton");
+            真("表格 合并应用调用宿主", 宿主.i合并次数 == 1 && 宿主.l表[0].l合并.Count == 1);
+            真("表格 合并应用后保留", 取表格工作数据(窗).l合并.Count == 1
+                && 取文本(根, "FooterStatusText").Contains("合并 1 处"));
+            格 = 根.FindName("TableGrid") as DataGrid;
+
+            // 切换材料明细表：只读，但格式整理可暂存并由应用按钮写回
             表选择.SelectedIndex = 1;
             真("表格 BOM只读", 格.IsReadOnly && !应用.IsEnabled);
             真("表格 BOM结构按钮禁用", 上插 != null && !上插.IsEnabled && 合并 != null && !合并.IsEnabled);
@@ -1427,13 +1470,17 @@ namespace DpCostSw
             ((TextBox)根.FindName("ColWidthBox")).Text = "18";
             ((TextBox)根.FindName("LastColWidthBox")).Text = "";
             点按钮(根, "FormatButton");
+            真("表格 BOM格式暂存可应用", 宿主.i整理次数 == 1 && 应用.IsEnabled
+                && 取文本(根, "FormatSummaryText").Contains("待应用：")
+                && 取文本(根, "FormatSummaryText").Contains("列宽 18 mm"));
+            点按钮(根, "ApplyButton");
             真("表格 BOM整理调用", 宿主.i整理次数 == 2 && 宿主.i最后格式索引 == 1
                 && 宿主.o最后格式 != null && 宿主.o最后格式.b设置列宽 && Math.Abs(宿主.o最后格式.n列宽mm - 18) < 1e-9
                 && !宿主.o最后格式.b设置行高);
-            真("表格 BOM摘要显示", 取文本(根, "FormatSummaryText").Contains("列宽 18 mm")
-                && 取文本(根, "FooterStatusText").Contains("已整理格式"));
+            真("表格 BOM应用摘要显示", 取文本(根, "FooterStatusText").Contains("已应用：")
+                && 取文本(根, "FooterStatusText").Contains("格式：")
+                && 取文本(根, "FooterStatusText").Contains("列宽 18 mm"));
         }
-
         static int 运行配置改名烟测(string s模式, string s根)
         {
             i通过 = 0;
@@ -2041,6 +2088,7 @@ namespace DpCostSw
                 表.l文本.Insert(位置, 新行); 表.l可编辑.Insert(位置, 新编);
                 表.l行高mm.Insert(位置, 表.l行高mm.Count > 0 ? 表.l行高mm[0] : 6);
                 表.l锁定行高.Insert(位置, false);
+                DpTableCore.插入行后调整合并(表.l合并, 位置);
                 r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已插入 1 行（模拟）；不自动保存。";
                 return r;
             }
@@ -2053,8 +2101,9 @@ namespace DpCostSw
                 Dp表格数据 表 = l表[i索引];
                 if (!表.信息.b可批量编辑) { r.s错误 = "只读表格"; return r; }
                 int 位置 = Math.Max(0, Math.Min(i参考列 + (b之后 ? 1 : 0), 表.列数));
-                for (int rr = 0; rr < 表.行数; rr++) { 表.l文本[rr].Insert(位置, "新列"); 表.l可编辑[rr].Insert(位置, rr > 0); }
+                for (int rr = 0; rr < 表.行数; rr++) { 表.l文本[rr].Insert(位置, ""); 表.l可编辑[rr].Insert(位置, rr > 0); }
                 表.l列宽mm.Insert(位置, 20); 表.l锁定列宽.Insert(位置, false);
+                DpTableCore.插入列后调整合并(表.l合并, 位置);
                 r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已插入 1 列（模拟）；不自动保存。";
                 return r;
             }
@@ -2064,7 +2113,8 @@ namespace DpCostSw
                 i合并次数++;
                 Dp表格写回结果 r = new Dp表格写回结果();
                 string s错;
-                if (!DpTableCore.校验合并区域(i起始行, i结束行, i起始列, i结束列, out s错)) { r.s错误 = s错; return r; }
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                if (!DpTableCore.本地合并区域(l表[i索引], i起始行, i结束行, i起始列, i结束列, out s错)) { r.s错误 = s错; return r; }
                 r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已合并单元格（模拟）；不自动保存。";
                 return r;
             }
@@ -2073,7 +2123,30 @@ namespace DpCostSw
             {
                 i拆分次数++;
                 Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                if (!DpTableCore.本地取消合并(l表[i索引], i行, i列)) { r.s错误 = "当前单元格未合并"; return r; }
                 r.b成功 = true; r.i修改数 = 1; r.s摘要 = "已取消合并（模拟）；不自动保存。";
+                return r;
+            }
+
+            public Dp表格写回结果 写回整表文本(int i索引, Dp表格数据 目标)
+            {
+                i写回次数++;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                if (目标 == null) { r.s错误 = "没有目标数据"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                int n = 0;
+                for (int rr = 0; rr < 表.行数 && rr < 目标.行数; rr++)
+                {
+                    for (int c = 0; c < 表.列数 && c < 目标.列数; c++)
+                    {
+                        if (!表.可编辑(rr, c) || !目标.可编辑(rr, c)) continue;
+                        if (表.文本(rr, c) != 目标.文本(rr, c)) { 表.设文本(rr, c, 目标.文本(rr, c)); n++; }
+                    }
+                }
+                r.b成功 = true; r.i修改数 = n;
+                r.s摘要 = "写回文本 " + n + " 格";
                 return r;
             }
             public Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项)
