@@ -137,9 +137,11 @@ namespace DpCostSw
                         "CmdRenameConfig", "EnableRenameConfig", "列出当前零件/装配体的配置并批量改名（不自动保存）", "");
                     int i属性 = o应用.AddMenuItem4(i, iCookie, "图号分离(&N)...@" + s菜单, 5,
                         "CmdAttrSync", "EnableAttrSync", "自动识别零件/装配体，为当前文档补齐或升级图号/名称跟随文件名的属性代码与方程式", "");
-                    int i更新 = o应用.AddMenuItem4(i, iCookie, "检查更新(&U)...@" + s菜单, 6,
+                    int i表格 = o应用.AddMenuItem4(i, iCookie, "表格工具(&T)...@" + s菜单, 6,
+                        "CmdTableTools", "EnableTableTools", "批量编辑工程图普通表格并一键整理格式（不自动保存）", "");
+                    int i更新 = o应用.AddMenuItem4(i, iCookie, "检查更新(&U)...@" + s菜单, 7,
                         "CmdCheckUpdate", "EnableAlways", "从项目 GitHub 批次 Release 检查并下载最新安装包", "");
-                    int i关于 = o应用.AddMenuItem4(i, iCookie, "关于(&A)...@" + s菜单, 7,
+                    int i关于 = o应用.AddMenuItem4(i, iCookie, "关于(&A)...@" + s菜单, 8,
                         "CmdAbout", "EnableAlways", "关于 " + DpBrand.产品名 + " SolidWorks 插件", "");
                     if (i计算 >= 0) 记.l项ID.Add(i计算);
                     if (i注塑 >= 0) 记.l项ID.Add(i注塑);
@@ -147,11 +149,12 @@ namespace DpCostSw
                     if (i排序 >= 0) 记.l项ID.Add(i排序);
                     if (i改名 >= 0) 记.l项ID.Add(i改名);
                     if (i属性 >= 0) 记.l项ID.Add(i属性);
+                    if (i表格 >= 0) 记.l项ID.Add(i表格);
                     if (i更新 >= 0) 记.l项ID.Add(i更新);
                     if (i关于 >= 0) 记.l项ID.Add(i关于);
                     l菜单.Add(记);
                     DpCostLog.写("菜单项（类型 " + i + "）：计算=" + i计算 + "，注塑=" + i注塑 + "，参数=" + i参数
-                        + "，排序=" + i排序 + "，配置改名=" + i改名 + "，图号分离=" + i属性
+                        + "，排序=" + i排序 + "，配置改名=" + i改名 + "，图号分离=" + i属性 + "，表格工具=" + i表格
                         + "，检查更新=" + i更新 + "，关于=" + i关于);
                 }
                 catch (Exception ex)
@@ -279,6 +282,22 @@ namespace DpCostSw
             }
         }
 
+        public void CmdTableTools()
+        {
+            try
+            {
+                DpTableHost 宿主 = new DpTableHost(o应用);
+                using (DpWpfTableWindow 窗 = new DpWpfTableWindow(宿主))
+                    窗.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                DpCostLog.写("CmdTableTools 失败：" + ex);
+                MessageBox.Show("打开表格工具失败：" + ex.Message, DpBrand.产品名 + " - 错误",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
         public void CmdCheckUpdate()
         {
             try
@@ -294,7 +313,6 @@ namespace DpCostSw
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-
         public void CmdAbout()
         {
             try
@@ -355,7 +373,7 @@ namespace DpCostSw
             catch { return 0; }
         }
 
-        public int EnableAlways()
+        public int EnableTableTools()
         {
             return 1;
         }
@@ -366,7 +384,7 @@ namespace DpCostSw
             {
                 return DpBrand.三段版本(Assembly.GetExecutingAssembly().GetName().Version);
             }
-            catch { return "2.1.11"; }
+            catch { return "2.2.0"; }
         }
 
         string 环境信息()

@@ -82,6 +82,11 @@ namespace DpCostSw
                 排序.Click += delegate { 调用(o插件.CmdSort); };
                 布局.Controls.Add(建分组("装配辅助", new Button[] { 排序 }));
 
+                // ---- 绘图辅助 ----
+                Button 表格 = 建按钮("表格工具", "批量编辑工程图普通表格，一键整理行高列宽并锁定（不自动保存）", "read");
+                表格.Click += delegate { 调用(o插件.CmdTableTools); };
+                布局.Controls.Add(建分组("绘图辅助", new Button[] { 表格 }));
+
                 // ---- 其他 ----
                 Button 更新 = 建按钮("检查更新", "从项目 GitHub 批次 Release 检查最新版本并下载安装包", "update");
                 更新.Click += delegate { 调用(o插件.CmdCheckUpdate); };

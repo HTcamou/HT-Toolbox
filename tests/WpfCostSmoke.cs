@@ -44,6 +44,7 @@ namespace DpCostSw
                 return 运行配置改名烟测(s模式, s根);
             if (s模式 == "update" || s模式 == "updateinstall" || s模式 == "uptodate" || s模式 == "updateerror" || s模式 == "updatedownloaderror")
                 return 运行检查更新烟测(s模式, s根);
+            if (s模式 == "table") return 运行表格烟测(s模式, s根);
             DpWpfCostWindow 成本窗实例 = null;
             DpWpfCostSettingsWindow 设置窗实例 = null;
             try
@@ -1277,6 +1278,140 @@ namespace DpCostSw
             b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
+        static int 运行表格烟测(string s模式, string s根)
+        {
+            i通过 = 0;
+            i失败 = 0;
+            模拟表格宿主 宿主 = new 模拟表格宿主();
+            DpWpfTableWindow 窗实例 = null;
+            try
+            {
+                Application o应用 = new Application();
+                DispatcherTimer o计时 = new DispatcherTimer();
+                o计时.Interval = TimeSpan.FromMilliseconds(1200);
+                o计时.Tick += delegate
+                {
+                    o计时.Stop();
+                    try
+                    {
+                        if (Application.Current.Windows.Count == 0) { 失败("没有窗口"); return; }
+                        Window w = Application.Current.Windows[0];
+                        FrameworkElement 根 = 找根(w);
+                        Console.WriteLine("窗口：" + (int)Math.Ceiling(w.ActualWidth) + "x" + (int)Math.Ceiling(w.ActualHeight));
+                        存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT"));
+                        真("表格窗口不透明", !w.AllowsTransparency);
+                        断言表格主窗(w, 根, 宿主, 窗实例);
+                        存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT2"));
+                    }
+                    catch (Exception ex)
+                    {
+                        失败("表格烟测回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                    }
+                    try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); }
+                    catch { }
+                };
+                o计时.Start();
+                窗实例 = new DpWpfTableWindow(宿主);
+                using (窗实例)
+                    窗实例.ShowDialog();
+                Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
+                Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
+                try { Directory.Delete(s根, true); } catch { }
+                return i失败 == 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("结果：失败\r\n" + ex);
+                return 1;
+            }
+        }
+
+        static Dp表格数据 取表格工作数据(DpWpfTableWindow 窗)
+        {
+            FieldInfo fi = typeof(DpWpfTableWindow).GetField("o工作数据", BindingFlags.Instance | BindingFlags.NonPublic);
+            return fi == null ? null : fi.GetValue(窗) as Dp表格数据;
+        }
+
+        static void 断言表格主窗(Window w, FrameworkElement 根, 模拟表格宿主 宿主, DpWpfTableWindow 窗)
+        {
+            真("表格窗口类型正确", 窗 != null);
+            if (窗 == null) return;
+            串("表格 文档标题", 取文本(根, "DocTitleText"), "DP装配体.SLDDRW");
+            ComboBox 表选择 = 根.FindName("TableCombo") as ComboBox;
+            真("表格 清单两项", 表选择 != null && 表选择.Items.Count == 2 && 表选择.SelectedIndex == 0);
+            真("表格 默认选普通表格可编辑", 取文本(根, "TableInfoText").Contains("可批量编辑"));
+            DataGrid 格 = 根.FindName("TableGrid") as DataGrid;
+            真("表格 网格3行4列", 格 != null && 格.Items.Count == 3 && 格.Columns.Count == 4);
+            真("表格 普通表格可编辑", 格 != null && !格.IsReadOnly);
+            Button 应用 = 根.FindName("ApplyButton") as Button;
+            Button 整理 = 根.FindName("FormatButton") as Button;
+            真("表格 初始可应用可整理", 应用 != null && 应用.IsEnabled && 整理 != null && 整理.IsEnabled);
+            真("表格 初始未修改提示", 取文本(根, "GridHintText").Contains("3 行 × 4 列")
+                && 取文本(根, "GridHintText").Contains("未修改"));
+
+            // 查找替换
+            ((TextBox)根.FindName("FindBox")).Text = "螺母";
+            ((TextBox)根.FindName("ReplaceBox")).Text = "螺帽";
+            点按钮(根, "ReplaceButton");
+            Dp表格数据 数据 = 取表格工作数据(窗);
+            真("表格 查找替换生效", 数据 != null && 数据.文本(1, 1) == "M6螺帽");
+            真("表格 查找替换页脚", 取文本(根, "FooterStatusText").Contains("已替换 1 个单元格"));
+            真("表格 修改计数1", 取文本(根, "GridHintText").Contains("已修改 1 格"));
+
+            // 多格粘贴（从第2行第3列开始；直接传入制表符文本避免烟测进程剪贴板被占用）
+            try
+            {
+                if (格 != null && 格.Items.Count > 1 && 格.Columns.Count > 2)
+                    格.CurrentCell = new DataGridCellInfo(格.Items[1], 格.Columns[2]);
+            }
+            catch { }
+            窗.粘贴文本("P1\tP2\r\nP3\tP4");
+            数据 = 取表格工作数据(窗);
+            真("表格 多格粘贴生效", 数据 != null && 数据.文本(1, 2) == "P1" && 数据.文本(1, 3) == "P2"
+                && 数据.文本(2, 2) == "P3" && 数据.文本(2, 3) == "P4");
+            真("表格 粘贴页脚", 取文本(根, "FooterStatusText").Contains("已粘贴 2 行 × 2 列")
+                && 取文本(根, "FooterStatusText").Contains("更新 4 格"));
+            真("表格 修改计数5", 取文本(根, "GridHintText").Contains("已修改 5 格"));
+
+            // 写回
+            点按钮(根, "ApplyButton");
+            真("表格 写回宿主次数", 宿主.i写回次数 == 1 && 宿主.l最后修改 != null && 宿主.l最后修改.Count == 5);
+            真("表格 写回宿主内容", 宿主.l表[0].文本(1, 1) == "M6螺帽" && 宿主.l表[0].文本(2, 3) == "P4");
+            真("表格 写回后提示手动保存", 取文本(根, "FooterStatusText").Contains("已写回 5 个单元格")
+                && 取文本(根, "FooterStatusText").Contains("模拟，不自动保存"));
+            真("表格 写回后未修改", 取文本(根, "GridHintText").Contains("未修改"));
+
+            // 一键整理格式
+            ((TextBox)根.FindName("RowHeightBox")).Text = "6.5";
+            ((TextBox)根.FindName("ColWidthBox")).Text = "25";
+            ((TextBox)根.FindName("LastColWidthBox")).Text = "35";
+            点按钮(根, "FormatButton");
+            真("表格 整理宿主次数", 宿主.i整理次数 == 1 && 宿主.o最后格式 != null && 宿主.i最后格式索引 == 0);
+            真("表格 整理选项", 宿主.o最后格式 != null && 宿主.o最后格式.b设置行高 && Math.Abs(宿主.o最后格式.n行高mm - 6.5) < 1e-9
+                && 宿主.o最后格式.b设置列宽 && Math.Abs(宿主.o最后格式.n列宽mm - 25) < 1e-9
+                && 宿主.o最后格式.b设置末列宽 && Math.Abs(宿主.o最后格式.n末列宽mm - 35) < 1e-9
+                && 宿主.o最后格式.b锁定列宽 && 宿主.o最后格式.b锁定行高);
+            真("表格 整理后末列宽生效", Math.Abs(宿主.l表[0].l列宽mm[3] - 35) < 1e-9
+                && Math.Abs(宿主.l表[0].l列宽mm[0] - 25) < 1e-9);
+            真("表格 整理后行列锁定", 宿主.l表[0].l锁定列宽[3] && 宿主.l表[0].l锁定行高[0]);
+            真("表格 整理后摘要显示", 取文本(根, "FormatSummaryText").Contains("末列宽 35 mm")
+                && 取文本(根, "FooterStatusText").Contains("已整理格式"));
+
+            // 切换材料明细表：只读但可一键整理格式
+            表选择.SelectedIndex = 1;
+            真("表格 BOM只读", 格.IsReadOnly && !应用.IsEnabled);
+            真("表格 BOM可整理", 整理.IsEnabled && 取文本(根, "GridHintText").Contains("只读"));
+            ((TextBox)根.FindName("RowHeightBox")).Text = "";
+            ((TextBox)根.FindName("ColWidthBox")).Text = "18";
+            ((TextBox)根.FindName("LastColWidthBox")).Text = "";
+            点按钮(根, "FormatButton");
+            真("表格 BOM整理调用", 宿主.i整理次数 == 2 && 宿主.i最后格式索引 == 1
+                && 宿主.o最后格式 != null && 宿主.o最后格式.b设置列宽 && Math.Abs(宿主.o最后格式.n列宽mm - 18) < 1e-9
+                && !宿主.o最后格式.b设置行高);
+            真("表格 BOM摘要显示", 取文本(根, "FormatSummaryText").Contains("列宽 18 mm")
+                && 取文本(根, "FooterStatusText").Contains("已整理格式"));
+        }
+
         static int 运行配置改名烟测(string s模式, string s根)
         {
             i通过 = 0;
@@ -1776,6 +1911,132 @@ namespace DpCostSw
                 r.成功 = true;
                 r.安装包路径 = Path.Combine(下载根目录, 发布.批次, DpUpdateCore.安装包资产名);
                 r.校验值 = "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789";
+                return r;
+            }
+        }
+
+        sealed class 模拟表格宿主 : Dp表格宿主
+        {
+            public List<Dp表格数据> l表 = new List<Dp表格数据>();
+            public int i写回次数 = 0, i整理次数 = 0, i最后格式索引 = -1;
+            public IList<Dp表格单元格修改> l最后修改;
+            public Dp表格格式选项 o最后格式;
+            public string s文档名 = "DP装配体.SLDDRW";
+
+            public 模拟表格宿主()
+            {
+                Dp表格数据 普 = new Dp表格数据();
+                普.信息.i索引 = 0; 普.信息.s名称 = "表格 1 · 普通表格 · 3行×4列"; 普.信息.s标题 = "明细";
+                普.信息.s类型名 = "普通表格"; 普.信息.i类型 = DpTableCore.类型_普通;
+                普.信息.i行数 = 3; 普.信息.i列数 = 4; 普.信息.i表头行数 = 1;
+                普.信息.b可批量编辑 = true; 普.信息.b可整理格式 = true; 普.信息.s说明 = "可批量编辑，可一键整理格式";
+                普.l文本.Add(new List<string>(new string[] { "序号", "名称", "规格", "备注" }));
+                普.l文本.Add(new List<string>(new string[] { "1", "M6螺母", "M6", "Alpha" }));
+                普.l文本.Add(new List<string>(new string[] { "2", "M8螺栓", "M8", "alpha-2" }));
+                普.l可编辑.Add(new List<bool>(new bool[] { false, false, false, false }));
+                普.l可编辑.Add(new List<bool>(new bool[] { true, true, true, true }));
+                普.l可编辑.Add(new List<bool>(new bool[] { true, true, true, true }));
+                for (int i = 0; i < 3; i++) { 普.l行高mm.Add(6); 普.l锁定行高.Add(false); }
+                double[] a宽 = new double[] { 10, 30, 20, 40 };
+                for (int i = 0; i < a宽.Length; i++) { 普.l列宽mm.Add(a宽[i]); 普.l锁定列宽.Add(false); }
+                l表.Add(普);
+
+                Dp表格数据 明 = new Dp表格数据();
+                明.信息.i索引 = 1; 明.信息.s名称 = "表格 2 · 材料明细表 · 3行×3列"; 明.信息.s标题 = "材料明细表";
+                明.信息.s类型名 = "材料明细表"; 明.信息.i类型 = DpTableCore.类型_材料明细;
+                明.信息.i行数 = 3; 明.信息.i列数 = 3; 明.信息.i表头行数 = 1;
+                明.信息.b可批量编辑 = false; 明.信息.b可整理格式 = true; 明.信息.s说明 = "只读（自动生成），可一键整理格式";
+                明.l文本.Add(new List<string>(new string[] { "序号", "图号", "备注" }));
+                明.l文本.Add(new List<string>(new string[] { "1", "DP-001", "自动" }));
+                明.l文本.Add(new List<string>(new string[] { "2", "DP-002", "自动" }));
+                明.l可编辑.Add(new List<bool>(new bool[] { false, false, false }));
+                明.l可编辑.Add(new List<bool>(new bool[] { false, false, false }));
+                明.l可编辑.Add(new List<bool>(new bool[] { false, false, false }));
+                for (int i = 0; i < 3; i++) { 明.l行高mm.Add(6); 明.l锁定行高.Add(false); }
+                for (int i = 0; i < 3; i++) { 明.l列宽mm.Add(20); 明.l锁定列宽.Add(false); }
+                l表.Add(明);
+            }
+
+            public Dp表格清单 读取清单()
+            {
+                Dp表格清单 r = new Dp表格清单();
+                r.b成功 = true; r.s文档名 = s文档名;
+                for (int i = 0; i < l表.Count; i++)
+                {
+                    Dp表格信息 信息 = l表[i].信息;
+                    信息.i索引 = i;
+                    信息.i行数 = l表[i].行数;
+                    信息.i列数 = l表[i].列数;
+                    r.l表.Add(信息);
+                }
+                return r;
+            }
+
+            public Dp表格读取结果 读取表格(int i索引)
+            {
+                Dp表格读取结果 r = new Dp表格读取结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                r.b成功 = true;
+                r.数据 = DpTableCore.克隆(l表[i索引]);
+                r.数据.信息.i索引 = i索引;
+                return r;
+            }
+
+            public Dp表格写回结果 写回修改(int i索引, IList<Dp表格单元格修改> l修改)
+            {
+                i写回次数++;
+                l最后修改 = l修改;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                int n = 0;
+                if (l修改 != null)
+                {
+                    for (int i = 0; i < l修改.Count; i++)
+                    {
+                        Dp表格单元格修改 改 = l修改[i];
+                        if (改 == null || !表.可编辑(改.i行, 改.i列)) continue;
+                        表.设文本(改.i行, 改.i列, 改.s新文本);
+                        n++;
+                    }
+                }
+                r.b成功 = true; r.i修改数 = n;
+                r.s摘要 = "已写回 " + n + " 个单元格（模拟，不自动保存）";
+                return r;
+            }
+
+            public Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项)
+            {
+                i整理次数++;
+                i最后格式索引 = i索引;
+                Dp表格格式选项 拷 = new Dp表格格式选项();
+                if (选项 != null)
+                {
+                    拷.b设置行高 = 选项.b设置行高; 拷.n行高mm = 选项.n行高mm;
+                    拷.b设置列宽 = 选项.b设置列宽; 拷.n列宽mm = 选项.n列宽mm;
+                    拷.b设置末列宽 = 选项.b设置末列宽; 拷.n末列宽mm = 选项.n末列宽mm;
+                    拷.b锁定行高 = 选项.b锁定行高; 拷.b锁定列宽 = 选项.b锁定列宽;
+                    拷.b水平居中 = 选项.b水平居中; 拷.b垂直居中 = 选项.b垂直居中;
+                }
+                o最后格式 = 拷;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                if (拷.b设置列宽 || 拷.b设置末列宽)
+                {
+                    for (int c = 0; c < 表.列数; c++)
+                    {
+                        double 宽 = 表.l列宽mm[c];
+                        if (拷.b设置列宽) 宽 = 拷.n列宽mm;
+                        if (c == 表.列数 - 1 && 拷.b设置末列宽) 宽 = 拷.n末列宽mm;
+                        表.l列宽mm[c] = 宽;
+                    }
+                }
+                if (拷.b锁定列宽) for (int c = 0; c < 表.列数; c++) 表.l锁定列宽[c] = true;
+                if (拷.b设置行高) for (int rr = 0; rr < 表.行数; rr++) 表.l行高mm[rr] = 拷.n行高mm;
+                if (拷.b锁定行高) for (int rr = 0; rr < 表.行数; rr++) 表.l锁定行高[rr] = true;
+                r.b成功 = true; r.i修改数 = 1;
+                r.s摘要 = "已整理格式：" + DpTableCore.格式摘要(拷);
                 return r;
             }
         }

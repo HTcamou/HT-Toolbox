@@ -1,0 +1,414 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+
+namespace DpCostSw
+{
+    // 当前工程图表格操作宿主：枚举图纸中的表格、读取单元格快照、写回修改、一键整理行高列宽并锁定。
+    // 仅普通表格开放批量文本编辑；材料明细表自动生成，只读但可按模板/参数一键整理格式。
+    public class DpTableHost : Dp表格宿主
+    {
+        readonly ISldWorks o应用;
+        readonly List<ITableAnnotation> l表 = new List<ITableAnnotation>();
+        string s文档名 = "";
+
+        public DpTableHost(ISldWorks o应用)
+        {
+            this.o应用 = o应用;
+        }
+
+        public Dp表格清单 读取清单()
+        {
+            Dp表格清单 r = new Dp表格清单();
+            l表.Clear();
+            s文档名 = "";
+            try
+            {
+                IModelDoc2 o文档 = 取当前工程图(out r.s错误);
+                if (o文档 == null) return r;
+                try { r.s文档名 = o文档.GetTitle() ?? ""; } catch { }
+                s文档名 = r.s文档名;
+                IDrawingDoc o图 = o文档 as IDrawingDoc;
+                if (o图 == null)
+                {
+                    r.s错误 = "当前文档不是工程图，表格工具只支持工程图。";
+                    return r;
+                }
+
+                object oViews = null;
+                try { oViews = o图.GetViews(); }
+                catch (Exception ex) { r.s错误 = "读取工程图视图失败：" + ex.Message; return r; }
+
+                foreach (object oV in 枚举对象(oViews))
+                {
+                    IView o视图 = oV as IView;
+                    if (o视图 == null) continue;
+                    object oTables = null;
+                    try { oTables = o视图.GetTableAnnotations(); }
+                    catch { oTables = null; }
+                    int i前 = l表.Count;
+                    foreach (object oT in 枚举对象(oTables))
+                    {
+                        ITableAnnotation o表 = oT as ITableAnnotation;
+                        if (o表 != null) 加表(o表);
+                    }
+                    if (l表.Count == i前)
+                    {
+                        try
+                        {
+                            ITableAnnotation o单 = o视图.GetFirstTableAnnotation() as ITableAnnotation;
+                            if (o单 != null) 加表(o单);
+                        }
+                        catch { }
+                    }
+                }
+
+                for (int i = 0; i < l表.Count; i++)
+                    r.l表.Add(生成信息(i, l表[i]));
+                r.b成功 = true;
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false;
+                r.s错误 = "读取工程图表格失败：" + ex.Message;
+                DpCostLog.写("读取工程图表格失败：" + ex);
+                return r;
+            }
+        }
+
+        public Dp表格读取结果 读取表格(int i索引)
+        {
+            Dp表格读取结果 r = new Dp表格读取结果();
+            if (i索引 < 0 || i索引 >= l表.Count)
+            {
+                r.s错误 = "找不到指定的表格，请点击「刷新列表」重新读取。";
+                return r;
+            }
+            try
+            {
+                ITableAnnotation o表 = l表[i索引];
+                Dp表格数据 数据 = new Dp表格数据();
+                数据.信息 = 生成信息(i索引, o表);
+                int i行 = 0, i列 = 0;
+                try { i行 = o表.RowCount; } catch { }
+                try { i列 = o表.ColumnCount; } catch { }
+
+                for (int c = 0; c < i列; c++)
+                {
+                    double n宽 = 0; bool b锁 = false;
+                    try { n宽 = o表.GetColumnWidth(c) * 1000.0; } catch { }
+                    try { b锁 = o表.GetLockColumnWidth(c); } catch { }
+                    数据.l列宽mm.Add(n宽);
+                    数据.l锁定列宽.Add(b锁);
+                }
+                for (int rr = 0; rr < i行; rr++)
+                {
+                    double n高 = 0; bool b锁 = false;
+                    try { n高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
+                    try { b锁 = o表.GetLockRowHeight(rr); } catch { }
+                    数据.l行高mm.Add(n高);
+                    数据.l锁定行高.Add(b锁);
+
+                    List<string> l行 = new List<string>();
+                    List<bool> l编 = new List<bool>();
+                    for (int c = 0; c < i列; c++)
+                    {
+                        string s文本 = "";
+                        bool b可编 = false;
+                        try { s文本 = o表.get_Text(rr, c) ?? ""; } catch { }
+                        try { b可编 = o表.IsCellTextEditable(rr, c); } catch { }
+                        l行.Add(s文本);
+                        l编.Add(b可编);
+                    }
+                    数据.l文本.Add(l行);
+                    数据.l可编辑.Add(l编);
+                }
+                r.b成功 = true;
+                r.数据 = 数据;
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false;
+                r.s错误 = "读取表格数据失败：" + ex.Message;
+                DpCostLog.写("读取表格数据失败：" + ex);
+                return r;
+            }
+        }
+
+        public Dp表格写回结果 写回修改(int i索引, IList<Dp表格单元格修改> l修改)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            if (i索引 < 0 || i索引 >= l表.Count)
+            {
+                r.s错误 = "找不到指定的表格，请点击「刷新列表」重新读取。";
+                return r;
+            }
+            if (l修改 == null || l修改.Count == 0)
+            {
+                r.b成功 = true;
+                r.i修改数 = 0;
+                r.s摘要 = "没有需要写回的修改。";
+                return r;
+            }
+            ITableAnnotation o表 = l表[i索引];
+            List<Dp表格单元格修改> l已写 = new List<Dp表格单元格修改>();
+            List<string> l旧值 = new List<string>();
+            try
+            {
+                int i行 = 0, i列 = 0;
+                try { i行 = o表.RowCount; } catch { }
+                try { i列 = o表.ColumnCount; } catch { }
+                for (int i = 0; i < l修改.Count; i++)
+                {
+                    Dp表格单元格修改 改 = l修改[i];
+                    if (改 == null) continue;
+                    if (改.i行 < 0 || 改.i行 >= i行 || 改.i列 < 0 || 改.i列 >= i列)
+                    {
+                        throw new Exception("单元格越界（第 " + (改.i行 + 1) + " 行第 " + (改.i列 + 1) + " 列）。");
+                    }
+                    bool b可编 = false;
+                    try { b可编 = o表.IsCellTextEditable(改.i行, 改.i列); } catch { }
+                    if (!b可编) throw new Exception("第 " + (改.i行 + 1) + " 行第 " + (改.i列 + 1) + " 列不可编辑。");
+                    string s旧 = "";
+                    try { s旧 = o表.get_Text(改.i行, 改.i列) ?? ""; } catch { }
+                    string s新 = 改.s新文本 ?? "";
+                    if (string.Equals(s旧, s新, StringComparison.Ordinal)) continue;
+                    try { o表.set_Text(改.i行, 改.i列, s新); }
+                    catch (Exception ex) { throw new Exception("写入第 " + (改.i行 + 1) + " 行第 " + (改.i列 + 1) + " 列失败：" + ex.Message); }
+                    string s回读 = "";
+                    try { s回读 = o表.get_Text(改.i行, 改.i列) ?? ""; } catch { }
+                    if (!string.Equals(s回读, s新, StringComparison.Ordinal))
+                        throw new Exception("写入第 " + (改.i行 + 1) + " 行第 " + (改.i列 + 1) + " 列后回读不一致。");
+                    l已写.Add(改);
+                    l旧值.Add(s旧);
+                }
+                r.b成功 = true;
+                r.i修改数 = l已写.Count;
+                r.s摘要 = "已写回 " + l已写.Count + " 个单元格（不自动保存，请在 SolidWorks 中手动保存图纸）。";
+                DpCostLog.写("表格写回：" + s文档名 + "，表格 " + (i索引 + 1) + "，修改 " + l已写.Count + " 个单元格（不自动保存）。");
+                return r;
+            }
+            catch (Exception ex)
+            {
+                bool b回滚 = true;
+                for (int i = l已写.Count - 1; i >= 0; i--)
+                {
+                    try { o表.set_Text(l已写[i].i行, l已写[i].i列, l旧值[i] ?? ""); }
+                    catch { b回滚 = false; }
+                }
+                r.b成功 = false;
+                r.i修改数 = 0;
+                r.s错误 = ex.Message + (b回滚 ? "（已回滚本次写入）" : "（回滚未全部完成，请检查表格）");
+                DpCostLog.写("表格写回失败：" + r.s错误);
+                return r;
+            }
+        }
+
+        public Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s校验;
+            if (!DpTableCore.校验格式选项(选项, out s校验))
+            {
+                r.s错误 = s校验;
+                return r;
+            }
+            if (i索引 < 0 || i索引 >= l表.Count)
+            {
+                r.s错误 = "找不到指定的表格，请点击「刷新列表」重新读取。";
+                return r;
+            }
+            ITableAnnotation o表 = l表[i索引];
+            IModelDoc2 o文档 = null;
+            try { o文档 = o应用 == null ? null : o应用.ActiveDoc as IModelDoc2; } catch { }
+            int i行 = 0, i列 = 0;
+            try { i行 = o表.RowCount; } catch { }
+            try { i列 = o表.ColumnCount; } catch { }
+            int i动作 = 0;
+            try
+            {
+                if (选项.b设置列宽 || 选项.b设置末列宽)
+                {
+                    for (int c = 0; c < i列; c++)
+                    {
+                        bool b设 = false;
+                        double n宽 = 0;
+                        if (选项.b设置列宽) { b设 = true; n宽 = 选项.n列宽mm; }
+                        if (c == i列 - 1 && 选项.b设置末列宽) { b设 = true; n宽 = 选项.n末列宽mm; }
+                        if (!b设) continue;
+                        try { o表.SetColumnWidth(c, n宽 / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange); }
+                        catch (Exception ex) { throw new Exception("设置第 " + (c + 1) + " 列列宽失败：" + ex.Message); }
+                        double n读宽 = 0;
+                        try { n读宽 = o表.GetColumnWidth(c) * 1000.0; } catch { }
+                        if (Math.Abs(n读宽 - n宽) > 0.05) throw new Exception("设置第 " + (c + 1) + " 列列宽未生效（当前 " + n读宽.ToString("0.###") + " mm）。");
+                        i动作++;
+                    }
+                }
+                if (选项.b设置行高)
+                {
+                    for (int rr = 0; rr < i行; rr++)
+                    {
+                        try { o表.SetRowHeight(rr, 选项.n行高mm / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange); }
+                        catch (Exception ex) { throw new Exception("设置第 " + (rr + 1) + " 行行高失败：" + ex.Message); }
+                        double n读高 = 0;
+                        try { n读高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
+                        if (Math.Abs(n读高 - 选项.n行高mm) > 0.05) throw new Exception("设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。");
+                        i动作++;
+                    }
+                }
+                if (选项.b锁定列宽)
+                {
+                    for (int c = 0; c < i列; c++)
+                    {
+                        bool b成 = o表.SetLockColumnWidth(c, true);
+                        if (!b成) throw new Exception("锁定第 " + (c + 1) + " 列列宽失败。");
+                        i动作++;
+                    }
+                    if (i列 > 0)
+                    {
+                        bool b末锁 = false;
+                        try { b末锁 = o表.GetLockColumnWidth(i列 - 1); } catch { }
+                        if (!b末锁) throw new Exception("最后一列列宽锁定未生效。");
+                    }
+                }
+                if (选项.b锁定行高)
+                {
+                    for (int rr = 0; rr < i行; rr++)
+                    {
+                        bool b成 = o表.SetLockRowHeight(rr, true);
+                        if (!b成) throw new Exception("锁定第 " + (rr + 1) + " 行行高失败。");
+                        i动作++;
+                    }
+                }
+                if (选项.b水平居中)
+                {
+                    try { o表.TextHorizontalJustification = (int)swTextJustification_e.swTextJustificationCenter; i动作++; }
+                    catch
+                    {
+                        for (int rr = 0; rr < i行; rr++)
+                            for (int c = 0; c < i列; c++) o表.set_CellTextHorizontalJustification(rr, c, (int)swTextJustification_e.swTextJustificationCenter);
+                        i动作++;
+                    }
+                }
+                if (选项.b垂直居中)
+                {
+                    try { o表.TextVerticalJustification = (int)swVerticalJustification_e.swVerticalJustificationMiddle; i动作++; }
+                    catch
+                    {
+                        for (int rr = 0; rr < i行; rr++)
+                            for (int c = 0; c < i列; c++) o表.set_CellTextVerticalJustification(rr, c, (int)swVerticalJustification_e.swVerticalJustificationMiddle);
+                        i动作++;
+                    }
+                }
+                try { if (o文档 != null) o文档.ForceRebuild3(false); } catch { }
+                r.b成功 = true;
+                r.i修改数 = i动作;
+                r.s摘要 = "已整理格式：" + DpTableCore.格式摘要(选项);
+                DpCostLog.写("表格整理格式：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false;
+                r.s错误 = "整理格式失败：" + ex.Message;
+                DpCostLog.写("表格整理格式失败：" + r.s错误);
+                return r;
+            }
+        }
+
+        IModelDoc2 取当前工程图(out string s错误)
+        {
+            s错误 = "";
+            IModelDoc2 o文档 = null;
+            try { o文档 = o应用 == null ? null : o应用.ActiveDoc as IModelDoc2; }
+            catch { o文档 = null; }
+            if (o文档 == null)
+            {
+                s错误 = "当前没有打开任何文档，请先打开工程图。";
+                return null;
+            }
+            int i类型 = 0;
+            try { i类型 = o文档.GetType(); } catch { }
+            if (i类型 != (int)swDocumentTypes_e.swDocDRAWING)
+            {
+                s错误 = "当前文档不是工程图，表格工具只支持工程图。";
+                return null;
+            }
+            return o文档;
+        }
+
+        void 加表(ITableAnnotation o表)
+        {
+            if (o表 == null) return;
+            string s名 = 取标注名(o表);
+            if (s名.Length > 0)
+            {
+                for (int i = 0; i < l表.Count; i++)
+                    if (string.Equals(取标注名(l表[i]), s名, StringComparison.Ordinal)) return;
+            }
+            else
+            {
+                for (int i = 0; i < l表.Count; i++)
+                    if (l表[i] == o表) return;
+            }
+            l表.Add(o表);
+        }
+
+        static string 取标注名(ITableAnnotation o表)
+        {
+            try
+            {
+                Annotation o注 = o表.GetAnnotation() as Annotation;
+                if (o注 != null) return o注.GetName() ?? "";
+            }
+            catch { }
+            return "";
+        }
+
+        static Dp表格信息 生成信息(int i索引, ITableAnnotation o表)
+        {
+            Dp表格信息 信息 = new Dp表格信息();
+            信息.i索引 = i索引;
+            try { 信息.i类型 = o表.Type; } catch { 信息.i类型 = -1; }
+            try { 信息.i行数 = o表.RowCount; } catch { }
+            try { 信息.i列数 = o表.ColumnCount; } catch { }
+            try { 信息.i表头行数 = o表.GetHeaderCount(); } catch { }
+            try { 信息.s标题 = o表.Title ?? ""; } catch { }
+            信息.s类型名 = DpTableCore.类型名(信息.i类型);
+            信息.b可批量编辑 = DpTableCore.可批量编辑(信息.i类型);
+            信息.b可整理格式 = DpTableCore.可整理格式(信息.i类型);
+            信息.s名称 = "表格 " + (i索引 + 1) + " · " + 信息.s类型名 + " · " + 信息.i行数 + "行×" + 信息.i列数 + "列";
+            if (信息.b可批量编辑) 信息.s说明 = "可批量编辑，可一键整理格式";
+            else if (信息.b可整理格式) 信息.s说明 = "只读（自动生成），可一键整理格式";
+            else 信息.s说明 = "只读，不支持整理格式";
+            return 信息;
+        }
+
+        // GetViews() 返回按图纸分组的二维数组（每张图纸下标 0 是图纸视图），GetTableAnnotations 返回对象数组；
+        // 统一递归展开，避免只按 string[]/Array 处理导致找不到表格。
+        static IEnumerable 枚举对象(object o)
+        {
+            if (o == null) yield break;
+            if (o is string) yield break;
+            if (o is IView || o is ITableAnnotation)
+            {
+                yield return o;
+                yield break;
+            }
+            IEnumerable e = o as IEnumerable;
+            if (e != null)
+            {
+                foreach (object 项 in e)
+                {
+                    foreach (object 子 in 枚举对象(项)) yield return 子;
+                }
+                yield break;
+            }
+            yield return o;
+        }
+    }
+}

@@ -60,6 +60,7 @@ namespace DpCostSw
                 测检查更新();
                 测更新窗冻结刷();
                 测本轮修复();
+                测表格工具();
                 测排序与品牌();
             }
             catch (Exception ex)
@@ -1515,7 +1516,7 @@ namespace DpCostSw
 
         static void 测检查更新()
         {
-            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.29.5");
+            串("更新 当前批次", DpUpdateCore.当前批次, "2026.12.29.6");
             串("更新 批次解析 release", DpUpdateCore.解析批次("release-2026.12.26.1"), "2026.12.26.1");
             串("更新 批次解析补零", DpUpdateCore.解析批次("2026.2.3.4"), "2026.02.03.4");
             串("更新 批次解析拒绝非法", DpUpdateCore.解析批次("release-2026.13.01.1"), "");
@@ -1583,6 +1584,116 @@ namespace DpCostSw
                 真("更新窗静态刷子已冻结 " + f.Name, b != null && b.IsFrozen);
             }
             真("更新窗静态刷子数量", i检查 >= 5);
+        }
+
+        static void 测表格工具()
+        {
+            // 表格类型判定
+            串("表格类型 普通表格", DpTableCore.类型名(DpTableCore.类型_普通), "普通表格");
+            串("表格类型 材料明细表", DpTableCore.类型名(DpTableCore.类型_材料明细), "材料明细表");
+            串("表格类型 未知", DpTableCore.类型名(99), "表格(99)");
+            真("普通表格可批量编辑", DpTableCore.可批量编辑(DpTableCore.类型_普通));
+            真("材料明细表不可批量编辑", !DpTableCore.可批量编辑(DpTableCore.类型_材料明细));
+            真("材料明细表可整理格式", DpTableCore.可整理格式(DpTableCore.类型_材料明细));
+            真("普通表格可整理格式", DpTableCore.可整理格式(DpTableCore.类型_普通));
+            真("标题栏不可整理格式", !DpTableCore.可整理格式(DpTableCore.类型_标题栏));
+
+            // 字面查找替换
+            串("表格替换 字面", DpTableCore.替换文本("A$1B", "A", "Z", false), "Z$1B");
+            串("表格替换 非重叠", DpTableCore.替换文本("AAAA", "AA", "X", false), "XX");
+            串("表格替换 区分大小写", DpTableCore.替换文本("Alpha alpha", "alpha", "X", true), "Alpha X");
+            串("表格替换 不区分大小写", DpTableCore.替换文本("Alpha alpha", "alpha", "X", false), "X X");
+            串("表格替换 空查找", DpTableCore.替换文本("abc", "", "X", false), "abc");
+
+            // 构造 3×3 可编辑快照
+            Dp表格数据 原 = new Dp表格数据();
+            原.信息.i索引 = 0; 原.信息.s名称 = "表格 1"; 原.信息.i类型 = DpTableCore.类型_普通;
+            原.信息.b可批量编辑 = true; 原.信息.b可整理格式 = true;
+            string[] l行0 = { "序号", "名称", "备注" };
+            string[] l行1 = { "1", "M6螺母", "Alpha" };
+            string[] l行2 = { "2", "M8螺栓", "alpha-2" };
+            原.l文本.Add(new List<string>(l行0)); 原.l可编辑.Add(new List<bool>(new bool[] { false, false, false }));
+            原.l文本.Add(new List<string>(l行1)); 原.l可编辑.Add(new List<bool>(new bool[] { true, true, true }));
+            原.l文本.Add(new List<string>(l行2)); 原.l可编辑.Add(new List<bool>(new bool[] { true, true, true }));
+            原.l行高mm = new List<double>(new double[] { 6, 6, 6 });
+            原.l列宽mm = new List<double>(new double[] { 10, 40, 30 });
+
+            Dp表格数据 克 = DpTableCore.克隆(原);
+            克.设文本(1, 1, "改后");
+            真("表格克隆深拷贝独立", 原.文本(1, 1) == "M6螺母" && 克.文本(1, 1) == "改后");
+            真("表格克隆保留可编辑", 克.可编辑(1, 1) && !克.可编辑(0, 1));
+
+            Dp表格数据 替 = DpTableCore.克隆(原);
+            int n替 = DpTableCore.应用查找替换(替, "alpha", "Beta", false);
+            真("表格查找替换 只改可编辑单元格", n替 == 2 && 替.文本(1, 2) == "Beta" && 替.文本(2, 2) == "Beta-2"
+                && 替.文本(0, 0) == "序号");
+            真("表格查找替换 区分大小写计数", DpTableCore.应用查找替换(替, "Beta", "X", true) == 2);
+
+            // 剪贴板解析
+            List<List<string>> l剪 = DpTableCore.解析剪贴板表格("a\tb\tc\r\n1\t2\t3\r\n");
+            真("剪贴板 TSV 两行三列", l剪.Count == 2 && l剪[0].Count == 3 && l剪[1][2] == "3");
+            List<List<string>> l引 = DpTableCore.解析剪贴板表格("\"a\tb\"\t\"c\"\r\n\"x\"\"y\"\tz\r\n");
+            真("剪贴板 引号制表符与双引号", l引.Count == 2 && l引[0][0] == "a\tb" && l引[0][1] == "c"
+                && l引[1][0] == "x\"y" && l引[1][1] == "z");
+            List<List<string>> l引换 = DpTableCore.解析剪贴板表格("\"第一行\n第二行\"\tB\r\nC\tD");
+            真("剪贴板 引号内换行", l引换.Count == 2 && l引换[0][0] == "第一行\n第二行" && l引换[1][0] == "C");
+            List<List<string>> l逗号 = DpTableCore.解析剪贴板表格("a,b\n1,2");
+            真("剪贴板 CSV 自动识别逗号", l逗号.Count == 2 && l逗号[0][1] == "b" && l逗号[1][0] == "1");
+            真("剪贴板 空文本返回空", DpTableCore.解析剪贴板表格("").Count == 0);
+
+            // 粘贴：从第2行第2列开始，跳过表头只读与越界
+            Dp表格数据 粘 = DpTableCore.克隆(原);
+            int i跳;
+            List<List<string>> l矩阵 = new List<List<string>>();
+            l矩阵.Add(new List<string>(new string[] { "P1", "P2" }));
+            l矩阵.Add(new List<string>(new string[] { "P3", "P4" }));
+            int n粘 = DpTableCore.应用粘贴(粘, 1, 1, l矩阵, out i跳);
+            真("粘贴 更新可编辑范围", n粘 == 4 && 粘.文本(1, 1) == "P1" && 粘.文本(1, 2) == "P2"
+                && 粘.文本(2, 1) == "P3" && 粘.文本(2, 2) == "P4");
+            真("粘贴 跳过越界", i跳 == 0);
+            int i跳2;
+            List<List<string>> l超 = new List<List<string>>();
+            l超.Add(new List<string>(new string[] { "X", "Y", "Z" }));
+            int n超 = DpTableCore.应用粘贴(粘, 1, 2, l超, out i跳2);
+            真("粘贴 单行越界跳过", n超 == 1 && 粘.文本(1, 2) == "X" && i跳2 == 2);
+            Dp表格数据 粘头 = DpTableCore.克隆(原);
+            int i跳3;
+            List<List<string>> l表头矩阵 = new List<List<string>>();
+            l表头矩阵.Add(new List<string>(new string[] { "X", "Y" }));
+            int n头 = DpTableCore.应用粘贴(粘头, 0, 0, l表头矩阵, out i跳3);
+            真("粘贴 表头只读跳过", n头 == 0 && i跳3 == 2 && 粘头.文本(0, 0) == "序号" && 粘头.文本(1, 0) == "1");
+
+            // 修改收集
+            Dp表格数据 新 = DpTableCore.克隆(原);
+            新.设文本(1, 2, "改");
+            新.设文本(0, 0, "表头不可改");
+            新.设文本(2, 0, "2");
+            List<Dp表格单元格修改> l改 = DpTableCore.收集修改(原, 新);
+            真("修改收集 仅可编辑变化", l改.Count == 1 && l改[0].i行 == 1 && l改[0].i列 == 2 && l改[0].s新文本 == "改");
+            真("统计差异 一致", DpTableCore.统计差异(原, 新) == 1 && DpTableCore.统计差异(原, 原) == 0);
+
+            // 格式选项校验与摘要
+            string s错;
+            Dp表格格式选项 o空 = new Dp表格格式选项();
+            o空.b锁定行高 = false; o空.b锁定列宽 = false; o空.b水平居中 = false; o空.b垂直居中 = false;
+            真("格式校验 全空拒绝", !DpTableCore.校验格式选项(o空, out s错) && s错.Length > 0);
+            真("格式校验 null拒绝", !DpTableCore.校验格式选项(null, out s错));
+            Dp表格格式选项 o坏 = new Dp表格格式选项();
+            o坏.b设置行高 = true; o坏.n行高mm = 0.01;
+            真("格式校验 行高过小拒绝", !DpTableCore.校验格式选项(o坏, out s错) && s错.Contains("行高"));
+            o坏.b设置行高 = false; o坏.b设置列宽 = true; o坏.n列宽mm = double.NaN;
+            真("格式校验 列宽NaN拒绝", !DpTableCore.校验格式选项(o坏, out s错) && s错.Contains("列宽"));
+            Dp表格格式选项 o好 = new Dp表格格式选项();
+            o好.b设置行高 = true; o好.n行高mm = 6; o好.b设置列宽 = true; o好.n列宽mm = 20;
+            o好.b设置末列宽 = true; o好.n末列宽mm = 30;
+            真("格式校验 正常通过", DpTableCore.校验格式选项(o好, out s错));
+            string s摘 = DpTableCore.格式摘要(o好);
+            真("格式摘要 内容", s摘.Contains("行高 6 mm") && s摘.Contains("列宽 20 mm")
+                && s摘.Contains("末列宽 30 mm") && s摘.Contains("含末列") && s摘.Contains("水平居中"));
+            Dp表格格式选项 o仅锁 = new Dp表格格式选项();
+            o仅锁.b水平居中 = false; o仅锁.b垂直居中 = false;
+            真("格式校验 仅锁定列宽有效", DpTableCore.校验格式选项(o仅锁, out s错));
+            真("格式摘要 仅锁列宽", DpTableCore.格式摘要(o仅锁).Contains("锁定列宽（含末列）"));
         }
 
         static void 测排序与品牌()
