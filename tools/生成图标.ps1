@@ -19,7 +19,7 @@ foreach ($目录 in @($图标根, $核心目录, $安装器目录, $窗格目录
 }
 
 # 设计稿（1536×1536 PNG） -> 插件内部图标 id
-# 图标5（官方风）出了 toolbox/cost/injection/params/sort/rename/update/about 共 8 枚；
+# 图标5（官方风）出了 toolbox/cost/injection/params/sort/rename/split/update/about 共 9 枚；
 # 其余 7 枚（read/stock/scrap/turning/steps/plating/trend）仍取图标2 的旧设计稿，待图标5补齐后再替换。
 $旧源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HTSW工具箱"
 $映射 = [ordered]@{
@@ -29,6 +29,7 @@ $映射 = [ordered]@{
     "params"    = "材料与参数.png"
     "sort"      = "零件自动排序.png"
     "rename"    = "配置改名.png"
+    "split"     = "图号分离.png"
     "update"    = "检查更新.png"
     "about"     = "关于.png"
     "read"      = "图纸读取.png"
@@ -151,7 +152,7 @@ try {
 }
 finally { $主图.Dispose() }
 
-Write-Host "图标已生成（图标5 新图标 8 枚 + 旧图标 7 枚 = 15 枚）：" -ForegroundColor Green
+Write-Host "图标已生成（图标5 新图标 9 枚 + 旧图标 7 枚 = 16 枚）：" -ForegroundColor Green
 Write-Host "  源目录 -> $源目录"
 Write-Host ("  按钮/步骤图标 {0} 尺寸 × {1} 枚 -> {2}" -f $尺寸列表.Count, $映射.Count, $图标根)
 Write-Host "  窗口图标 -> $(Join-Path $核心目录 'appicon.png')"

@@ -13,7 +13,7 @@ namespace DpCostSw
     {
         const int i组ID = 2001;
         const string s页名 = DpBrand.产品名;
-        const string s图标缓存标识 = "htsw-toolbox-icons5-20261229b";
+        const string s图标缓存标识 = "htsw-toolbox-icons5-20261229c";
 
         readonly ISldWorks o应用;
         readonly int iCookie;
@@ -215,7 +215,7 @@ namespace DpCostSw
             }
         }
 
-        static readonly string[] s图标名 = { "cost", "injection", "params", "sort", "rename", "update", "about", "params" };
+        static readonly string[] s图标名 = { "cost", "injection", "params", "sort", "rename", "update", "about", "split" };
 
         // 把 7 枚同尺寸 PNG 横向拼成 SolidWorks 要求的图标条带。
         static string 图标列表路径(int i尺寸)

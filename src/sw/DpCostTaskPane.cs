@@ -73,7 +73,7 @@ namespace DpCostSw
                 // ---- 配置辅助 ----
                 Button 改名 = 建按钮("配置改名", "列出当前零件/装配体的全部配置，支持查找替换、加前后缀和逐行改名（不自动保存）", "rename");
                 改名.Click += delegate { 调用(o插件.CmdRenameConfig); };
-                Button 属性同步 = 建按钮("图号名称同步", "自动识别零件/装配体，为当前文档补齐或升级图号/名称跟随文件名的属性代码与方程式", "params");
+                Button 属性同步 = 建按钮("图号名称同步", "自动识别零件/装配体，为当前文档补齐或升级图号/名称跟随文件名的属性代码与方程式", "split");
                 属性同步.Click += delegate { 调用(o插件.CmdAttrSync); };
                 布局.Controls.Add(建分组("配置辅助", new Button[] { 改名, 属性同步 }));
 
