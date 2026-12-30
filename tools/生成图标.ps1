@@ -19,7 +19,7 @@ foreach ($目录 in @($图标根, $核心目录, $安装器目录, $窗格目录
 }
 
 # 设计稿（1536×1536 PNG） -> 插件内部图标 id
-# 图标5（官方风）出了 toolbox/cost/injection/params/sort/rename/split/update/about 共 9 枚；
+# 图标5（官方风）出了 toolbox/cost/injection/params/sort/rename/split/update/about/table 共 10 枚；
 # 其余 7 枚（read/stock/scrap/turning/steps/plating/trend）仍取图标2 的旧设计稿，待图标5补齐后再替换。
 $旧源目录 = Join-Path (Split-Path -Parent $插件根) "文件管理系统\项目图标\图标2\源图\HTSW工具箱"
 $映射 = [ordered]@{
@@ -30,6 +30,7 @@ $映射 = [ordered]@{
     "sort"      = "零件自动排序.png"
     "rename"    = "配置改名.png"
     "split"     = "图号分离.png"
+    "table"     = "表格工具.png"
     "update"    = "检查更新.png"
     "about"     = "关于.png"
     "read"      = "图纸读取.png"

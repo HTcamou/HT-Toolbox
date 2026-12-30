@@ -500,42 +500,15 @@ namespace DpCostSw
                 }
             }
             int i动作 = 0;
+            // SolidWorks 在列宽变化时会按单元格内容自动重算未锁定行高，导致「预览行高没变、应用后整表变高」。
+            // 先记录应用前各行实际行高：未勾选改行高的行以原行高为准，改列宽后再统一校准/恢复，保证与预览一致。
+            double[] l原行高 = new double[i行];
+            for (int rr = 0; rr < i行; rr++)
+            {
+                try { l原行高[rr] = o表.GetRowHeight(rr) * 1000.0; } catch { l原行高[rr] = 0; }
+            }
             try
             {
-                for (int rr = 0; rr < i行; rr++)
-                {
-                    bool b改 = 调整.l改行高 != null && rr < 调整.l改行高.Count && 调整.l改行高[rr];
-                    if (!b改) continue;
-                    double n目标 = 调整.l行高mm[rr];
-                    double n当前 = 0;
-                    try { n当前 = o表.GetRowHeight(rr) * 1000.0; } catch { }
-                    if (Math.Abs(n当前 - n目标) <= 0.05) continue;
-                    bool b原锁 = false;
-                    try { b原锁 = o表.GetLockRowHeight(rr); } catch { }
-                    if (b原锁) { try { o表.SetLockRowHeight(rr, false); } catch { } }
-                    string s失败 = "";
-                    try
-                    {
-                        o表.SetRowHeight(rr, n目标 / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange);
-                        double n读高 = 0;
-                        try { n读高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
-                        if (Math.Abs(n读高 - n目标) > 0.05)
-                            s失败 = "设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。";
-                        else i动作++;
-                    }
-                    catch (Exception ex)
-                    {
-                        s失败 = "设置第 " + (rr + 1) + " 行行高失败：" + ex.Message;
-                    }
-                    if (b原锁)
-                    {
-                        bool b恢复 = false;
-                        try { b恢复 = o表.SetLockRowHeight(rr, true); } catch { }
-                        if (!b恢复 && s失败.Length == 0)
-                            s失败 = "第 " + (rr + 1) + " 行行高已调整，但恢复行高锁定失败。";
-                    }
-                    if (s失败.Length > 0) throw new Exception(s失败);
-                }
                 for (int c = 0; c < i列; c++)
                 {
                     bool b改 = 调整.l改列宽 != null && c < 调整.l改列宽.Count && 调整.l改列宽[c];
@@ -570,7 +543,45 @@ namespace DpCostSw
                     }
                     if (s失败.Length > 0) throw new Exception(s失败);
                 }
-                try { if (i动作 > 0 && o文档 != null) o文档.ForceRebuild3(false); } catch { }
+                // 列宽调整后再校准全部行高：显式改行高的行写入目标值，其余行恢复到应用前列宽变化前的原行高。
+                for (int i轮 = 0; i轮 < 2; i轮++)
+                {
+                    for (int rr = 0; rr < i行; rr++)
+                    {
+                        bool b改行 = 调整.l改行高 != null && rr < 调整.l改行高.Count && 调整.l改行高[rr];
+                        double n目标 = b改行 ? 调整.l行高mm[rr] : l原行高[rr];
+                        if (n目标 < 0.1 || n目标 > 500.0) continue;
+                        double n当前 = 0;
+                        try { n当前 = o表.GetRowHeight(rr) * 1000.0; } catch { }
+                        if (Math.Abs(n当前 - n目标) <= 0.05) continue;
+                        bool b原锁 = false;
+                        try { b原锁 = o表.GetLockRowHeight(rr); } catch { }
+                        if (b原锁) { try { o表.SetLockRowHeight(rr, false); } catch { } }
+                        string s失败 = "";
+                        try
+                        {
+                            o表.SetRowHeight(rr, n目标 / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange);
+                            double n读高 = 0;
+                            try { n读高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
+                            if (Math.Abs(n读高 - n目标) > 0.05)
+                                s失败 = "设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。";
+                            else if (i轮 == 0) i动作++;
+                        }
+                        catch (Exception ex)
+                        {
+                            s失败 = "设置第 " + (rr + 1) + " 行行高失败：" + ex.Message;
+                        }
+                        if (b原锁)
+                        {
+                            bool b恢复 = false;
+                            try { b恢复 = o表.SetLockRowHeight(rr, true); } catch { }
+                            if (!b恢复 && s失败.Length == 0)
+                                s失败 = "第 " + (rr + 1) + " 行行高已调整，但恢复行高锁定失败。";
+                        }
+                        if (s失败.Length > 0) throw new Exception(s失败);
+                    }
+                    if (i轮 == 0) try { if (i动作 > 0 && o文档 != null) o文档.ForceRebuild3(false); } catch { }
+                }
                 r.b成功 = true;
                 r.i修改数 = i动作;
                 r.s摘要 = "已调整行列尺寸：" + 调整.摘要();

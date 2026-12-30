@@ -178,7 +178,7 @@ namespace DpCostSw
                 刷新菜单图标按钮(右键菜单, b编);
             };
             DpWpfWindowChrome.启用圆角(窗);
-            DpCostWindowIcon.应用(窗, 根, "read");
+            DpCostWindowIcon.应用(窗, 根, "table");
             IntPtr h宿主 = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
             if (h宿主 != IntPtr.Zero)
             {
@@ -809,6 +809,7 @@ namespace DpCostSw
             b刚撤销 = true; b刚重做 = false;
             调度计数更新();
             try { 更新状态提示(); } catch { }
+            延迟刷新网格显示(当前WS());
         }
 
         void OnRedid(object sender, WorkbookActionEventArgs e)
@@ -817,6 +818,7 @@ namespace DpCostSw
             b刚重做 = true; b刚撤销 = false;
             调度计数更新();
             try { 更新状态提示(); } catch { }
+            延迟刷新网格显示(当前WS());
         }
 
         void 调度计数更新()
@@ -2489,6 +2491,54 @@ namespace DpCostSw
             设页脚("已在本地替换 " + n + " 个单元格，核对后点击「应用到表格」一次性写回。", false, true);
         }
 
+        // ReoGrid 在插入/删除行列、合并/取消合并后，单元格数据虽已更新，但视口/滚动区域与文字绘制缓存可能仍沿用旧布局，
+// 表现为文字偏移、留在旧行旧列或漏绘，直到窗口缩放触发重新布局才恢复；这里在结构变化后同步+异步各刷新一次视口。
+        static void 调用无参方法(object o对象, string s方法)
+        {
+            if (o对象 == null) return;
+            try
+            {
+                MethodInfo o方法 = o对象.GetType().GetMethod(s方法, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (o方法 != null && o方法.GetParameters().Length == 0) o方法.Invoke(o对象, null);
+            }
+            catch { }
+        }
+
+        void 刷新网格显示(Worksheet ws)
+        {
+            if (ws == null || ReoGrid == null) return;
+            try { ReoGrid.UpdateLayout(); } catch { }
+            调用无参方法(ws, "UpdateViewportControllBounds");
+            调用无参方法(ws, "UpdateViewportController");
+            try { ws.RequestInvalidate(); } catch { }
+            try { ReoGrid.InvalidateVisual(); } catch { }
+            try
+            {
+                if (窗 != null)
+                {
+                    窗.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        try { ReoGrid.UpdateLayout(); } catch { }
+                        调用无参方法(ws, "UpdateViewportControllBounds");
+                        调用无参方法(ws, "UpdateViewportController");
+                        try { ws.RequestInvalidate(); } catch { }
+                        try { ReoGrid.InvalidateVisual(); } catch { }
+                    }), DispatcherPriority.Render);
+                }
+            }
+            catch { }
+        }
+
+        void 延迟刷新网格显示(Worksheet ws)
+        {
+            if (ws == null || 窗 == null) return;
+            try
+            {
+                窗.Dispatcher.BeginInvoke(new Action(delegate { 刷新网格显示(ws); }), DispatcherPriority.Background);
+            }
+            catch { }
+        }
+
         void 插入行(bool b之后)
         {
             插入行数量(b之后, 1);
@@ -2533,6 +2583,7 @@ namespace DpCostSw
                         catch { }
                     }
                 }
+                刷新网格显示(ws);
                 更新状态提示();
                 设页脚("已在本地插入 " + i数量 + " 行（未应用，点击「应用到表格」后一次性写回）。", false);
             }
@@ -2582,6 +2633,7 @@ namespace DpCostSw
                         catch { }
                     }
                 }
+                刷新网格显示(ws);
                 更新状态提示();
                 设页脚("已在本地插入 " + i数量 + " 列（未应用，点击「应用到表格」后一次性写回）。", false);
             }
@@ -2607,6 +2659,7 @@ namespace DpCostSw
             try
             {
                 ReoGrid.DoAction(ws, new RemoveRowsAction(i起, i数量));
+                刷新网格显示(ws);
                 更新状态提示();
                 设页脚("已在本地删除 " + i数量 + " 行（未应用，点击「应用到表格」后一次性写回）。", false);
             }
@@ -2632,6 +2685,7 @@ namespace DpCostSw
             try
             {
                 ReoGrid.DoAction(ws, new RemoveColumnsAction(i起, i数量));
+                刷新网格显示(ws);
                 更新状态提示();
                 设页脚("已在本地删除 " + i数量 + " 列（未应用，点击「应用到表格」后一次性写回）。", false);
             }
@@ -2658,6 +2712,7 @@ namespace DpCostSw
             try
             {
                 ReoGrid.DoAction(ws, new MergeRangeAction(选));
+                刷新网格显示(ws);
                 更新状态提示();
                 设页脚("已在本地合并单元格（未应用，点击「应用到表格」后一次性写回）。", false);
             }
@@ -2681,6 +2736,7 @@ namespace DpCostSw
             try
             {
                 ReoGrid.DoAction(ws, new UnmergeRangeAction(区));
+                刷新网格显示(ws);
                 更新状态提示();
                 设页脚("已在本地取消合并（未应用，点击「应用到表格」后一次性写回）。", false);
             }
