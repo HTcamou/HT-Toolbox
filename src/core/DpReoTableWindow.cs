@@ -445,8 +445,7 @@ namespace DpCostSw
         // 按 96 DPI 将毫米换算为 WPF/ReoGrid 逻辑像素（1 mm = 96/25.4 DIP），
         // 列宽与行高使用同一比例，保证预览中的宽高比例与 SolidWorks 原表一致。
         const double 毫米到像素 = 96.0 / 25.4;
-        // SolidWorks 读取到的字号单位是磅（pt），ReoGrid/WPF 的 FontSize 使用 DIP（96 DPI 像素）；
-        // 必须按 96/72 换算，否则预览字号只有 SW 的 75%，会导致列宽自适应偏窄、换行与行高对不上。
+        // 磅到 DIP 换算仅在自定义文字测量时使用；ReoGrid 的 FontSize 直接传 SolidWorks 的字体磅值。
         const double 磅到像素 = 96.0 / 72.0;
 
         static string 尺寸文本(double n)
@@ -646,7 +645,7 @@ namespace DpCostSw
                 WorksheetRangeStyle 基础 = new WorksheetRangeStyle();
                 基础.Flag = PlainStyleFlag.FontName | PlainStyleFlag.FontSize | PlainStyleFlag.TextColor;
                 基础.FontName = "Microsoft YaHei UI";
-                基础.FontSize = (float)(10.5 * 磅到像素);
+                基础.FontSize = 10.5f;
                 基础.TextColor = new unvell.ReoGrid.Graphics.SolidColor("#000000");
                 ws.SetRangeStyles(0, 0, i行, i列, 基础);
 
@@ -677,7 +676,7 @@ namespace DpCostSw
                             if (字体.n字号pt > 0.1 && 字体.n字号pt < 500.0)
                             {
                                 样式标志 |= PlainStyleFlag.FontSize;
-                                格样式.FontSize = (float)(字体.n字号pt * 磅到像素);
+                                格样式.FontSize = (float)字体.n字号pt;
                             }
                             样式标志 |= PlainStyleFlag.FontStyleAll;
                             格样式.Bold = 字体.b粗体;
@@ -1557,99 +1556,75 @@ namespace DpCostSw
             else 自动适应行高(取表头选中行());
         }
 
-        // ReoGrid 的 AutoFitRowHeight 自带上下留白比 SW 表格自动行高大 6px 左右（9.92pt 实测：
-// ReoGrid 两行 38px=10.05mm，SW 两行 8.283mm；三行 55px=14.55mm，SW 12.783mm）。
-        // 写回 SW 时按此差值折算，预览增高的行高才能与 SW 内置表格的自然行高一致。
-        int 转SW自动行高像素(int nReo拟合)
-        {
-            int n = nReo拟合 - 6;
-            if (n < 10) n = 10;
-            return n;
-        }
-
-        // 估算跨多行合并单元格的文字换行所需高度（ReoGrid 的 AutoFitRowHeight 对跨行合并单元格不生效）。
-        int 估算合并文本所需高度px(Worksheet ws, RangePosition 区)
+        // 按 SolidWorks 内置表格的排版口径估算单元格文字高度：
+        // 字体磅值来自 CharHeightInPts，ReoGrid 也按磅渲染；换行宽度扣除约 6px 单元格左右留白，
+        // 实测 SW 9.92pt→12pt/3.5mm 表格：首行底高约 14.3px，之后每多一行增加约 17px（≈4.5mm）。
+        int 估算单元格文字高度px(Worksheet ws, int r, int c, int i列起, int i列止, Dictionary<string, double> o字宽缓存)
         {
             if (ws == null) return 0;
             string s = "";
             try
             {
-                object o = ws.GetCellData(区.Row, 区.Col);
+                object o = ws.GetCellData(r, c);
                 s = o == null ? "" : Convert.ToString(o, CultureInfo.CurrentCulture);
             }
             catch { }
             if (string.IsNullOrEmpty(s)) return 0;
             WorksheetRangeStyle st = null;
-            try { st = ws.GetCellStyles(区.Row, 区.Col); } catch { }
-            // 样式中的 FontSize 已经是 DIP（加载时已按 96/72 从磅换算）。
-            double nDip = st != null && st.FontSize > 0.1f && st.FontSize < 500f ? st.FontSize : 10.5 * 磅到像素;
+            try { st = ws.GetCellStyles(r, c); } catch { }
+            double nPt = st != null && st.FontSize > 0.1f && st.FontSize < 500f ? st.FontSize : 10.5;
+            double nDip = nPt * 磅到像素;
             string s字体 = st != null && !string.IsNullOrWhiteSpace(st.FontName) ? st.FontName.Trim() : "Microsoft YaHei UI";
             FontStyle fs = st != null && st.Italic ? FontStyles.Italic : FontStyles.Normal;
             FontWeight fw = st != null && st.Bold ? FontWeights.Bold : FontWeights.Normal;
             Typeface tf = new Typeface(new FontFamily(s字体), fs, fw, FontStretches.Normal);
             double n宽 = 0;
-            int i末列 = Math.Min(ws.ColumnCount - 1, 区.Col + 区.Cols - 1);
-            for (int c = 区.Col; c <= i末列; c++)
-                try { n宽 += ws.GetColumnWidth(c); } catch { }
-            if (n宽 < 8) n宽 = 8;
-            double n单高 = 0;
-            try
-            {
-                FormattedText 单 = new FormattedText("测", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                    tf, nDip, Brushes.Black, 1.0);
-                n单高 = 单.Height;
-            }
-            catch { n单高 = nDip * 1.15; }
-            if (n单高 <= 0.1) n单高 = nDip * 1.15;
+            for (int c2 = i列起; c2 <= i列止; c2++)
+                try { n宽 += ws.GetColumnWidth(c2); } catch { }
+            n宽 -= 5.0; // 与 SW 表格实测的单元格左右留白一致
+            if (n宽 < 4.0) n宽 = 4.0;
+            string s样式键 = s字体 + "|" + (st != null && st.Bold ? "B" : "N") + (st != null && st.Italic ? "I" : "R")
+                + "|" + nDip.ToString("0.###", CultureInfo.InvariantCulture);
             int i总行 = 0;
             string[] l段 = s.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-            for (int i = 0; i < l段.Length; i++)
+            for (int i段 = 0; i段 < l段.Length; i段++)
             {
-                string s段 = l段[i];
+                string s段 = l段[i段];
                 if (string.IsNullOrEmpty(s段)) { i总行++; continue; }
                 int n段行 = 1;
-                try
+                double n累计 = 0;
+                for (int k = 0; k < s段.Length; k++)
                 {
-                    FormattedText 宽测 = new FormattedText(s段, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                        tf, nDip, Brushes.Black, 1.0);
-                    if (宽测.WidthIncludingTrailingWhitespace <= n宽 + 0.5) n段行 = 1;
-                    else
+                    char ch = s段[k];
+                    string s键 = s样式键 + "|" + ch;
+                    double cw = 0;
+                    if (!o字宽缓存.TryGetValue(s键, out cw))
                     {
-                        FormattedText ft = new FormattedText(s段, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                            tf, nDip, Brushes.Black, 1.0);
-                        ft.MaxTextWidth = n宽;
-                        n段行 = Math.Max(1, (int)Math.Round(ft.Height / n单高));
-                        if (n段行 <= 1)
+                        try
                         {
-                            // 长图号/无空格长串：WPF 不自动拆词，退化为逐字符贪心折行。
-                            n段行 = 1;
-                            double n累计 = 0;
-                            for (int k = 0; k < s段.Length; k++)
-                            {
-                                FormattedText 字 = new FormattedText(s段.Substring(k, 1), CultureInfo.CurrentCulture,
-                                    FlowDirection.LeftToRight, tf, nDip, Brushes.Black, 1.0);
-                                double cw = 字.WidthIncludingTrailingWhitespace;
-                                if (n累计 > 0.1 && n累计 + cw > n宽)
-                                {
-                                    n段行++;
-                                    n累计 = cw;
-                                }
-                                else n累计 += cw;
-                            }
+                            FormattedText 字 = new FormattedText(ch.ToString(), CultureInfo.CurrentCulture,
+                                FlowDirection.LeftToRight, tf, nDip, Brushes.Black, 1.0);
+                            cw = 字.WidthIncludingTrailingWhitespace;
                         }
+                        catch { cw = (ch > 0x2E80 ? 1.0 : 0.55) * nDip; }
+                        o字宽缓存[s键] = cw;
                     }
+                    if (n累计 > 0.1 && n累计 + cw > n宽 + 0.2)
+                    {
+                        n段行++;
+                        n累计 = cw;
+                    }
+                    else n累计 += cw;
                 }
-                catch { n段行 = Math.Max(1, (int)Math.Ceiling(s段.Length * nDip / n宽)); }
                 i总行 += n段行;
             }
             if (i总行 < 1) i总行 = 1;
-            // 实测 SW 9.92pt 表格：首行底高约 1.081×字号 DIP，之后每行约 +1.2857×字号 DIP（≈4.5mm）。
-            double n首行 = Math.Max(10.0, nDip * 1.081);
-            double n行步 = Math.Max(10.0, nDip * 1.2857);
+            double n首行 = Math.Max(8.0, nPt * 1.192);
+            double n行步 = Math.Max(10.0, nPt * 1.417);
             return (int)Math.Ceiling(n首行 + (i总行 - 1) * n行步);
         }
 
-        // 在当前列宽下逐行拟合换行后的行高；只收集需要「增高」的行，不压缩原行高。
+        // 在当前列宽下按 SW 口径逐行估算换行后的行高；只收集需要「增高」的行，不压缩原行高。
         void 收集增高行高(Worksheet ws, List<int> l行, List<ushort> l高)
         {
             if (ws == null) return;
@@ -1657,58 +1632,56 @@ namespace DpCostSw
             b自适应计算中 = true;
             try
             {
-                int i行 = ws.RowCount;
+                int i行 = ws.RowCount, i列 = ws.ColumnCount;
                 if (i行 <= 0) return;
-                ushort[] l原高 = new ushort[i行];
+                int[] l原高 = new int[i行];
                 int[] l目标高 = new int[i行];
                 for (int r = 0; r < i行; r++)
                 {
                     try { l原高[r] = ws.GetRowHeight(r); } catch { l原高[r] = 0; }
+                    l目标高[r] = l原高[r];
                 }
-                // 1) 普通行（含单行内合并）：直接用 ReoGrid 自带拟合。
+                Dictionary<string, double> o字宽缓存 = new Dictionary<string, double>();
+                List<RangePosition> l跨行合并 = new List<RangePosition>();
                 for (int r = 0; r < i行; r++)
                 {
-                    ushort n原 = l原高[r];
-                    if (n原 <= 0) continue;
-                    bool b成 = false;
-                    try { b成 = ws.AutoFitRowHeight(r, false); } catch { }
-                    ushort n新 = n原;
-                    try { n新 = ws.GetRowHeight(r); } catch { }
-                    try { ws.SetRowsHeight(r, 1, n原); } catch { }
-                    if (b成 && n新 > n原)
-                    {
-                        // 单行拟合值比原行高 1~2px 属于 ReoGrid 自带留白差异，不触发增高；
-                        // 只有内容换行（拟合值明显超过原行高）才按 SW 的自动行高口径给出目标值。
-                        int n目标 = 转SW自动行高像素((int)n新);
-                        if (n目标 > n原 && n目标 <= 600 && n目标 > l目标高[r]) l目标高[r] = n目标;
-                    }
-                }
-                // 2) 跨多行合并单元格：ReoGrid 的 AutoFitRowHeight 会忽略其文字，需按合并后的总宽度估算，
-                //    不足的高度补到该合并区域最后一行（与 SW 实例中第 3 行被撑高的表现一致）。
-                for (int r = 0; r < i行; r++)
-                {
-                    int i列 = ws.ColumnCount;
                     for (int c = 0; c < i列; c++)
                     {
                         RangePosition 区 = RangePosition.Empty;
-                        try { 区 = ws.GetRangeIfMergedCell(new CellPosition(r, c)); } catch { continue; }
-                        if (区.Rows <= 1 || 区.Row != r || 区.Col != c) continue;
-                        int i需 = 估算合并文本所需高度px(ws, 区);
-                        if (i需 <= 0) continue;
-                        int i末行 = Math.Min(i行 - 1, 区.Row + 区.Rows - 1);
-                        int i现有 = 0;
-                        for (int rr = 区.Row; rr <= i末行; rr++)
+                        bool b合并 = false;
+                        try
                         {
-                            int n已拟 = l目标高[rr] > 0 ? l目标高[rr] : l原高[rr];
-                            i现有 += n已拟;
+                            区 = ws.GetRangeIfMergedCell(new CellPosition(r, c));
+                            b合并 = 区.Rows > 0 || 区.Cols > 0;
                         }
-                        if (i需 > i现有)
+                        catch { }
+                        if (b合并 && (r != 区.Row || c != 区.Col)) continue;
+                        if (b合并 && 区.Rows > 1)
                         {
-                            int i末原 = l目标高[i末行] > 0 ? l目标高[i末行] : l原高[i末行];
-                            int i新末 = i末原 + (i需 - i现有);
-                            if (i新末 > 600) i新末 = 600;
-                            if (i新末 > l原高[i末行] && i新末 > l目标高[i末行]) l目标高[i末行] = i新末;
+                            l跨行合并.Add(区);
+                            continue;
                         }
+                        int i列起 = b合并 ? 区.Col : c;
+                        int i列止 = b合并 ? Math.Min(i列 - 1, 区.Col + 区.Cols - 1) : c;
+                        int i需 = 估算单元格文字高度px(ws, r, c, i列起, i列止, o字宽缓存);
+                        if (i需 > l目标高[r]) l目标高[r] = i需;
+                    }
+                }
+                // 跨多行合并单元格：按合并后的总宽估算所需总高，不足部分补到该合并区域最后一行。
+                for (int i = 0; i < l跨行合并.Count; i++)
+                {
+                    RangePosition 区 = l跨行合并[i];
+                    int i列起 = 区.Col;
+                    int i列止 = Math.Min(i列 - 1, 区.Col + 区.Cols - 1);
+                    int i需 = 估算单元格文字高度px(ws, 区.Row, 区.Col, i列起, i列止, o字宽缓存);
+                    if (i需 <= 0) continue;
+                    int i末行 = Math.Min(i行 - 1, 区.Row + 区.Rows - 1);
+                    int i现有 = 0;
+                    for (int rr = 区.Row; rr <= i末行; rr++) i现有 += l目标高[rr];
+                    if (i需 > i现有)
+                    {
+                        l目标高[i末行] += (i需 - i现有);
+                        if (l目标高[i末行] > 600) l目标高[i末行] = 600;
                     }
                 }
                 for (int r = 0; r < i行; r++)
@@ -1822,10 +1795,13 @@ namespace DpCostSw
                     try { b成 = ws.AutoFitColumnWidth(c, false); } catch { }
                     ushort n新 = ws.GetColumnWidth(c);
                     try { ws.SetColumnsWidth(c, 1, n原); } catch { }
-                    if (b成 && n新 > 0 && n新 != n原)
+                    // ReoGrid 自动列宽未给单元格左右留白留余量，直接写回会把新齐文字的表头挤到换行；
+                    // 补 3px 安全余量，窄列“芯数”等表头也能像 SW 一样单行显示。
+                    int n目标宽 = Math.Min(2000, (int)n新 + 3);
+                    if (b成 && n目标宽 > 0 && n目标宽 != n原)
                     {
                         l改动列.Add(c);
-                        l目标宽.Add(n新);
+                        l目标宽.Add((ushort)n目标宽);
                         l原宽.Add(n原);
                     }
                 }
@@ -1887,31 +1863,19 @@ namespace DpCostSw
             if (l实际.Count == 0) return;
             List<int> l改动行 = new List<int>();
             List<ushort> l目标高 = new List<ushort>();
-            b自适应计算中 = true;
-            try
+            List<int> l全部增高行 = new List<int>();
+            List<ushort> l全部增高值 = new List<ushort>();
+            收集增高行高(ws, l全部增高行, l全部增高值);
+            for (int i = 0; i < l实际.Count; i++)
             {
-                for (int i = 0; i < l实际.Count; i++)
+                int r = l实际[i];
+                int i位 = l全部增高行.IndexOf(r);
+                if (i位 >= 0)
                 {
-                    int r = l实际[i];
-                    ushort n原 = ws.GetRowHeight(r);
-                    bool b成 = false;
-                    try { b成 = ws.AutoFitRowHeight(r, false); } catch { }
-                    ushort n新 = ws.GetRowHeight(r);
-                    try { ws.SetRowsHeight(r, 1, n原); } catch { }
-                    // 工程图表格行高只允许因内容超出而增高，不压缩模板原行高；
-                    // 按 SW 自动行高口径折算（ReoGrid 自带留白减 6px），与 SW 内置表格表现一致。
-                    if (b成 && n新 > n原)
-                    {
-                        int n目标 = 转SW自动行高像素((int)n新);
-                        if (n目标 > n原 && n目标 <= 600)
-                        {
-                            l改动行.Add(r);
-                            l目标高.Add((ushort)n目标);
-                        }
-                    }
+                    l改动行.Add(r);
+                    l目标高.Add(l全部增高值[i位]);
                 }
             }
-            finally { b自适应计算中 = false; }
             if (l改动行.Count == 0)
             {
                 更新状态提示();

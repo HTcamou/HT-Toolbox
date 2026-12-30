@@ -984,27 +984,9 @@ namespace DpCostSw
             }
             catch { }
             double nPt = 0;
-            try
-            {
-                bool b按磅 = false;
-                try { b按磅 = o格式.IsHeightSpecifiedInPts(); } catch { }
-                if (b按磅)
-                {
-                    int iPts = o格式.CharHeightInPts;
-                    if (iPts > 0) nPt = iPts;
-                }
-                else
-                {
-                    // CharHeight 为 SolidWorks 内部长度单位（米），换算成磅（1pt=1/72英寸）。
-                    double n米 = o格式.CharHeight;
-                    if (n米 > 0) nPt = n米 * 1000.0 / 25.4 * 72.0;
-                }
-            }
-            catch { }
-            if (nPt <= 0)
-            {
-                try { int iPts = o格式.CharHeightInPts; if (iPts > 0) nPt = iPts; } catch { }
-            }
+            // SolidWorks 的 CharHeightInPts 才是表格实际使用的字体磅值（例：图纸字体 12pt 时
+            // CharHeight 记的是 3.5mm，直接按 3.5mm 换算成 9.92pt 会让表格预览字号偏小）。
+            try { int iPts = o格式.CharHeightInPts; if (iPts > 0) nPt = iPts; } catch { }
             if (nPt <= 0)
             {
                 try

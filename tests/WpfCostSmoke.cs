@@ -1876,9 +1876,9 @@ namespace DpCostSw
             WorksheetRangeStyle 表头字 = ws.GetCellStyles(0, 0);
             WorksheetRangeStyle 正文笔 = ws.GetCellStyles(1, 1);
             WorksheetRangeStyle 斜线笔 = ws.GetCellStyles(2, 3);
-            真("Reo 初始字体按SW表头显示", 表头字.FontName == "黑体" && Math.Abs(表头字.FontSize - 16f) < 0.01f && 表头字.Bold && !表头字.Italic);
-            真("Reo 初始字体按SW正文显示", 正文笔.FontName == "宋体" && Math.Abs(正文笔.FontSize - (float)(9.5 * 96.0 / 72.0)) < 0.01f && !正文笔.Bold);
-            真("Reo 初始字体按SW字形显示", 斜线笔.FontName == "Arial" && Math.Abs(斜线笔.FontSize - (float)(8.0 * 96.0 / 72.0)) < 0.01f && 斜线笔.Italic && 斜线笔.Underline);
+            真("Reo 初始字体按SW表头显示", 表头字.FontName == "黑体" && Math.Abs(表头字.FontSize - 12f) < 0.01f && 表头字.Bold && !表头字.Italic);
+            真("Reo 初始字体按SW正文显示", 正文笔.FontName == "宋体" && Math.Abs(正文笔.FontSize - 9.5f) < 0.01f && !正文笔.Bold);
+            真("Reo 初始字体按SW字形显示", 斜线笔.FontName == "Arial" && Math.Abs(斜线笔.FontSize - 8f) < 0.01f && 斜线笔.Italic && 斜线笔.Underline);
             真("Reo 初始文本颜色黑色", 正文笔.TextColor.A == 255 && 正文笔.TextColor.R == 0 && 正文笔.TextColor.G == 0 && 正文笔.TextColor.B == 0);
             真("Reo 初始未修改提示", 取文本(根, "GridHintText").Contains("3 行 × 4 列")
                 && 取文本(根, "GridHintText").Contains("未修改"));
@@ -1990,7 +1990,7 @@ namespace DpCostSw
             Cell 新行格 = ws.GetCell(2, 0);
             真("Reo 插入行新行可编辑", 新行格 == null || !新行格.IsReadOnly);
             WorksheetRangeStyle 新行字 = ws.GetCellStyles(2, 1);
-            真("Reo 插入行沿用相邻字体", 新行字.FontName == "宋体" && Math.Abs(新行字.FontSize - (float)(9.5 * 96.0 / 72.0)) < 0.01f && !新行字.Bold);
+            真("Reo 插入行沿用相邻字体", 新行字.FontName == "宋体" && Math.Abs(新行字.FontSize - 9.5f) < 0.01f && !新行字.Bold);
             点按钮(根, "UndoButton");
             刷新Reo调度(根);
             真("Reo 撤销插入行", ws.RowCount == 3 && 窗.测试结构镜像.Count == 0
@@ -2150,12 +2150,12 @@ namespace DpCostSw
 
             // 行高自适应只增不减：原行高大于内容适配高度时不压缩，小于时自动增高
             double 原行高0 = ws.GetRowHeight(0);
-            控件.DoAction(ws, new SetRowsHeightAction(1, 1, 12));
+            控件.DoAction(ws, new SetRowsHeightAction(1, 1, 8));
             刷新Reo调度(根);
             窗.测试自动适应行(new int[] { 0, 1 });
             刷新Reo调度(根);
             double 新行高0 = ws.GetRowHeight(0), 新行高1 = ws.GetRowHeight(1);
-            真("Reo 行高自适应只增不减", Math.Abs(新行高0 - 原行高0) <= 1 && 新行高1 > 12);
+            真("Reo 行高自适应只增不减", Math.Abs(新行高0 - 原行高0) <= 1 && 新行高1 > 8);
             真("Reo 行高自适应提示", 取文本(根, "FooterStatusText").Contains("自动适应")
                 && 取文本(根, "GridHintText").Contains("行高"));
             点按钮(根, "RevertButton");
