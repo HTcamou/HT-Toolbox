@@ -1870,6 +1870,22 @@ namespace DpCostSw
                 && 取文本(根, "TableSizeHintText").Contains("10 / 30 / 20 / 40"));
             真("Reo 初始文本正确", 取Reo文本(ws, 0, 0) == "序号" && 取Reo文本(ws, 1, 1) == "M6螺母"
                 && 取Reo文本(ws, 2, 3) == "alpha-2");
+            // Esc 只取消当前单元格编辑并还原原值，且非编辑态不会清掉选区内容
+            string Esc原值 = 取Reo文本(ws, 1, 1);
+            ws.SelectRange(1, 1, 1, 1);
+            ws.FocusPos = new CellPosition(1, 1);
+            ws.StartEdit();
+            ws.CellEditText = "临时修改";
+            bool bEsc处理 = 窗.测试按Esc();
+            刷新Reo调度(根);
+            真("Reo Esc取消编辑恢复原值", bEsc处理 && !ws.IsEditing && 取Reo文本(ws, 1, 1) == Esc原值);
+            ws.SelectRange(0, 0, ws.RowCount, ws.ColumnCount);
+            窗.测试按Esc();
+            刷新Reo调度(根);
+            真("Reo Esc不清除选区内容", 取Reo文本(ws, 0, 0) == "序号" && 取Reo文本(ws, 1, 1) == Esc原值
+                && 取Reo文本(ws, 2, 3) == "alpha-2");
+            ws.SelectRange(1, 1, 1, 1);
+            ws.FocusPos = new CellPosition(1, 1);
             真("Reo 表头只读正文可编辑", ws.GetCell(0, 0).IsReadOnly && !ws.GetCell(1, 0).IsReadOnly);
             真("Reo 初始对齐居中", ws.GetCellStyles(1, 1).HAlign == ReoGridHorAlign.Center
                 && ws.GetCellStyles(1, 1).VAlign == ReoGridVerAlign.Middle);
@@ -2141,6 +2157,7 @@ namespace DpCostSw
             刷新Reo调度(根);
             double 新列宽0 = ws.GetColumnWidth(0), 新列宽1 = ws.GetColumnWidth(1);
             真("Reo 选中多列自适应列宽", (Math.Abs(新列宽0 - 原列宽0) > 0.5 || Math.Abs(新列宽1 - 原列宽1) > 0.5)
+                && DpReoTableWindow.自动列宽余量px >= 6
                 && 取文本(根, "FooterStatusText").Contains("自动适应")
                 && 取文本(根, "GridHintText").Contains("列宽"));
             点按钮(根, "RevertButton");

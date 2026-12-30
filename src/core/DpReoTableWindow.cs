@@ -25,6 +25,7 @@ namespace DpCostSw
     // 所有改动仍先停留在 ReoGrid 工作表，点击「应用到表格」才一次性写回 SolidWorks。
     public sealed class DpReoTableWindow : IDisposable
     {
+        internal const int 自动列宽余量px = 6;
         static Brush 冻结刷(byte r, byte g, byte b)
         {
             SolidColorBrush o刷 = new SolidColorBrush(Color.FromRgb(r, g, b));
@@ -163,6 +164,8 @@ namespace DpCostSw
             ReoGrid.RowHeaderContextMenu = 行头菜单;
             ReoGrid.PreviewMouseRightButtonDown += ReoGrid_PreviewMouseRightButtonDown;
             ReoGrid.PreviewMouseLeftButtonDown += ReoGrid_PreviewMouseLeftButtonDown;
+            // Esc 在表格内只取消当前单元格编辑，不能交给 ReoGrid 做默认处理（实测会清掉单元格内容）。
+            窗.PreviewKeyDown += 窗口_PreviewKeyDown;
             ReoGrid.ContextMenuOpening += delegate(object o发送者, ContextMenuEventArgs e)
             {
                 bool b编 = o原始数据 != null && !b执行中 && !b初始化中 && b表可编辑;
@@ -234,6 +237,25 @@ namespace DpCostSw
                 try { if (o列宽联动计时器 != null) o列宽联动计时器.Stop(); } catch { }
             };
 
+        }
+
+        void 窗口_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape) return;
+            if (处理Esc按键()) e.Handled = true;
+        }
+
+        bool 处理Esc按键()
+        {
+            Worksheet ws = 当前WS();
+            bool b在表格 = ReoGrid.IsKeyboardFocusWithin || (ws != null && ws.IsEditing);
+            if (!b在表格) return false;
+            // WPS 习惯：Esc 只取消当前单元格编辑并还原原值，不删除选区内容；非编辑态按 Esc 也不改动表格。
+            if (ws != null && ws.IsEditing)
+            {
+                try { ws.EndEdit(EndEditReason.Cancel); } catch { }
+            }
+            return true;
         }
 
         public bool? ShowDialog()
@@ -1821,9 +1843,11 @@ namespace DpCostSw
                     try { b成 = ws.AutoFitColumnWidth(c, false); } catch { }
                     ushort n新 = ws.GetColumnWidth(c);
                     try { ws.SetColumnsWidth(c, 1, n原); } catch { }
-                    // ReoGrid 自动列宽未给单元格左右留白留余量，直接写回会把新齐文字的表头挤到换行；
-                    // 补 3px 安全余量，窄列“芯数”等表头也能像 SW 一样单行显示。
-                    int n目标宽 = Math.Min(2000, (int)n新 + 3);
+                    // ReoGrid 自动列宽未给单元格左右留白留余量，直接写回会把紧贴文字的表头挤到换行；
+                    // 且不同显示比例下 AutoFit 会四舍五入差 1px（1.25 倍时图号列 70→69px）。
+                    // 写回后 SolidWorks 的换行阈值约 19.1mm，只补 3px 会落在 19.05mm 刚好换行并把行高撑回两行；
+                    // 补 6px 留足余量，窄列“芯数”等表头也能像 SW 一样单行显示，行高压缩写回不再被 SW 顶回。
+                    int n目标宽 = Math.Min(2000, (int)n新 + 自动列宽余量px);
                     if (b成 && n目标宽 > 0 && n目标宽 != n原)
                     {
                         l改动列.Add(c);
@@ -2237,6 +2261,7 @@ namespace DpCostSw
             自动适应行高(l);
         }
         internal void 测试自动适应选中表头(bool b列) { 自动适应选中表头(b列); }
+        internal bool 测试按Esc() { return 处理Esc按键(); }
         internal void 测试设置列宽mm(int[] l列, double n毫米)
         {
             List<int> l = new List<int>();
