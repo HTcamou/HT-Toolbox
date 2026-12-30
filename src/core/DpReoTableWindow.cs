@@ -54,6 +54,14 @@ namespace DpCostSw
         int i右键行 = -1, i右键列 = -1;
         bool b表头拖选中 = false, b表头拖选列 = true;
         int i表头拖选锚点 = -1;
+        int i分隔线快照列 = -1, i分隔线快照行 = -1;
+        List<int> l分隔线快照选列, l分隔线快照选行;
+        // ReoGrid 的 SelectionRange 只能表示一个连续矩形；Ctrl 点列头多选不连续列（如第 1、3、5 列）时，
+        // 用主选区保留其中一列，其余附加列记录在这里并用 ReoGrid HighlightRanges 高亮相依列。
+        readonly SortedSet<int> l附加选中列 = new SortedSet<int>();
+        readonly SortedSet<int> l附加选中行 = new SortedSet<int>();
+        readonly List<HighlightRange> l附加选中高亮 = new List<HighlightRange>();
+        bool b正在设置表头选区 = false;
         bool b自适应计算中 = false;
         bool b正在列宽行高联动 = false;
         DispatcherTimer o列宽联动计时器;
@@ -350,6 +358,7 @@ namespace DpCostSw
         void 清空工作表()
         {
             b加载中 = true;
+            重置附加表头状态();
             try
             {
                 ReoGrid.Reset();
@@ -649,6 +658,7 @@ namespace DpCostSw
         {
             if (o原始数据 == null) return;
             b加载中 = true;
+            重置附加表头状态();
             try
             {
                 try { if (o列宽联动计时器 != null) o列宽联动计时器.Stop(); } catch { }
@@ -954,6 +964,15 @@ namespace DpCostSw
         void 挂载工作表事件(Worksheet ws)
         {
             if (ws == null) return;
+            ws.SelectionRangeChanged += delegate(object s, RangeEventArgs e)
+            {
+                if (b正在设置表头选区 || b加载中 || b初始化中) return;
+                if (l附加选中列.Count > 0 || l附加选中行.Count > 0)
+                {
+                    清除附加表头选中();
+                    try { 更新状态提示(); } catch { }
+                }
+            };
             ws.RowsInserted += delegate(object s, RowsInsertedEventArgs e) { 记录结构变化(false, false, e.Row, e.Count); };
             ws.RowsDeleted += delegate(object s, RowsDeletedEventArgs e) { 记录结构变化(false, true, e.Row, e.Count); };
             ws.ColumnsInserted += delegate(object s, ColumnsInsertedEventArgs e) { 记录结构变化(true, false, e.Index, e.Count); };
@@ -1449,6 +1468,166 @@ namespace DpCostSw
             return false;
         }
 
+        void 清除附加选中高亮()
+        {
+            Worksheet ws = 当前WS();
+            if (ws != null)
+            {
+                for (int i = 0; i < l附加选中高亮.Count; i++)
+                    try { ws.HighlightRanges.Remove(l附加选中高亮[i]); } catch { }
+            }
+            l附加选中高亮.Clear();
+        }
+
+        void 重置附加表头状态()
+        {
+            l附加选中列.Clear();
+            l附加选中行.Clear();
+            l附加选中高亮.Clear();
+            i分隔线快照列 = -1; i分隔线快照行 = -1;
+            l分隔线快照选列 = null; l分隔线快照选行 = null;
+        }
+
+        void 清除附加表头选中()
+        {
+            if (l附加选中列.Count == 0 && l附加选中行.Count == 0 && l附加选中高亮.Count == 0) return;
+            清除附加选中高亮();
+            l附加选中列.Clear();
+            l附加选中行.Clear();
+        }
+
+        void 更新附加选中高亮()
+        {
+            清除附加选中高亮();
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            try
+            {
+                unvell.ReoGrid.Graphics.SolidColor 色 = unvell.ReoGrid.Graphics.SolidColor.FromArgb(70, 38, 111, 211);
+                foreach (int c in l附加选中列)
+                {
+                    if (c < 0 || c >= ws.ColumnCount) continue;
+                    try
+                    {
+                        HighlightRange hr = ws.AddHighlightRange(new RangePosition(0, c, ws.RowCount, 1));
+                        if (hr == null) continue;
+                        try { hr.HighlightColor = 色; } catch { }
+                        l附加选中高亮.Add(hr);
+                    }
+                    catch { }
+                }
+                foreach (int r in l附加选中行)
+                {
+                    if (r < 0 || r >= ws.RowCount) continue;
+                    try
+                    {
+                        HighlightRange hr = ws.AddHighlightRange(new RangePosition(r, 0, 1, ws.ColumnCount));
+                        if (hr == null) continue;
+                        try { hr.HighlightColor = 色; } catch { }
+                        l附加选中高亮.Add(hr);
+                    }
+                    catch { }
+                }
+                try { ws.RequestInvalidate(); } catch { }
+                try { ReoGrid.InvalidateVisual(); } catch { }
+            }
+            catch { }
+        }
+
+        List<int> 取多选列集合()
+        {
+            SortedSet<int> set = new SortedSet<int>();
+            Worksheet ws = 当前WS();
+            if (ws == null) return new List<int>();
+            RangePosition 选 = ws.SelectionRange;
+            bool b全列 = !选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount && 选.Cols > 0;
+            if (b全列)
+            {
+                for (int c = 选.Col; c <= 选.EndCol && c < ws.ColumnCount; c++)
+                    if (c >= 0) set.Add(c);
+                foreach (int c in l附加选中列)
+                    if (c >= 0 && c < ws.ColumnCount) set.Add(c);
+            }
+            return new List<int>(set);
+        }
+
+        List<int> 取多选行集合()
+        {
+            SortedSet<int> set = new SortedSet<int>();
+            Worksheet ws = 当前WS();
+            if (ws == null) return new List<int>();
+            RangePosition 选 = ws.SelectionRange;
+            bool b全行 = !选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount && 选.Rows > 0;
+            if (b全行)
+            {
+                for (int r = 选.Row; r <= 选.EndRow && r < ws.RowCount; r++)
+                    if (r >= 0) set.Add(r);
+                foreach (int r in l附加选中行)
+                    if (r >= 0 && r < ws.RowCount) set.Add(r);
+            }
+            return new List<int>(set);
+        }
+
+        void 切换表头列多选(int i列)
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null || i列 < 0 || i列 >= ws.ColumnCount) return;
+            SortedSet<int> set = new SortedSet<int>(取多选列集合());
+            if (set.Count == 0) set.Add(i列);
+            else if (set.Contains(i列))
+            {
+                set.Remove(i列);
+                if (set.Count == 0) set.Add(i列);
+            }
+            else set.Add(i列);
+            int i主 = set.Contains(i列) ? i列 : set.Min;
+            l附加选中列.Clear();
+            l附加选中行.Clear();
+            foreach (int c in set) if (c != i主) l附加选中列.Add(c);
+            b正在设置表头选区 = true;
+            try
+            {
+                ws.SelectRange(0, i主, ws.RowCount, 1);
+                ws.FocusPos = new CellPosition(0, i主);
+                ReoGrid.Focus();
+            }
+            catch { }
+            finally { b正在设置表头选区 = false; }
+            更新附加选中高亮();
+            try { 更新状态提示(); } catch { }
+            设页脚("已选 " + set.Count + " 列（Ctrl+单击列头可增减，操作将作用于全部选中列）。", false);
+        }
+
+        void 切换表头行多选(int i行)
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null || i行 < 0 || i行 >= ws.RowCount) return;
+            SortedSet<int> set = new SortedSet<int>(取多选行集合());
+            if (set.Count == 0) set.Add(i行);
+            else if (set.Contains(i行))
+            {
+                set.Remove(i行);
+                if (set.Count == 0) set.Add(i行);
+            }
+            else set.Add(i行);
+            int i主 = set.Contains(i行) ? i行 : set.Min;
+            l附加选中列.Clear();
+            l附加选中行.Clear();
+            foreach (int r in set) if (r != i主) l附加选中行.Add(r);
+            b正在设置表头选区 = true;
+            try
+            {
+                ws.SelectRange(i主, 0, 1, ws.ColumnCount);
+                ws.FocusPos = new CellPosition(i主, 0);
+                ReoGrid.Focus();
+            }
+            catch { }
+            finally { b正在设置表头选区 = false; }
+            更新附加选中高亮();
+            try { 更新状态提示(); } catch { }
+            设页脚("已选 " + set.Count + " 行（Ctrl+单击行头可增减，操作将作用于全部选中行）。", false);
+        }
+
         void ReoGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (b执行中 || b初始化中 || b加载中 || o原始数据 == null) return;
@@ -1457,34 +1636,37 @@ namespace DpCostSw
             Point pt = e.GetPosition(ReoGrid);
             bool b列头, b行头; int i索引;
             if (!命中表头项目(ws, pt, false, out b列头, out b行头, out i索引) || i索引 < 0) return;
-            RangePosition 选 = ws.SelectionRange;
             if (b列头)
             {
-                bool b已选 = !选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount
-                    && i索引 >= 选.Col && i索引 <= 选.EndCol;
-                if (!b已选)
+                List<int> l已选 = 取多选列集合();
+                if (!l已选.Contains(i索引))
                 {
+                    清除附加表头选中();
+                    b正在设置表头选区 = true;
                     try
                     {
                         ws.SelectRange(0, i索引, ws.RowCount, 1);
                         ws.FocusPos = new CellPosition(0, i索引);
                     }
                     catch { }
+                    finally { b正在设置表头选区 = false; }
                 }
                 i右键列 = i索引;
             }
             else if (b行头)
             {
-                bool b已选 = !选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount
-                    && i索引 >= 选.Row && i索引 <= 选.EndRow;
-                if (!b已选)
+                List<int> l已选 = 取多选行集合();
+                if (!l已选.Contains(i索引))
                 {
+                    清除附加表头选中();
+                    b正在设置表头选区 = true;
                     try
                     {
                         ws.SelectRange(i索引, 0, 1, ws.ColumnCount);
                         ws.FocusPos = new CellPosition(i索引, 0);
                     }
                     catch { }
+                    finally { b正在设置表头选区 = false; }
                 }
                 i右键行 = i索引;
             }
@@ -1494,50 +1676,51 @@ namespace DpCostSw
         {
             Worksheet ws = 当前WS();
             if (ws == null || i列 < 0 || i列 >= ws.ColumnCount) return;
-            RangePosition 选 = ws.SelectionRange;
-            bool b已选 = b保留多选 && !选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount
-                && i列 >= 选.Col && i列 <= 选.EndCol;
+            if (!b保留多选) 清除附加表头选中();
+            List<int> l已选 = 取多选列集合();
+            bool b已选 = b保留多选 && l已选.Contains(i列);
             if (!b已选)
             {
+                b正在设置表头选区 = true;
                 try
                 {
                     ws.SelectRange(0, i列, ws.RowCount, 1);
                     ws.FocusPos = new CellPosition(0, i列);
                 }
                 catch { }
+                finally { b正在设置表头选区 = false; }
             }
             i右键列 = i列;
+            更新附加选中高亮();
         }
 
         void 选中表头行(int i行, bool b保留多选)
         {
             Worksheet ws = 当前WS();
             if (ws == null || i行 < 0 || i行 >= ws.RowCount) return;
-            RangePosition 选 = ws.SelectionRange;
-            bool b已选 = b保留多选 && !选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount
-                && i行 >= 选.Row && i行 <= 选.EndRow;
+            if (!b保留多选) 清除附加表头选中();
+            List<int> l已选 = 取多选行集合();
+            bool b已选 = b保留多选 && l已选.Contains(i行);
             if (!b已选)
             {
+                b正在设置表头选区 = true;
                 try
                 {
                     ws.SelectRange(i行, 0, 1, ws.ColumnCount);
                     ws.FocusPos = new CellPosition(i行, 0);
                 }
                 catch { }
+                finally { b正在设置表头选区 = false; }
             }
             i右键行 = i行;
+            更新附加选中高亮();
         }
 
         List<int> 取表头选中列()
         {
-            List<int> l = new List<int>();
+            List<int> l = 取多选列集合();
             Worksheet ws = 当前WS();
             if (ws == null) return l;
-            RangePosition 选 = ws.SelectionRange;
-            if (!选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount && 选.Cols > 0)
-            {
-                for (int c = 选.Col; c <= 选.EndCol && c < ws.ColumnCount; c++) l.Add(c);
-            }
             if (l.Count == 0 && i右键列 >= 0 && i右键列 < ws.ColumnCount) l.Add(i右键列);
             if (l.Count == 0 && ws.FocusPos.Col >= 0 && ws.FocusPos.Col < ws.ColumnCount) l.Add(ws.FocusPos.Col);
             return l;
@@ -1545,14 +1728,9 @@ namespace DpCostSw
 
         List<int> 取表头选中行()
         {
-            List<int> l = new List<int>();
+            List<int> l = 取多选行集合();
             Worksheet ws = 当前WS();
             if (ws == null) return l;
-            RangePosition 选 = ws.SelectionRange;
-            if (!选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount && 选.Rows > 0)
-            {
-                for (int r = 选.Row; r <= 选.EndRow && r < ws.RowCount; r++) l.Add(r);
-            }
             if (l.Count == 0 && i右键行 >= 0 && i右键行 < ws.RowCount) l.Add(i右键行);
             if (l.Count == 0 && ws.FocusPos.Row >= 0 && ws.FocusPos.Row < ws.RowCount) l.Add(ws.FocusPos.Row);
             return l;
@@ -1560,24 +1738,12 @@ namespace DpCostSw
 
         List<int> 取整列选区列()
         {
-            List<int> l = new List<int>();
-            Worksheet ws = 当前WS();
-            if (ws == null) return l;
-            RangePosition 选 = ws.SelectionRange;
-            if (!选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount && 选.Cols > 0)
-                for (int c = 选.Col; c <= 选.EndCol && c < ws.ColumnCount; c++) l.Add(c);
-            return l;
+            return 取多选列集合();
         }
 
         List<int> 取整行选区行()
         {
-            List<int> l = new List<int>();
-            Worksheet ws = 当前WS();
-            if (ws == null) return l;
-            RangePosition 选 = ws.SelectionRange;
-            if (!选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount && 选.Rows > 0)
-                for (int r = 选.Row; r <= 选.EndRow && r < ws.RowCount; r++) l.Add(r);
-            return l;
+            return 取多选行集合();
         }
 
         void ReoGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1593,15 +1759,19 @@ namespace DpCostSw
                 if (!命中表头项目(ws, pt, true, out b列头, out b行头, out i索引) || i索引 < 0) return;
                 if (b列头)
                 {
-                    List<int> l选区 = 取整列选区列();
-                    if (l选区.Count > 1 && i索引 >= l选区[0] && i索引 <= l选区[l选区.Count - 1]) 自动适应列宽(l选区);
+                    List<int> l选区 = (i索引 == i分隔线快照列 && l分隔线快照选列 != null && l分隔线快照选列.Contains(i索引))
+                        ? new List<int>(l分隔线快照选列) : 取整列选区列();
+                    i分隔线快照列 = -1; l分隔线快照选列 = null;
+                    if (l选区.Contains(i索引)) 自动适应列宽(l选区);
                     else { List<int> l一列 = new List<int>(); l一列.Add(i索引); 自动适应列宽(l一列); }
                     e.Handled = true;
                 }
                 else if (b行头)
                 {
-                    List<int> l选区 = 取整行选区行();
-                    if (l选区.Count > 1 && i索引 >= l选区[0] && i索引 <= l选区[l选区.Count - 1]) 自动适应行高(l选区);
+                    List<int> l选区 = (i索引 == i分隔线快照行 && l分隔线快照选行 != null && l分隔线快照选行.Contains(i索引))
+                        ? new List<int>(l分隔线快照选行) : 取整行选区行();
+                    i分隔线快照行 = -1; l分隔线快照选行 = null;
+                    if (l选区.Contains(i索引)) 自动适应行高(l选区);
                     else { List<int> l一行 = new List<int>(); l一行.Add(i索引); 自动适应行高(l一行); }
                     e.Handled = true;
                 }
@@ -1609,10 +1779,25 @@ namespace DpCostSw
             }
             if (e.ClickCount != 1) return;
             // 分隔线上单击/拖拽让 ReoGrid 自己处理列宽行高调整；表头空白处才做整列/整行多选。
-            if (命中表头项目(ws, pt, true, out b列头, out b行头, out i索引)) return;
+            if (命中表头项目(ws, pt, true, out b列头, out b行头, out i索引))
+            {
+                if (b列头)
+                {
+                    List<int> l快照 = 取整列选区列();
+                    if (l快照.Count > 0 && l快照.Contains(i索引)) { i分隔线快照列 = i索引; l分隔线快照选列 = l快照; }
+                }
+                else if (b行头)
+                {
+                    List<int> l快照 = 取整行选区行();
+                    if (l快照.Count > 0 && l快照.Contains(i索引)) { i分隔线快照行 = i索引; l分隔线快照选行 = l快照; }
+                }
+                return;
+            }
             if (!命中表头项目(ws, pt, false, out b列头, out b行头, out i索引) || i索引 < 0) return;
+            bool bCtrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
             if (b列头)
             {
+                if (bCtrl) { 切换表头列多选(i索引); e.Handled = true; return; }
                 int i起 = i索引;
                 if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
                 {
@@ -1625,6 +1810,7 @@ namespace DpCostSw
             }
             else if (b行头)
             {
+                if (bCtrl) { 切换表头行多选(i索引); e.Handled = true; return; }
                 int i起 = i索引;
                 if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
                 {
@@ -1662,6 +1848,8 @@ namespace DpCostSw
             int i起 = Math.Max(0, Math.Min(i锚点, i当前));
             int i止 = Math.Min(ws.ColumnCount - 1, Math.Max(i锚点, i当前));
             if (i止 < i起) return;
+            清除附加表头选中();
+            b正在设置表头选区 = true;
             try
             {
                 ws.SelectColumns(i起, i止 - i起 + 1);
@@ -1669,6 +1857,7 @@ namespace DpCostSw
                 ReoGrid.Focus();
             }
             catch { }
+            finally { b正在设置表头选区 = false; }
         }
 
         void 选择表头行范围(int i锚点, int i当前)
@@ -1678,6 +1867,8 @@ namespace DpCostSw
             int i起 = Math.Max(0, Math.Min(i锚点, i当前));
             int i止 = Math.Min(ws.RowCount - 1, Math.Max(i锚点, i当前));
             if (i止 < i起) return;
+            清除附加表头选中();
+            b正在设置表头选区 = true;
             try
             {
                 ws.SelectRows(i起, i止 - i起 + 1);
@@ -1685,6 +1876,7 @@ namespace DpCostSw
                 ReoGrid.Focus();
             }
             catch { }
+            finally { b正在设置表头选区 = false; }
         }
 
         void 自动适应选中表头(bool b列)
@@ -2313,6 +2505,7 @@ namespace DpCostSw
         {
             if (b加载中 || b初始化中) return;
             if (i数量 <= 0) return;
+            清除附加表头选中();
             // ReoGrid 的撤销/重做也会触发这些事件；相邻的插入/删除互逆操作直接抵消，
             // 剩下的就是相对初始表格需要回放到 SolidWorks 的结构操作。
             bool b抵消 = false;
@@ -2363,6 +2556,10 @@ namespace DpCostSw
         internal void 测试选中表头行(int i行, bool b保留多选) { 选中表头行(i行, b保留多选); }
         internal void 测试选择表头列范围(int i锚点, int i当前) { 选择表头列范围(i锚点, i当前); }
         internal void 测试选择表头行范围(int i锚点, int i当前) { 选择表头行范围(i锚点, i当前); }
+        internal void 测试切换表头列多选(int i列) { 切换表头列多选(i列); }
+        internal void 测试切换表头行多选(int i行) { 切换表头行多选(i行); }
+        internal void 测试删除选中列() { 删除选中列(); }
+        internal int 测试附加高亮数() { Worksheet ws = 当前WS(); return ws == null ? 0 : ws.HighlightRanges.Count; }
         internal string 测试选区剪贴板文本() { return 取选区剪贴板文本(); }
         internal int 测试粘贴文本(string s文本, out int i跳) { return 粘贴文本到当前表(s文本, out i跳); }
         internal void 测试刷新网格显示() { 刷新网格显示(当前WS()); }
@@ -3253,6 +3450,29 @@ namespace DpCostSw
             Worksheet ws = 当前WS();
             if (ws == null) return;
             try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            if (l附加选中行.Count > 0)
+            {
+                List<int> l多选 = 取多选行集合();
+                if (l多选.Count >= ws.RowCount)
+                {
+                    设页脚("表格至少需要保留 1 行，不能把全部行删除。", true);
+                    return;
+                }
+                if (l多选.Count > 0)
+                {
+                    try
+                    {
+                        WorksheetActionGroup 组 = new WorksheetActionGroup();
+                        for (int i = l多选.Count - 1; i >= 0; i--) 组.Actions.Add(new RemoveRowsAction(l多选[i], 1));
+                        ReoGrid.DoAction(ws, 组);
+                        刷新网格显示(ws);
+                        更新状态提示();
+                        设页脚("已在本地删除 " + l多选.Count + " 行（未应用，点击「应用到表格」后一次性写回）。", false);
+                        return;
+                    }
+                    catch (Exception ex) { 设页脚("删除行失败：" + ex.Message, true); return; }
+                }
+            }
             RangePosition 选 = ws.SelectionRange;
             int i起 = 选.IsEmpty ? ws.FocusPos.Row : 选.Row;
             int i数量 = 选.IsEmpty ? 1 : 选.Rows;
@@ -3279,6 +3499,29 @@ namespace DpCostSw
             Worksheet ws = 当前WS();
             if (ws == null) return;
             try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            if (l附加选中列.Count > 0)
+            {
+                List<int> l多选 = 取多选列集合();
+                if (l多选.Count >= ws.ColumnCount)
+                {
+                    设页脚("表格至少需要保留 1 列，不能把全部列删除。", true);
+                    return;
+                }
+                if (l多选.Count > 0)
+                {
+                    try
+                    {
+                        WorksheetActionGroup 组 = new WorksheetActionGroup();
+                        for (int i = l多选.Count - 1; i >= 0; i--) 组.Actions.Add(new RemoveColumnsAction(l多选[i], 1));
+                        ReoGrid.DoAction(ws, 组);
+                        刷新网格显示(ws);
+                        更新状态提示();
+                        设页脚("已在本地删除 " + l多选.Count + " 列（未应用，点击「应用到表格」后一次性写回）。", false);
+                        return;
+                    }
+                    catch (Exception ex) { 设页脚("删除列失败：" + ex.Message, true); return; }
+                }
+            }
             RangePosition 选 = ws.SelectionRange;
             int i起 = 选.IsEmpty ? ws.FocusPos.Col : 选.Col;
             int i数量 = 选.IsEmpty ? 1 : 选.Cols;

@@ -2446,6 +2446,37 @@ namespace DpCostSw
             窗.测试选择表头行范围(0, 1);
             RangePosition 拖选行 = ws.SelectionRange;
             真("Reo 表头拖选跨行多选", 拖选行.Row == 0 && 拖选行.Rows == 2 && 拖选行.Col == 0 && 拖选行.Cols == ws.ColumnCount);
+
+            // Ctrl 点列头非连续多选（如第 1、4 列），并验证高亮与批量自适应
+            控件.DoAction(ws, new SetColumnsWidthAction(0, 1, 90));
+            控件.DoAction(ws, new SetColumnsWidthAction(3, 1, 90));
+            刷新Reo调度(根);
+            窗.测试选择表头列范围(0, 0);
+            窗.测试切换表头列多选(3);
+            List<int> 多选列 = 窗.测试取表头选中列();
+            真("Reo Ctrl 列头非连续多选跨列", 多选列.Count == 2 && 多选列[0] == 0 && 多选列[1] == 3
+                && ws.SelectionRange.Row == 0 && ws.SelectionRange.Rows == ws.RowCount
+                && ws.SelectionRange.Col == 3 && ws.SelectionRange.Cols == 1
+                && 窗.测试附加高亮数() == 1);
+            窗.测试切换表头列多选(3);
+            多选列 = 窗.测试取表头选中列();
+            真("Reo Ctrl 再点已选列取消非连续多选", 多选列.Count == 1 && 多选列[0] == 0 && 窗.测试附加高亮数() == 0);
+            窗.测试切换表头列多选(3);
+            窗.测试自动适应选中表头(true);
+            刷新Reo调度(根);
+            真("Reo 非连续多选列批量自适应", Math.Abs(ws.GetColumnWidth(0) - 90) > 5 && Math.Abs(ws.GetColumnWidth(3) - 90) > 5
+                && 取文本(根, "FooterStatusText").Contains("2 列"));
+            窗.测试删除选中列();
+            刷新Reo调度(根);
+            真("Reo 非连续多选列批量删除", ws.ColumnCount == 2
+                && 取文本(根, "FooterStatusText").Contains("删除 2 列"));
+            ws.SelectRange(1, 1, 1, 1);
+            刷新Reo调度(根);
+            真("Reo 普通单元格选区清除非连续列高亮", 窗.测试附加高亮数() == 0);
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
             string s复制11 = 取Reo文本(ws, 1, 1), s复制12 = 取Reo文本(ws, 1, 2);
             string s复制21 = 取Reo文本(ws, 2, 1), s复制22 = 取Reo文本(ws, 2, 2);
             ws.SelectRange(1, 1, 2, 2);
