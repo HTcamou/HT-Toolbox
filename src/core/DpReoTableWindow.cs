@@ -445,6 +445,9 @@ namespace DpCostSw
         // 按 96 DPI 将毫米换算为 WPF/ReoGrid 逻辑像素（1 mm = 96/25.4 DIP），
         // 列宽与行高使用同一比例，保证预览中的宽高比例与 SolidWorks 原表一致。
         const double 毫米到像素 = 96.0 / 25.4;
+        // SolidWorks 读取到的字号单位是磅（pt），ReoGrid/WPF 的 FontSize 使用 DIP（96 DPI 像素）；
+        // 必须按 96/72 换算，否则预览字号只有 SW 的 75%，会导致列宽自适应偏窄、换行与行高对不上。
+        const double 磅到像素 = 96.0 / 72.0;
 
         static string 尺寸文本(double n)
         {
@@ -609,6 +612,10 @@ namespace DpCostSw
                 ws.DisableSettings(WorksheetSettings.Edit_FriendlyPercentInput);
                 ws.DisableSettings(WorksheetSettings.Behavior_DoubleClickToFitColumnWidth);
                 ws.DisableSettings(WorksheetSettings.Behavior_DoubleClickToFitRowHeight);
+                // 关闭 ReoGrid 自带的自动撑高/撑宽：它按 ReoGrid 自己的留白和字号标准算，且会在加载样式/改列宽时突然撑高，
+                // 行高改由下面的 SW 口径逻辑显式控制，保持预览与 SW 内置表格一致。
+                ws.DisableSettings(WorksheetSettings.Edit_AutoExpandRowHeight);
+                ws.DisableSettings(WorksheetSettings.Edit_AutoExpandColumnWidth);
                 ws.EnableSettings(WorksheetSettings.Edit_DragSelectionToFillSerial);
                 ws.EnableSettings(WorksheetSettings.Edit_AllowAdjustRowHeight);
                 ws.EnableSettings(WorksheetSettings.Edit_AllowAdjustColumnWidth);
@@ -621,21 +628,25 @@ namespace DpCostSw
 
                 double n默认宽 = 平均有效尺寸(o原始数据.l列宽mm, 20);
                 double n默认高 = 平均有效尺寸(o原始数据.l行高mm, 6);
+                ushort[] l初始列宽px = new ushort[i列];
+                ushort[] l初始行高px = new ushort[i行];
                 for (int c = 0; c < i列; c++)
                 {
                     double n宽 = 取有效尺寸(o原始数据.l列宽mm, c, n默认宽);
-                    ws.SetColumnsWidth(c, 1, 毫米转像素宽(n宽));
+                    l初始列宽px[c] = 毫米转像素宽(n宽);
+                    ws.SetColumnsWidth(c, 1, l初始列宽px[c]);
                 }
                 for (int r = 0; r < i行; r++)
                 {
                     double n高 = 取有效尺寸(o原始数据.l行高mm, r, n默认高);
-                    ws.SetRowsHeight(r, 1, 毫米转像素高(n高));
+                    l初始行高px[r] = 毫米转像素高(n高);
+                    ws.SetRowsHeight(r, 1, l初始行高px[r]);
                 }
 
                 WorksheetRangeStyle 基础 = new WorksheetRangeStyle();
                 基础.Flag = PlainStyleFlag.FontName | PlainStyleFlag.FontSize | PlainStyleFlag.TextColor;
                 基础.FontName = "Microsoft YaHei UI";
-                基础.FontSize = 10.5f;
+                基础.FontSize = (float)(10.5 * 磅到像素);
                 基础.TextColor = new unvell.ReoGrid.Graphics.SolidColor("#000000");
                 ws.SetRangeStyles(0, 0, i行, i列, 基础);
 
@@ -666,7 +677,7 @@ namespace DpCostSw
                             if (字体.n字号pt > 0.1 && 字体.n字号pt < 500.0)
                             {
                                 样式标志 |= PlainStyleFlag.FontSize;
-                                格样式.FontSize = (float)字体.n字号pt;
+                                格样式.FontSize = (float)(字体.n字号pt * 磅到像素);
                             }
                             样式标志 |= PlainStyleFlag.FontStyleAll;
                             格样式.Bold = 字体.b粗体;
@@ -690,6 +701,11 @@ namespace DpCostSw
                 }
                 if (b表可编辑 || 表可整理格式(o原始数据.信息)) ws.DisableSettings(WorksheetSettings.Edit_Readonly);
                 else ws.EnableSettings(WorksheetSettings.Edit_Readonly);
+                // 设置字体/换行样式时 ReoGrid 可能自动撑高行；加载完成后按 SW 原表行高列宽还原，保证初始预览不走样。
+                for (int c = 0; c < i列; c++)
+                    try { ws.SetColumnsWidth(c, 1, l初始列宽px[c]); } catch { }
+                for (int r = 0; r < i行; r++)
+                    try { ws.SetRowsHeight(r, 1, l初始行高px[r]); } catch { }
                 try
                 {
                     ws.FocusPos = new CellPosition(0, 0);
@@ -1541,31 +1557,13 @@ namespace DpCostSw
             else 自动适应行高(取表头选中行());
         }
 
-        // SolidWorks 工程图表格的最小行高比 ReoGrid 纯文本行高略大（同字号下每行约多 0.6 mm），
-        // 内容换行后若直接写回 ReoGrid 拟合值会被 SW 判定过小并拒绝或再次撑高。
-        // 按字号折算一个安全余量（9.92pt 约 0.75 mm ≈ 3 px），保证预览增高的目标行高能被 SW 原样接受。
-        int 行高补偿像素(Worksheet ws, int i行)
+        // ReoGrid 的 AutoFitRowHeight 自带上下留白比 SW 表格自动行高大 6px 左右（9.92pt 实测：
+// ReoGrid 两行 38px=10.05mm，SW 两行 8.283mm；三行 55px=14.55mm，SW 12.783mm）。
+        // 写回 SW 时按此差值折算，预览增高的行高才能与 SW 内置表格的自然行高一致。
+        int 转SW自动行高像素(int nReo拟合)
         {
-            double n字号 = 0;
-            try
-            {
-                for (int c = 0; c < ws.ColumnCount; c++)
-                {
-                    try
-                    {
-                        WorksheetRangeStyle st = ws.GetCellStyles(i行, c);
-                        if (st != null && st.FontSize > 0.1f && st.FontSize < 500f)
-                            n字号 = Math.Max(n字号, st.FontSize);
-                    }
-                    catch { }
-                }
-            }
-            catch { }
-            if (n字号 < 0.1) n字号 = 9.92;
-            double n毫米 = 0.75 * Math.Max(1.0, n字号 / 9.92);
-            int n = (int)Math.Ceiling(n毫米 * 毫米到像素);
-            if (n < 2) n = 2;
-            if (n > 10) n = 10;
+            int n = nReo拟合 - 6;
+            if (n < 10) n = 10;
             return n;
         }
 
@@ -1583,12 +1581,12 @@ namespace DpCostSw
             if (string.IsNullOrEmpty(s)) return 0;
             WorksheetRangeStyle st = null;
             try { st = ws.GetCellStyles(区.Row, 区.Col); } catch { }
-            double n字号 = st != null && st.FontSize > 0.1f && st.FontSize < 500f ? st.FontSize : 10.5;
+            // 样式中的 FontSize 已经是 DIP（加载时已按 96/72 从磅换算）。
+            double nDip = st != null && st.FontSize > 0.1f && st.FontSize < 500f ? st.FontSize : 10.5 * 磅到像素;
             string s字体 = st != null && !string.IsNullOrWhiteSpace(st.FontName) ? st.FontName.Trim() : "Microsoft YaHei UI";
             FontStyle fs = st != null && st.Italic ? FontStyles.Italic : FontStyles.Normal;
             FontWeight fw = st != null && st.Bold ? FontWeights.Bold : FontWeights.Normal;
             Typeface tf = new Typeface(new FontFamily(s字体), fs, fw, FontStretches.Normal);
-            double nDip = n字号 * 96.0 / 72.0;
             double n宽 = 0;
             int i末列 = Math.Min(ws.ColumnCount - 1, 区.Col + 区.Cols - 1);
             for (int c = 区.Col; c <= i末列; c++)
@@ -1612,18 +1610,43 @@ namespace DpCostSw
                 int n段行 = 1;
                 try
                 {
-                    FormattedText ft = new FormattedText(s段, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    FormattedText 宽测 = new FormattedText(s段, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                         tf, nDip, Brushes.Black, 1.0);
-                    ft.MaxTextWidth = n宽;
-                    n段行 = Math.Max(1, (int)Math.Round(ft.Height / n单高));
+                    if (宽测.WidthIncludingTrailingWhitespace <= n宽 + 0.5) n段行 = 1;
+                    else
+                    {
+                        FormattedText ft = new FormattedText(s段, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                            tf, nDip, Brushes.Black, 1.0);
+                        ft.MaxTextWidth = n宽;
+                        n段行 = Math.Max(1, (int)Math.Round(ft.Height / n单高));
+                        if (n段行 <= 1)
+                        {
+                            // 长图号/无空格长串：WPF 不自动拆词，退化为逐字符贪心折行。
+                            n段行 = 1;
+                            double n累计 = 0;
+                            for (int k = 0; k < s段.Length; k++)
+                            {
+                                FormattedText 字 = new FormattedText(s段.Substring(k, 1), CultureInfo.CurrentCulture,
+                                    FlowDirection.LeftToRight, tf, nDip, Brushes.Black, 1.0);
+                                double cw = 字.WidthIncludingTrailingWhitespace;
+                                if (n累计 > 0.1 && n累计 + cw > n宽)
+                                {
+                                    n段行++;
+                                    n累计 = cw;
+                                }
+                                else n累计 += cw;
+                            }
+                        }
+                    }
                 }
                 catch { n段行 = Math.Max(1, (int)Math.Ceiling(s段.Length * nDip / n宽)); }
                 i总行 += n段行;
             }
             if (i总行 < 1) i总行 = 1;
-            // ReoGrid/字体行距约 1.15 倍字号 DIP，另加少量上下留白。
-            double n行高 = Math.Max(10.0, nDip * 1.15);
-            return (int)Math.Ceiling(4.0 + i总行 * n行高);
+            // 实测 SW 9.92pt 表格：首行底高约 1.081×字号 DIP，之后每行约 +1.2857×字号 DIP（≈4.5mm）。
+            double n首行 = Math.Max(10.0, nDip * 1.081);
+            double n行步 = Math.Max(10.0, nDip * 1.2857);
+            return (int)Math.Ceiling(n首行 + (i总行 - 1) * n行步);
         }
 
         // 在当前列宽下逐行拟合换行后的行高；只收集需要「增高」的行，不压缩原行高。
@@ -1654,9 +1677,10 @@ namespace DpCostSw
                     try { ws.SetRowsHeight(r, 1, n原); } catch { }
                     if (b成 && n新 > n原)
                     {
-                        int n目标 = (int)n新 + 行高补偿像素(ws, r);
-                        if (n目标 > 600) n目标 = 600;
-                        if (n目标 > l目标高[r]) l目标高[r] = n目标;
+                        // 单行拟合值比原行高 1~2px 属于 ReoGrid 自带留白差异，不触发增高；
+                        // 只有内容换行（拟合值明显超过原行高）才按 SW 的自动行高口径给出目标值。
+                        int n目标 = 转SW自动行高像素((int)n新);
+                        if (n目标 > n原 && n目标 <= 600 && n目标 > l目标高[r]) l目标高[r] = n目标;
                     }
                 }
                 // 2) 跨多行合并单元格：ReoGrid 的 AutoFitRowHeight 会忽略其文字，需按合并后的总宽度估算，
@@ -1681,7 +1705,7 @@ namespace DpCostSw
                         if (i需 > i现有)
                         {
                             int i末原 = l目标高[i末行] > 0 ? l目标高[i末行] : l原高[i末行];
-                            int i新末 = i末原 + (i需 - i现有) + 行高补偿像素(ws, i末行);
+                            int i新末 = i末原 + (i需 - i现有);
                             if (i新末 > 600) i新末 = 600;
                             if (i新末 > l原高[i末行] && i新末 > l目标高[i末行]) l目标高[i末行] = i新末;
                         }
@@ -1721,10 +1745,11 @@ namespace DpCostSw
                         组.Actions.Add(new SetRowsHeightAction(l行[i], 1, l高[i]));
                     ReoGrid.DoAction(ws, 组);
                 }
-                更新状态提示();
+                int i结果 = l行.Count;
+                try { 更新状态提示(); } catch { }
                 if (b更新页脚)
-                    设页脚("列宽变化后已按换行内容自动增高 " + l行.Count + " 行行高（未应用，点击「应用到表格」后写回）。", false);
-                return l行.Count;
+                    设页脚("列宽变化后已按换行内容自动增高 " + i结果 + " 行行高（未应用，点击「应用到表格」后写回）。", false);
+                return i结果;
             }
             catch (Exception ex)
             {
@@ -1874,12 +1899,11 @@ namespace DpCostSw
                     ushort n新 = ws.GetRowHeight(r);
                     try { ws.SetRowsHeight(r, 1, n原); } catch { }
                     // 工程图表格行高只允许因内容超出而增高，不压缩模板原行高；
-                    // 增高的同时加适量安全余量，避免 SW 按最小行高再次撑高导致预览与应用不一致。
+                    // 按 SW 自动行高口径折算（ReoGrid 自带留白减 6px），与 SW 内置表格表现一致。
                     if (b成 && n新 > n原)
                     {
-                        int n目标 = (int)n新 + 行高补偿像素(ws, r);
-                        if (n目标 > 600) n目标 = 600;
-                        if (n目标 > n原)
+                        int n目标 = 转SW自动行高像素((int)n新);
+                        if (n目标 > n原 && n目标 <= 600)
                         {
                             l改动行.Add(r);
                             l目标高.Add((ushort)n目标);
@@ -3206,6 +3230,22 @@ namespace DpCostSw
                     try { ws.SetColumnsWidth(c, 1, 毫米转像素宽(n原宽)); } catch { }
                 }
             }
+            // 格式预览改了列宽/行高后，按 SW 口径同步检查并增高因换行需要变高的行，预览即最终结果。
+            try
+            {
+                bool b原计算 = b自适应计算中;
+                b自适应计算中 = true;
+                try
+                {
+                    List<int> l增高行 = new List<int>();
+                    List<ushort> l增高值 = new List<ushort>();
+                    收集增高行高(ws, l增高行, l增高值);
+                    for (int i = 0; i < l增高行.Count; i++)
+                        try { ws.SetRowsHeight(l增高行[i], 1, l增高值[i]); } catch { }
+                }
+                finally { b自适应计算中 = b原计算; }
+            }
+            catch { }
             更新显示比例();
         }
 
