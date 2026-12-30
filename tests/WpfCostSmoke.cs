@@ -1867,12 +1867,31 @@ namespace DpCostSw
                         真("原生面板 文档标题与范围提示", 取文本(根, "DocTitleText").Contains("DP装配体")
                             && 取文本(根, "RangeHintText").Contains("第 1 行、第 1 列"));
 
+                        // 编辑区直接编辑单元格：ReoGrid 单元格修改立即写回原生表格宿主
+                        ReoGridControl 编辑表 = api.编辑控件;
+                        Worksheet 编辑库 = 编辑表 == null ? null : 编辑表.CurrentWorksheet;
+                        真("原生面板 编辑区加载表格内容", 编辑库 != null && 编辑库.RowCount == 3 && 编辑库.ColumnCount == 4
+                            && 取Reo文本(编辑库, 1, 1) == "M6螺母"
+                            && 编辑库.GetCell(0, 0).IsReadOnly && !编辑库.GetCell(1, 1).IsReadOnly);
+                        int 编辑写回前 = 宿主.i写回次数;
+                        编辑表.DoAction(编辑库, new SetCellDataAction(1, 1, "编辑测试"));
+                        真("原生面板 编辑区修改立即写回", 宿主.i写回次数 > 编辑写回前
+                            && 宿主.l表[0].文本(1, 1) == "编辑测试"
+                            && api.当前数据.文本(1, 1) == "编辑测试"
+                            && 取文本(根, "FooterStatusText").Contains("已写回 1 个单元格修改"));
+                        编辑表.DoAction(编辑库, new SetCellDataAction(1, 1, "M6螺母"));
+                        真("原生面板 编辑区还原内容", 宿主.l表[0].文本(1, 1) == "M6螺母");
+                        刷新Reo调度(根);
+
                         // 切到材料明细表：只读自动表只能整理格式，结构/文本按钮禁用
                         表选择.SelectedIndex = 1;
                         真("原生面板 材料明细表只读", api.当前索引 == 1 && 取文本(根, "TableInfoText").Contains("材料明细表")
                             && !(根.FindName("InsertRowAboveButton") as Button).IsEnabled
                             && !(根.FindName("PasteButton") as Button).IsEnabled
                             && (根.FindName("FormatButton") as Button).IsEnabled);
+                        编辑库 = 编辑表.CurrentWorksheet;
+                        真("原生面板 材料明细表编辑区只读", 编辑库 != null && 取Reo文本(编辑库, 1, 1) == "DP-001"
+                            && 编辑库.GetCell(1, 1).IsReadOnly);
                         表选择.SelectedIndex = 0;
 
                         // 插入行（第2行下方）

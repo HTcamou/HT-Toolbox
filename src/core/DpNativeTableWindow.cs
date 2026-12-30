@@ -11,6 +11,8 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Xml;
+using unvell.ReoGrid;
+using unvell.ReoGrid.Events;
 
 namespace DpCostSw
 {
@@ -31,8 +33,8 @@ namespace DpCostSw
         static DpNativeTableWindow o当前实例;
 
         readonly Dp表格宿主 o宿主;
-        readonly Grid 根;
-        readonly TextBlock DocTitleText, TableInfoText, RangeHintText, FooterStatusText, FormatSummaryText;
+        readonly Grid 根, EditorHost;
+        readonly TextBlock DocTitleText, TableInfoText, RangeHintText, GridHintText, FooterStatusText, FormatSummaryText;
         readonly ComboBox TableCombo;
         readonly Button RefreshButton, CloseButton, MinButton, WinCloseButton;
         readonly Button InsertRowAboveButton, InsertRowBelowButton, DeleteRowButton,
@@ -43,6 +45,7 @@ namespace DpCostSw
             RowHeightBox, ColWidthBox, LastColWidthBox, FindBox, ReplaceBox;
         readonly CheckBox CaseCheckBox, LockRowCheck, LockColCheck, CenterHCheck, CenterVCheck;
         readonly Window 窗;
+        readonly ReoGridControl 编辑表;
 
         Dp表格清单 o清单;
         Dp表格数据 o当前数据;
@@ -50,6 +53,8 @@ namespace DpCostSw
         bool b初始化中 = true;
         bool b执行中 = false;
         bool b挂起选择事件 = false;
+        bool b加载网格 = false;
+        bool b写回网格 = false;
 
         public DpNativeTableWindow(Dp表格宿主 o宿主)
         {
@@ -59,9 +64,11 @@ namespace DpCostSw
             this.o宿主 = o宿主;
 
             根 = 加载界面();
+            EditorHost = 查找<Grid>("EditorHost");
             DocTitleText = 查找<TextBlock>("DocTitleText");
             TableInfoText = 查找<TextBlock>("TableInfoText");
             RangeHintText = 查找<TextBlock>("RangeHintText");
+            GridHintText = 查找<TextBlock>("GridHintText");
             FooterStatusText = 查找<TextBlock>("FooterStatusText");
             FormatSummaryText = 查找<TextBlock>("FormatSummaryText");
             TableCombo = 查找<ComboBox>("TableCombo");
@@ -103,12 +110,12 @@ namespace DpCostSw
             窗.Title = DpBrand.窗口标题("工程图表格面板");
             double n工作宽 = SystemParameters.WorkArea.Width;
             double n工作高 = SystemParameters.WorkArea.Height;
-            double n初宽 = Math.Min(1080, Math.Max(920, n工作宽 - 24));
-            double n初高 = Math.Min(700, Math.Max(560, n工作高 - 60));
+            double n初宽 = Math.Min(1320, Math.Max(1080, n工作宽 - 24));
+            double n初高 = Math.Min(740, Math.Max(600, n工作高 - 60));
             窗.Width = n初宽;
             窗.Height = n初高;
-            窗.MinWidth = Math.Min(920, n初宽);
-            窗.MinHeight = Math.Min(560, n初高);
+            窗.MinWidth = Math.Min(1080, n初宽);
+            窗.MinHeight = Math.Min(600, n初高);
             窗.WindowStyle = WindowStyle.None;
             窗.ResizeMode = ResizeMode.CanResize;
             DpWpfWindowChrome.启用缩放(窗);
@@ -123,6 +130,14 @@ namespace DpCostSw
             画布.Background = Brushes.White;
             画布.Children.Add(根);
             窗.Content = 画布;
+            // 编辑区只做数据录入，排版/行高/合并显示以 SolidWorks 原生表格为准；编辑后用宿主播回原生表格。
+            编辑表 = new ReoGridControl();
+            编辑表.SheetTabVisible = false;
+            编辑表.SheetTabNewButtonVisible = false;
+            编辑表.ShowScrollEndSpacing = false;
+            编辑表.Background = Brushes.White;
+            编辑表.ActionPerformed += 编辑表_ActionPerformed;
+            EditorHost.Children.Add(编辑表);
             DpWpfWindowChrome.启用圆角(窗);
             DpCostWindowIcon.应用(窗, 根, "table");
             IntPtr h宿主 = Process.GetCurrentProcess().MainWindowHandle;
@@ -322,6 +337,7 @@ namespace DpCostSw
                     ColCountBox.Text = "1";
                 }
                 else 约束范围输入();
+                载入网格();
                 更新表格信息();
                 更新范围提示();
                 更新按钮状态();
@@ -342,11 +358,190 @@ namespace DpCostSw
                 {
                     o当前数据 = r.数据;
                     约束范围输入();
+                    载入网格();
                     更新表格信息();
                     更新范围提示();
                 }
             }
             catch { }
+        }
+
+        static ReoGridHorAlign 转水平枚举(int i)
+        {
+            return i == 1 ? ReoGridHorAlign.Center : (i == 2 ? ReoGridHorAlign.Right : ReoGridHorAlign.Left);
+        }
+
+        static ReoGridVerAlign 转垂直枚举(int i)
+        {
+            return i == 0 ? ReoGridVerAlign.Top : (i == 2 ? ReoGridVerAlign.Bottom : ReoGridVerAlign.Middle);
+        }
+
+        void 载入网格()
+        {
+            if (编辑表 == null) return;
+            b加载网格 = true;
+            try
+            {
+                编辑表.Reset();
+                Worksheet ws = 编辑表.CurrentWorksheet;
+                if (ws == null) return;
+                ws.DisableSettings(WorksheetSettings.Edit_AutoFormatCell);
+                ws.DisableSettings(WorksheetSettings.Edit_FriendlyPercentInput);
+                ws.DisableSettings(WorksheetSettings.Behavior_DoubleClickToFitColumnWidth);
+                ws.DisableSettings(WorksheetSettings.Behavior_DoubleClickToFitRowHeight);
+                ws.DisableSettings(WorksheetSettings.Edit_AutoExpandRowHeight);
+                ws.DisableSettings(WorksheetSettings.Edit_AutoExpandColumnWidth);
+                ws.EnableSettings(WorksheetSettings.Edit_DragSelectionToFillSerial);
+                ws.DisableSettings(WorksheetSettings.View_ShowPageBreaks);
+                if (o当前数据 == null)
+                {
+                    ws.SetRows(1);
+                    ws.SetCols(1);
+                    GridHintText.Text = "未加载表格";
+                    return;
+                }
+                int i行 = Math.Max(1, o当前数据.行数);
+                int i列 = Math.Max(1, o当前数据.列数);
+                ws.SetRows(i行);
+                ws.SetCols(i列);
+                for (int c = 0; c < i列; c++)
+                {
+                    double n宽 = c < o当前数据.l列宽mm.Count && o当前数据.l列宽mm[c] > 0 ? o当前数据.l列宽mm[c] : 20.0;
+                    int px = (int)Math.Round(n宽 * 96.0 / 25.4);
+                    if (px < 54) px = 54;
+                    if (px > 170) px = 170;
+                    try { ws.SetColumnsWidth(c, 1, (ushort)px); } catch { }
+                }
+                for (int r = 0; r < i行; r++)
+                {
+                    double n高 = r < o当前数据.l行高mm.Count && o当前数据.l行高mm[r] > 0 ? o当前数据.l行高mm[r] : 6.0;
+                    int px = (int)Math.Round(n高 * 96.0 / 25.4);
+                    if (px < 26) px = 26;
+                    if (px > 48) px = 48;
+                    try { ws.SetRowsHeight(r, 1, (ushort)px); } catch { }
+                }
+                WorksheetRangeStyle 基础 = new WorksheetRangeStyle();
+                基础.Flag = PlainStyleFlag.FontName | PlainStyleFlag.FontSize | PlainStyleFlag.TextColor;
+                基础.FontName = "Microsoft YaHei UI";
+                基础.FontSize = 10.5f;
+                基础.TextColor = new unvell.ReoGrid.Graphics.SolidColor("#000000");
+                ws.SetRangeStyles(0, 0, i行, i列, 基础);
+
+                int i可编数 = 0;
+                int i首行 = -1, i首列 = -1;
+                for (int r = 0; r < i行; r++)
+                {
+                    for (int c = 0; c < i列; c++)
+                    {
+                        string s文本 = o当前数据.文本(r, c) ?? "";
+                        try { ws.SetCellData(r, c, s文本); }
+                        catch { try { ws.SetCellData(r, c, "'" + s文本); } catch { } }
+                        bool b可编 = o当前数据.可编辑(r, c);
+                        try
+                        {
+                            Cell 格 = ws.GetCell(r, c);
+                            if (格 != null) 格.IsReadOnly = !b可编;
+                        }
+                        catch { }
+                        if (b可编)
+                        {
+                            i可编数++;
+                            if (i首行 < 0) { i首行 = r; i首列 = c; }
+                        }
+                        try
+                        {
+                            WorksheetRangeStyle 格样式 = new WorksheetRangeStyle();
+                            格样式.Flag = PlainStyleFlag.AlignAll | PlainStyleFlag.TextWrap;
+                            格样式.HAlign = 转水平枚举(o当前数据.取水平对齐(r, c));
+                            格样式.VAlign = 转垂直枚举(o当前数据.取垂直对齐(r, c));
+                            格样式.TextWrapMode = TextWrapMode.WordBreak;
+                            ws.SetRangeStyles(r, c, 1, 1, 格样式);
+                        }
+                        catch { }
+                    }
+                }
+                GridHintText.Text = "可编辑格 " + i可编数 + " 个 · 双击/直接输入 · Ctrl+V 粘贴 · 修改立即写回（不自动保存）";
+                if (i首行 >= 0)
+                {
+                    try
+                    {
+                        ws.SelectRange(i首行, i首列, 1, 1);
+                        ws.FocusPos = new CellPosition(i首行, i首列);
+                    }
+                    catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                try { 设页脚("载入编辑区失败：" + ex.Message, true); } catch { }
+            }
+            finally { b加载网格 = false; }
+        }
+
+        List<Dp表格单元格修改> 收集网格修改()
+        {
+            List<Dp表格单元格修改> l = new List<Dp表格单元格修改>();
+            if (o当前数据 == null || 编辑表 == null) return l;
+            Worksheet ws = 编辑表.CurrentWorksheet;
+            if (ws == null) return l;
+            int i行 = Math.Min(ws.RowCount, o当前数据.行数);
+            int i列 = Math.Min(ws.ColumnCount, o当前数据.列数);
+            for (int r = 0; r < i行; r++)
+            {
+                for (int c = 0; c < i列; c++)
+                {
+                    if (!o当前数据.可编辑(r, c)) continue;
+                    string s新 = "";
+                    try
+                    {
+                        object o = ws.GetCellData(r, c);
+                        s新 = o == null ? "" : Convert.ToString(o, CultureInfo.CurrentCulture);
+                    }
+                    catch { s新 = ""; }
+                    string s旧 = o当前数据.文本(r, c) ?? "";
+                    if (s新 == s旧) continue;
+                    Dp表格单元格修改 改 = new Dp表格单元格修改();
+                    改.i行 = r;
+                    改.i列 = c;
+                    改.s新文本 = s新;
+                    l.Add(改);
+                }
+            }
+            return l;
+        }
+
+        void 编辑表_ActionPerformed(object sender, WorkbookActionEventArgs e)
+        {
+            if (b加载网格 || b写回网格 || b执行中 || o当前数据 == null) return;
+            List<Dp表格单元格修改> l修改 = 收集网格修改();
+            if (l修改.Count == 0) return;
+            int i索引 = i当前索引;
+            b写回网格 = true;
+            try
+            {
+                Dp表格写回结果 r = o宿主.写回修改(i索引, l修改);
+                if (r == null || !r.b成功)
+                {
+                    设页脚(r == null ? "写回编辑内容失败。" : (r.s错误 ?? "写回编辑内容失败。"), true);
+                    载入网格();
+                    return;
+                }
+                for (int i = 0; i < l修改.Count; i++)
+                {
+                    Dp表格单元格修改 改 = l修改[i];
+                    if (o当前数据.可编辑(改.i行, 改.i列)) o当前数据.设文本(改.i行, 改.i列, 改.s新文本);
+                }
+                刷新宿主视图();
+                更新表格信息();
+                更新范围提示();
+                设页脚("已写回 " + l修改.Count + " 个单元格修改（不自动保存）", false, true);
+            }
+            catch (Exception ex)
+            {
+                设页脚("写回编辑内容失败：" + ex.Message, true);
+                载入网格();
+            }
+            finally { b写回网格 = false; }
         }
 
         void 更新表格信息()
@@ -1191,6 +1386,7 @@ namespace DpCostSw
         internal Grid 测试根 { get { return 根; } }
         internal Dp表格数据 测试当前数据 { get { return o当前数据; } }
         internal int 测试当前索引 { get { return i当前索引; } }
+        internal ReoGridControl 测试编辑控件 { get { return 编辑表; } }
     }
 
     // 仅供烟测读取面板状态，避免测试代码直接依赖私有字段。
@@ -1202,6 +1398,7 @@ namespace DpCostSw
         internal Grid Root { get { return o窗.测试根; } }
         internal Dp表格数据 当前数据 { get { return o窗.测试当前数据; } }
         internal int 当前索引 { get { return o窗.测试当前索引; } }
+        internal ReoGridControl 编辑控件 { get { return o窗.测试编辑控件; } }
         internal void 粘贴文本(string s文本) { o窗.粘贴文本(s文本); }
     }
 }

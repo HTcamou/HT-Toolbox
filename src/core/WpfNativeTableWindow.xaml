@@ -215,13 +215,13 @@
         </Grid>
       </Border>
 
-      <Grid Grid.Row="1" Margin="14,10,14,8">
+      <Grid Grid.Row="1" Margin="12,9,12,7">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,8">
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,8" Padding="10,8">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
@@ -231,7 +231,7 @@
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock x:Name="DocTitleText" FontSize="13" FontWeight="SemiBold" Foreground="#26354A"
                          TextTrimming="CharacterEllipsis"/>
-              <TextBlock x:Name="TableInfoText" Style="{StaticResource HintText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="TableInfoText" Style="{StaticResource HintText}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <ComboBox x:Name="TableCombo" Grid.Column="1" Width="360" Height="28" FontFamily="Microsoft YaHei UI"
                       FontSize="12" VerticalAlignment="Center" Margin="12,0,8,0"/>
@@ -240,135 +240,149 @@
           </Grid>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <Grid Margin="0,0,6,0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="390"/>
-            </Grid.ColumnDefinitions>
+        <Grid Grid.Row="1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="326"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="342"/>
+          </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" Margin="0,0,10,0">
-              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8">
+          <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,8,0">
+            <StackPanel>
+              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,7" Padding="10,8">
                 <StackPanel>
-                  <TextBlock Text="定位与范围" Style="{StaticResource SectionTitle}"/>
-                  <TextBlock Text="原生表格不提供完整单元格选区接口，下面用行列号和数量定位；行、列均从 1 开始，操作前请核对范围。" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                  <TextBlock Text="定位与范围" Style="{StaticResource SectionTitle}" Margin="0,0,0,3"/>
                   <Grid>
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="62"/>
-                      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="62"/>
-                      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="62"/>
-                      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="62"/>
+                      <ColumnDefinition Width="46"/><ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="46"/><ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="起始行" Style="{StaticResource LabelText}" Margin="0,0,5,0"/>
-                    <TextBox x:Name="StartRowBox" Grid.Column="1" Style="{StaticResource FieldBox}" Text="1"/>
-                    <TextBlock Grid.Column="2" Text="起始列" Style="{StaticResource LabelText}" Margin="12,0,5,0"/>
-                    <TextBox x:Name="StartColBox" Grid.Column="3" Style="{StaticResource FieldBox}" Text="1"/>
-                    <TextBlock Grid.Column="4" Text="行数" Style="{StaticResource LabelText}" Margin="12,0,5,0"/>
-                    <TextBox x:Name="RowCountBox" Grid.Column="5" Style="{StaticResource FieldBox}" Text="1"/>
-                    <TextBlock Grid.Column="6" Text="列数" Style="{StaticResource LabelText}" Margin="12,0,5,0"/>
-                    <TextBox x:Name="ColCountBox" Grid.Column="7" Style="{StaticResource FieldBox}" Text="1"/>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="30"/><RowDefinition Height="30"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="起始行" Style="{StaticResource LabelText}"/>
+                    <TextBox x:Name="StartRowBox" Grid.Row="0" Grid.Column="1" Style="{StaticResource FieldBox}" Text="1" Margin="0,0,10,0"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="起始列" Style="{StaticResource LabelText}"/>
+                    <TextBox x:Name="StartColBox" Grid.Row="0" Grid.Column="3" Style="{StaticResource FieldBox}" Text="1"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="行数" Style="{StaticResource LabelText}"/>
+                    <TextBox x:Name="RowCountBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource FieldBox}" Text="1" Margin="0,0,10,0"/>
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="列数" Style="{StaticResource LabelText}"/>
+                    <TextBox x:Name="ColCountBox" Grid.Row="1" Grid.Column="3" Style="{StaticResource FieldBox}" Text="1"/>
                   </Grid>
-                  <TextBlock x:Name="RangeHintText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,7,0,0" Text="正在读取表格…"/>
+                  <TextBlock x:Name="RangeHintText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                             Text="行列从 1 开始；结构、格式与粘贴按此范围定位。"/>
                 </StackPanel>
               </Border>
 
-              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8">
+              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,7" Padding="10,8">
                 <StackPanel>
-                  <TextBlock Text="行和列（直接写回原生表格，只刷新一次）" Style="{StaticResource SectionTitle}"/>
+                  <TextBlock Text="行和列" Style="{StaticResource SectionTitle}" Margin="0,0,0,4"/>
                   <UniformGrid Rows="2" Columns="3">
-                    <Button x:Name="InsertRowAboveButton" Content="上方插入行" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6"/>
-                    <Button x:Name="InsertRowBelowButton" Content="下方插入行" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6"/>
-                    <Button x:Name="DeleteRowButton" Content="删除行" Style="{StaticResource SecondaryButton}" Margin="0,0,0,6"/>
-                    <Button x:Name="InsertColLeftButton" Content="左侧插入列" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"/>
-                    <Button x:Name="InsertColRightButton" Content="右侧插入列" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"/>
-                    <Button x:Name="DeleteColButton" Content="删除列" Style="{StaticResource SecondaryButton}"/>
+                    <Button x:Name="InsertRowAboveButton" Content="上方插行" Style="{StaticResource SecondaryButton}" Margin="0,0,5,5" Padding="2,0"/>
+                    <Button x:Name="InsertRowBelowButton" Content="下方插行" Style="{StaticResource SecondaryButton}" Margin="0,0,5,5" Padding="2,0"/>
+                    <Button x:Name="DeleteRowButton" Content="删除行" Style="{StaticResource SecondaryButton}" Margin="0,0,0,5" Padding="2,0"/>
+                    <Button x:Name="InsertColLeftButton" Content="左侧插列" Style="{StaticResource SecondaryButton}" Margin="0,0,5,0" Padding="2,0"/>
+                    <Button x:Name="InsertColRightButton" Content="右侧插列" Style="{StaticResource SecondaryButton}" Margin="0,0,5,0" Padding="2,0"/>
+                    <Button x:Name="DeleteColButton" Content="删除列" Style="{StaticResource SecondaryButton}" Padding="2,0"/>
                   </UniformGrid>
-                  <TextBlock x:Name="StructureHintText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,7,0,0"
-                             Text="插入行数取“行数”，插入列数取“列数”，最多 50；行操作按起始行和行数，列操作按起始列和列数。"/>
                 </StackPanel>
               </Border>
 
-              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8">
+              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,7" Padding="10,8">
                 <StackPanel>
-                  <TextBlock Text="合并与数据" Style="{StaticResource SectionTitle}"/>
-                  <UniformGrid Rows="1" Columns="3" Margin="0,0,0,8">
-                    <Button x:Name="MergeCellsButton" Content="合并选区" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"/>
-                    <Button x:Name="UnmergeCellsButton" Content="取消合并（起始格）" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"/>
-                    <Button x:Name="PasteButton" Content="粘贴多格到起始格" Style="{StaticResource SecondaryButton}"/>
+                  <TextBlock Text="合并与数据" Style="{StaticResource SectionTitle}" Margin="0,0,0,4"/>
+                  <UniformGrid Rows="1" Columns="2" Margin="0,0,0,6">
+                    <Button x:Name="MergeCellsButton" Content="合并选区" Style="{StaticResource SecondaryButton}" Margin="0,0,5,0" Padding="2,0"/>
+                    <Button x:Name="UnmergeCellsButton" Content="取消合并" Style="{StaticResource SecondaryButton}" Padding="2,0"/>
                   </UniformGrid>
-                  <TextBlock Text="查找替换（仅普通表格可编辑单元格）" Style="{StaticResource LabelText}" Margin="0,0,0,5"/>
-                  <Grid Margin="0,0,0,6">
+                  <Button x:Name="PasteButton" Content="粘贴剪贴板到起始格（可多格）" Style="{StaticResource SecondaryButton}" Margin="0,0,0,6"/>
+                  <Grid Margin="0,0,0,5">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="查找" Style="{StaticResource LabelText}" Margin="0,0,5,0"/>
-                    <TextBox x:Name="FindBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
-                    <TextBlock Grid.Column="2" Text="替换为" Style="{StaticResource LabelText}" Margin="10,0,5,0"/>
-                    <TextBox x:Name="ReplaceBox" Grid.Column="3" Style="{StaticResource FieldBox}"/>
-                    <Button x:Name="ReplaceButton" Grid.Column="4" Content="替换全部" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"/>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="18"/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="查找" Style="{StaticResource HintText}" Margin="1,0,0,0"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="替换为" Style="{StaticResource HintText}" Margin="5,0,0,0"/>
+                    <TextBox x:Name="FindBox" Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldBox}" Margin="0,0,4,0"/>
+                    <TextBox x:Name="ReplaceBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource FieldBox}" Margin="0,0,4,0"/>
+                    <Button x:Name="ReplaceButton" Grid.Row="1" Grid.Column="2" Content="替换" Style="{StaticResource SecondaryButton}" Padding="8,0"/>
                   </Grid>
-                  <CheckBox x:Name="CaseCheckBox" Content="区分大小写" Style="{StaticResource CheckText}"/>
+                  <CheckBox x:Name="CaseCheckBox" Content="查找替换区分大小写" Style="{StaticResource CheckText}"/>
                 </StackPanel>
               </Border>
             </StackPanel>
+          </ScrollViewer>
 
-            <StackPanel Grid.Column="1">
-              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8">
+          <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,8,0">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="34"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <Border Grid.Row="0" Background="#F4F8FD" BorderBrush="#E4ECF5" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0">
+                <Grid Margin="10,0,10,0">
+                  <TextBlock Text="表格内容 · 可直接编辑" Style="{StaticResource LabelText}" FontWeight="SemiBold" HorizontalAlignment="Left"/>
+                  <TextBlock x:Name="GridHintText" Style="{StaticResource HintText}" HorizontalAlignment="Right"
+                             Text="双击/直接输入 · Ctrl+V 粘贴 · 修改立即写回（不自动保存）"/>
+                </Grid>
+              </Border>
+              <Grid x:Name="EditorHost" Grid.Row="1" Background="White" ClipToBounds="True"/>
+            </Grid>
+          </Border>
+
+          <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,7" Padding="10,8">
                 <StackPanel>
-                  <TextBlock Text="尺寸与一键整理格式" Style="{StaticResource SectionTitle}"/>
-                  <TextBlock Text="填写的尺寸会对整表执行“一键整理格式”；也可以只对上方选区应用行高/列宽。所有写回都不自动保存。" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                  <Grid Margin="0,0,0,7">
+                  <TextBlock Text="尺寸与一键整理格式" Style="{StaticResource SectionTitle}" Margin="0,0,0,4"/>
+                  <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="74"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="66"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="行高 (mm)" Style="{StaticResource LabelText}"/>
                     <TextBox x:Name="RowHeightBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
-                    <Button x:Name="SetRowHeightButton" Grid.Column="2" Content="设置选区行高" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0"/>
+                    <Button x:Name="SetRowHeightButton" Grid.Column="2" Content="设置选区" Style="{StaticResource SecondaryButton}" Margin="5,0,0,0" Padding="7,0"/>
                   </Grid>
-                  <Grid Margin="0,0,0,7">
+                  <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="74"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="66"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="列宽 (mm)" Style="{StaticResource LabelText}"/>
                     <TextBox x:Name="ColWidthBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
-                    <Button x:Name="SetColWidthButton" Grid.Column="2" Content="设置选区列宽" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0"/>
+                    <Button x:Name="SetColWidthButton" Grid.Column="2" Content="设置选区" Style="{StaticResource SecondaryButton}" Margin="5,0,0,0" Padding="7,0"/>
                   </Grid>
-                  <Grid Margin="0,0,0,8">
+                  <Grid Margin="0,0,0,6">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="74"/><ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="66"/><ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="末列宽 (mm)" Style="{StaticResource LabelText}"/>
                     <TextBox x:Name="LastColWidthBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
                   </Grid>
-                  <CheckBox x:Name="LockRowCheck" Content="锁定所有行高" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,5"/>
-                  <CheckBox x:Name="LockColCheck" Content="锁定所有列宽（含最后一列）" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,5"/>
-                  <CheckBox x:Name="CenterHCheck" Content="文字水平居中" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,5"/>
-                  <CheckBox x:Name="CenterVCheck" Content="文字垂直居中" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,8"/>
-                  <UniformGrid Rows="1" Columns="2" Margin="0,0,0,8">
-                    <Button x:Name="FitColButton" Content="按内容适应选区列宽" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"/>
-                    <Button x:Name="FitRowButton" Content="按内容适应选区行高" Style="{StaticResource SecondaryButton}"/>
+                  <CheckBox x:Name="LockRowCheck" Content="锁定所有行高" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,4"/>
+                  <CheckBox x:Name="LockColCheck" Content="锁定所有列宽（含最后一列）" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,4"/>
+                  <CheckBox x:Name="CenterHCheck" Content="文字水平居中" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,4"/>
+                  <CheckBox x:Name="CenterVCheck" Content="文字垂直居中" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,7"/>
+                  <UniformGrid Rows="1" Columns="2" Margin="0,0,0,7">
+                    <Button x:Name="FitColButton" Content="适应选区列宽" Style="{StaticResource SecondaryButton}" Margin="0,0,5,0" Padding="2,0"/>
+                    <Button x:Name="FitRowButton" Content="适应选区行高" Style="{StaticResource SecondaryButton}" Padding="2,0"/>
                   </UniformGrid>
-                  <Button x:Name="FormatButton" Content="一键整理格式（整表）" Style="{StaticResource PrimaryButton}" Height="32" Margin="0,0,0,7"/>
+                  <Button x:Name="FormatButton" Content="一键整理格式（整表）" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,0,6"/>
                   <TextBlock x:Name="FormatSummaryText" Style="{StaticResource HintText}" TextWrapping="Wrap"/>
-                  <TextBlock x:Name="FormatHintText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,5,0,0"
-                             Text="模板最后一列锁不住时：填写末列宽并勾选锁定所有列宽。当前表格的字体、行高、换行和合并都由 SolidWorks 原生排版负责，不再经过二次渲染。"/>
+                  <TextBlock x:Name="FormatHintText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                             Text="留空的尺寸不修改；结构操作、粘贴与格式都会直接写回 SolidWorks 原生表格。编辑区只负责内容录入，最终排版以原生表格为准。"/>
                 </StackPanel>
               </Border>
 
-              <Border Style="{StaticResource CardBorder}">
-                <StackPanel>
-                  <TextBlock Text="WPS 风格操作说明" Style="{StaticResource SectionTitle}"/>
-                  <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
-                             Text="结构操作、粘贴、查找替换、格式整理都直接调用现有写回逻辑，操作后面板会重新读取 SolidWorks 原生表格，所见即最终结果。普通表格可直接在 SolidWorks 原生表格中原位双击编辑；材料明细表等自动表只读，仅支持整理格式和调整行列尺寸。"/>
-                </StackPanel>
+              <Border Style="{StaticResource CardBorder}" Padding="10,8">
+                <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
+                           Text="普通表格可在中间编辑区双击或直接输入，修改立即写回原生表格；材料明细表等自动表只读，仅支持格式整理和尺寸调整。所有操作均不自动保存工程图。"/>
               </Border>
             </StackPanel>
-          </Grid>
-        </ScrollViewer>
+          </ScrollViewer>
+        </Grid>
       </Grid>
-
       <Border Grid.Row="2" BorderBrush="#EEF2F7" BorderThickness="0,1,0,0">
         <Grid Margin="16,0,16,0">
           <Grid.ColumnDefinitions>
