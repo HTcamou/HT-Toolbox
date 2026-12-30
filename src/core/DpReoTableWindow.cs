@@ -48,6 +48,7 @@ namespace DpCostSw
         readonly TextBox FindBox, ReplaceBox, RowHeightBox, ColWidthBox, LastColWidthBox;
         readonly CheckBox CaseCheckBox, LockRowCheck, LockColCheck, CenterHCheck, CenterVCheck;
         readonly ReoGridControl ReoGrid;
+        readonly ContextMenu 右键菜单;
         Worksheet o已挂载WS;
 
         readonly List<Dp表格信息> l表 = new List<Dp表格信息>();
@@ -149,11 +150,14 @@ namespace DpCostSw
                 if (!b初始化中 && !b加载中)
                     设页脚("表格操作失败：" + ex.Exception.Message, true);
             };
-            ReoGrid.ContextMenu = 创建右键菜单();
+            // ReoGrid 的 WPF 控件会按区域选择 CellsContextMenu / RowHeaderContextMenu 等菜单，
+            // 直接把菜单赋给 FrameworkElement.ContextMenu 会被控件在右键时清掉，导致 ContextMenuOpening 里空引用。
+            右键菜单 = 创建右键菜单();
+            ReoGrid.CellsContextMenu = 右键菜单;
             ReoGrid.ContextMenuOpening += delegate(object o发送者, ContextMenuEventArgs e)
             {
                 bool b编 = o原始数据 != null && !b执行中 && !b初始化中 && b表可编辑;
-                foreach (object o项 in ReoGrid.ContextMenu.Items)
+                foreach (object o项 in 右键菜单.Items)
                 {
                     MenuItem 项 = o项 as MenuItem;
                     if (项 == null) continue;
@@ -579,6 +583,7 @@ namespace DpCostSw
             try
             {
                 ReoGrid.Reset();
+                if (ReoGrid.CellsContextMenu == null) ReoGrid.CellsContextMenu = 右键菜单;
                 Worksheet ws = ReoGrid.CurrentWorksheet;
                 if (ws == null) throw new InvalidOperationException("ReoGrid 工作表未初始化。");
                 if (!ReferenceEquals(ws, o已挂载WS))
@@ -615,7 +620,7 @@ namespace DpCostSw
                 基础.Flag = PlainStyleFlag.FontName | PlainStyleFlag.FontSize | PlainStyleFlag.TextColor;
                 基础.FontName = "Microsoft YaHei UI";
                 基础.FontSize = 10.5f;
-                基础.TextColor = new unvell.ReoGrid.Graphics.SolidColor("#344A66");
+                基础.TextColor = new unvell.ReoGrid.Graphics.SolidColor("#000000");
                 ws.SetRangeStyles(0, 0, i行, i列, 基础);
 
                 for (int r = 0; r < i行; r++)
@@ -630,9 +635,29 @@ namespace DpCostSw
                         bool b可编 = b表可编辑 && b原可编;
                         try { Cell 格 = 创建取格(ws, r, c); if (格 != null) 格.IsReadOnly = !b可编; } catch { }
                         WorksheetRangeStyle 格样式 = new WorksheetRangeStyle();
-                        格样式.Flag = PlainStyleFlag.AlignAll;
+                        PlainStyleFlag 样式标志 = PlainStyleFlag.AlignAll;
                         格样式.HAlign = 转水平枚举(o原始数据.取水平对齐(r, c));
                         格样式.VAlign = 转垂直枚举(o原始数据.取垂直对齐(r, c));
+                        Dp表格字体 字体 = o原始数据.取字体(r, c);
+                        if (字体 != null)
+                        {
+                            if (!string.IsNullOrWhiteSpace(字体.s字体名))
+                            {
+                                样式标志 |= PlainStyleFlag.FontName;
+                                格样式.FontName = 字体.s字体名.Trim();
+                            }
+                            if (字体.n字号pt > 0.1 && 字体.n字号pt < 500.0)
+                            {
+                                样式标志 |= PlainStyleFlag.FontSize;
+                                格样式.FontSize = (float)字体.n字号pt;
+                            }
+                            样式标志 |= PlainStyleFlag.FontStyleAll;
+                            格样式.Bold = 字体.b粗体;
+                            格样式.Italic = 字体.b斜体;
+                            格样式.Underline = 字体.b下划线;
+                            格样式.Strikethrough = 字体.b删除线;
+                        }
+                        格样式.Flag = 样式标志;
                         try { ws.SetRangeStyles(r, c, 1, 1, 格样式); } catch { }
                     }
                 }
@@ -1289,8 +1314,11 @@ namespace DpCostSw
                         {
                             WorksheetRangeStyle st = ws.GetCellStyles(i对齐行, c);
                             WorksheetRangeStyle 新 = new WorksheetRangeStyle();
-                            新.Flag = PlainStyleFlag.AlignAll;
+                            新.Flag = PlainStyleFlag.AlignAll | PlainStyleFlag.FontAll;
                             新.HAlign = st.HAlign; 新.VAlign = st.VAlign;
+                            新.FontName = st.FontName; 新.FontSize = st.FontSize;
+                            新.Bold = st.Bold; 新.Italic = st.Italic;
+                            新.Underline = st.Underline; 新.Strikethrough = st.Strikethrough;
                             ws.SetRangeStyles(i位置, c, 1, 1, 新);
                         }
                     }
@@ -1325,8 +1353,11 @@ namespace DpCostSw
                         {
                             WorksheetRangeStyle st = ws.GetCellStyles(r, i对齐列);
                             WorksheetRangeStyle 新 = new WorksheetRangeStyle();
-                            新.Flag = PlainStyleFlag.AlignAll;
+                            新.Flag = PlainStyleFlag.AlignAll | PlainStyleFlag.FontAll;
                             新.HAlign = st.HAlign; 新.VAlign = st.VAlign;
+                            新.FontName = st.FontName; 新.FontSize = st.FontSize;
+                            新.Bold = st.Bold; 新.Italic = st.Italic;
+                            新.Underline = st.Underline; 新.Strikethrough = st.Strikethrough;
                             ws.SetRangeStyles(r, i位置, 1, 1, 新);
                         }
                     }

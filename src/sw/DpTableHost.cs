@@ -119,6 +119,9 @@ namespace DpCostSw
                     数据.l列宽mm.Add(n宽);
                     数据.l锁定列宽.Add(b锁);
                 }
+                ITextFormat o表格式 = null;
+                try { o表格式 = o表.GetTextFormat() as ITextFormat; } catch { }
+                Dp表格字体 o表级字体 = 解析表格字体(o表格式);
                 for (int rr = 0; rr < i行; rr++)
                 {
                     double n高 = 0; bool b锁 = false;
@@ -131,6 +134,7 @@ namespace DpCostSw
                     List<bool> l编 = new List<bool>();
                     List<int> l水 = new List<int>();
                     List<int> l垂 = new List<int>();
+                    List<Dp表格字体> l字体 = new List<Dp表格字体>();
                     for (int c = 0; c < i列; c++)
                     {
                         string s文本 = "";
@@ -158,14 +162,36 @@ namespace DpCostSw
                         catch { }
                         l水.Add(i水);
                         l垂.Add(i垂);
+                        ITextFormat o格格式 = null;
+                        try { o格格式 = o表.GetCellTextFormat(rr, c) as ITextFormat; } catch { }
+                        Dp表格字体 字体 = 解析表格字体(o格格式);
+                        if (字体 == null || string.IsNullOrWhiteSpace(字体.s字体名) || 字体.n字号pt <= 0.1)
+                        {
+                            if (字体 == null) 字体 = o表级字体 == null ? null : o表级字体.克隆();
+                            else if (o表级字体 != null)
+                            {
+                                if (string.IsNullOrWhiteSpace(字体.s字体名)) 字体.s字体名 = o表级字体.s字体名;
+                                if (字体.n字号pt <= 0.1) 字体.n字号pt = o表级字体.n字号pt;
+                            }
+                        }
+                        l字体.Add(字体);
                     }
                     数据.l文本.Add(l行);
                     数据.l可编辑.Add(l编);
                     数据.l水平对齐.Add(l水);
                     数据.l垂直对齐.Add(l垂);
+                    数据.l字体.Add(l字体);
                 }
                 数据.l合并 = 读取合并区域(o表, i行, i列);
-                try { DpCostLog.写("读取表格合并区域：" + 数据.信息.s名称 + "，" + i行 + "行×" + i列 + "列，合并 " + (数据.l合并 == null ? 0 : 数据.l合并.Count) + " 处"); } catch { }
+                try
+                {
+                    Dp表格字体 o首字体 = 数据.取字体(0, 0);
+                    DpCostLog.写("读取表格字体：" + (o首字体 == null ? "未读到" :
+                        o首字体.s字体名 + " " + o首字体.n字号pt.ToString("0.##") + "pt" +
+                        (o首字体.b粗体 ? " 粗体" : "") + (o首字体.b斜体 ? " 斜体" : "")) +
+                        "；合并区域 " + (数据.l合并 == null ? 0 : 数据.l合并.Count) + " 处");
+                }
+                catch { }
                 r.b成功 = true;
                 r.数据 = 数据;
                 return r;
@@ -777,6 +803,57 @@ namespace DpCostSw
             }
             catch { }
             return "";
+        }
+
+        static Dp表格字体 解析表格字体(ITextFormat o格式)
+        {
+            if (o格式 == null) return null;
+            Dp表格字体 o字体 = new Dp表格字体();
+            o字体.n字号pt = 0; // 0 表示本次未读到字号，交给上层回退到表格默认字体
+            bool b读到 = false;
+            try
+            {
+                string s名 = o格式.TypeFaceName;
+                if (!string.IsNullOrWhiteSpace(s名)) { o字体.s字体名 = s名.Trim(); b读到 = true; }
+            }
+            catch { }
+            double nPt = 0;
+            try
+            {
+                bool b按磅 = false;
+                try { b按磅 = o格式.IsHeightSpecifiedInPts(); } catch { }
+                if (b按磅)
+                {
+                    int iPts = o格式.CharHeightInPts;
+                    if (iPts > 0) nPt = iPts;
+                }
+                else
+                {
+                    // CharHeight 为 SolidWorks 内部长度单位（米），换算成磅（1pt=1/72英寸）。
+                    double n米 = o格式.CharHeight;
+                    if (n米 > 0) nPt = n米 * 1000.0 / 25.4 * 72.0;
+                }
+            }
+            catch { }
+            if (nPt <= 0)
+            {
+                try { int iPts = o格式.CharHeightInPts; if (iPts > 0) nPt = iPts; } catch { }
+            }
+            if (nPt <= 0)
+            {
+                try
+                {
+                    double n米 = o格式.CharHeight;
+                    if (n米 > 0) nPt = n米 * 1000.0 / 25.4 * 72.0;
+                }
+                catch { }
+            }
+            if (nPt > 0.1 && nPt < 500.0) { o字体.n字号pt = nPt; b读到 = true; }
+            try { o字体.b粗体 = o格式.Bold; b读到 = true; } catch { }
+            try { o字体.b斜体 = o格式.Italic; b读到 = true; } catch { }
+            try { o字体.b下划线 = o格式.Underline; b读到 = true; } catch { }
+            try { o字体.b删除线 = o格式.Strikeout; b读到 = true; } catch { }
+            return b读到 ? o字体 : null;
         }
 
         static Dp表格信息 生成信息(int i索引, ITableAnnotation o表)

@@ -30,6 +30,30 @@ namespace DpCostSw
         public List<Dp表格信息> l表 = new List<Dp表格信息>();
     }
 
+    // 单元格字体（取自 SolidWorks 单元格文本格式，预览按相同字体/字号/字形显示）。
+    public class Dp表格字体
+    {
+        public string s字体名 = "";
+        public double n字号pt = 10.5;
+        public bool b粗体;
+        public bool b斜体;
+        public bool b下划线;
+        public bool b删除线;
+
+        public Dp表格字体 克隆()
+        {
+            return new Dp表格字体
+            {
+                s字体名 = s字体名 ?? "",
+                n字号pt = n字号pt,
+                b粗体 = b粗体,
+                b斜体 = b斜体,
+                b下划线 = b下划线,
+                b删除线 = b删除线
+            };
+        }
+    }
+
     // 单张表格的完整快照（单元格文本、可编辑标记、行高列宽与锁定状态）。
     public class Dp表格数据
     {
@@ -44,6 +68,8 @@ namespace DpCostSw
         // 单元格文本对齐（与 SolidWorks 预览/写回保持一致）：水平 0=左 1=居中 2=右；垂直 0=上 1=居中 2=下。
         public List<List<int>> l水平对齐 = new List<List<int>>();
         public List<List<int>> l垂直对齐 = new List<List<int>>();
+        // 单元格字体（与 SolidWorks 原表一致）；为空时由预览层回退到默认字体。
+        public List<List<Dp表格字体>> l字体 = new List<List<Dp表格字体>>();
 
         public int 行数
         {
@@ -107,6 +133,26 @@ namespace DpCostSw
             return l行[c];
         }
 
+        public Dp表格字体 取字体(int r, int c)
+        {
+            if (l字体 == null || r < 0 || r >= l字体.Count) return null;
+            List<Dp表格字体> l行 = l字体[r];
+            if (l行 == null || c < 0 || c >= l行.Count) return null;
+            return l行[c];
+        }
+
+        public void 确保字体数组()
+        {
+            if (l字体 == null) l字体 = new List<List<Dp表格字体>>();
+            int i列 = 列数;
+            while (l字体.Count < 行数) l字体.Add(new List<Dp表格字体>());
+            for (int r = 0; r < 行数; r++)
+            {
+                if (l字体[r] == null) l字体[r] = new List<Dp表格字体>();
+                while (l字体[r].Count < i列) l字体[r].Add(null);
+            }
+        }
+
         public void 确保对齐数组()
         {
             if (l水平对齐 == null) l水平对齐 = new List<List<int>>();
@@ -119,6 +165,7 @@ namespace DpCostSw
                 while (l水平对齐[r].Count < i列) l水平对齐[r].Add(0);
                 while (l垂直对齐[r].Count < i列) l垂直对齐[r].Add(1);
             }
+            确保字体数组();
         }
     }
 
@@ -269,12 +316,22 @@ namespace DpCostSw
             新.l锁定列宽 = 源.l锁定列宽 == null ? new List<bool>() : new List<bool>(源.l锁定列宽);
             新.l水平对齐 = new List<List<int>>();
             新.l垂直对齐 = new List<List<int>>();
+            新.l字体 = new List<List<Dp表格字体>>();
             if (源.l水平对齐 != null)
                 for (int r = 0; r < 源.l水平对齐.Count; r++)
                     新.l水平对齐.Add(源.l水平对齐[r] == null ? new List<int>() : new List<int>(源.l水平对齐[r]));
             if (源.l垂直对齐 != null)
                 for (int r = 0; r < 源.l垂直对齐.Count; r++)
                     新.l垂直对齐.Add(源.l垂直对齐[r] == null ? new List<int>() : new List<int>(源.l垂直对齐[r]));
+            if (源.l字体 != null)
+                for (int r = 0; r < 源.l字体.Count; r++)
+                {
+                    List<Dp表格字体> 新行 = new List<Dp表格字体>();
+                    if (源.l字体[r] != null)
+                        for (int c = 0; c < 源.l字体[r].Count; c++)
+                            新行.Add(源.l字体[r][c] == null ? null : 源.l字体[r][c].克隆());
+                    新.l字体.Add(新行);
+                }
             新.确保对齐数组();
             return 新;
         }

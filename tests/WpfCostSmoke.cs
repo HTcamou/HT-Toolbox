@@ -1873,6 +1873,13 @@ namespace DpCostSw
             真("Reo 表头只读正文可编辑", ws.GetCell(0, 0).IsReadOnly && !ws.GetCell(1, 0).IsReadOnly);
             真("Reo 初始对齐居中", ws.GetCellStyles(1, 1).HAlign == ReoGridHorAlign.Center
                 && ws.GetCellStyles(1, 1).VAlign == ReoGridVerAlign.Middle);
+            WorksheetRangeStyle 表头字 = ws.GetCellStyles(0, 0);
+            WorksheetRangeStyle 正文笔 = ws.GetCellStyles(1, 1);
+            WorksheetRangeStyle 斜线笔 = ws.GetCellStyles(2, 3);
+            真("Reo 初始字体按SW表头显示", 表头字.FontName == "黑体" && Math.Abs(表头字.FontSize - 12f) < 0.01f && 表头字.Bold && !表头字.Italic);
+            真("Reo 初始字体按SW正文显示", 正文笔.FontName == "宋体" && Math.Abs(正文笔.FontSize - 9.5f) < 0.01f && !正文笔.Bold);
+            真("Reo 初始字体按SW字形显示", 斜线笔.FontName == "Arial" && Math.Abs(斜线笔.FontSize - 8f) < 0.01f && 斜线笔.Italic && 斜线笔.Underline);
+            真("Reo 初始文本颜色黑色", 正文笔.TextColor.A == 255 && 正文笔.TextColor.R == 0 && 正文笔.TextColor.G == 0 && 正文笔.TextColor.B == 0);
             真("Reo 初始未修改提示", 取文本(根, "GridHintText").Contains("3 行 × 4 列")
                 && 取文本(根, "GridHintText").Contains("未修改"));
             Button 撤销钮 = 根.FindName("UndoButton") as Button;
@@ -1881,7 +1888,7 @@ namespace DpCostSw
             Button 整理钮 = 根.FindName("FormatButton") as Button;
             真("Reo 初始撤销重做禁用", 撤销钮 != null && !撤销钮.IsEnabled && 重做钮 != null && !重做钮.IsEnabled);
             真("Reo 初始应用整理可用", 应用钮 != null && 应用钮.IsEnabled && 整理钮 != null && 整理钮.IsEnabled);
-            真("Reo 右键菜单齐全", 控件.ContextMenu != null && 控件.ContextMenu.Items.Count >= 15);
+            真("Reo 右键菜单齐全", 控件.CellsContextMenu != null && 控件.CellsContextMenu.Items.Count >= 15);
 
             // 原生动作编辑 + 撤销/重做
             控件.DoAction(ws, new SetCellDataAction(1, 1, "Reo改名"));
@@ -1955,6 +1962,8 @@ namespace DpCostSw
                 && 取Reo文本(ws, 3, 3) == "alpha-2");
             Cell 新行格 = ws.GetCell(2, 0);
             真("Reo 插入行新行可编辑", 新行格 == null || !新行格.IsReadOnly);
+            WorksheetRangeStyle 新行字 = ws.GetCellStyles(2, 1);
+            真("Reo 插入行沿用相邻字体", 新行字.FontName == "宋体" && Math.Abs(新行字.FontSize - 9.5f) < 0.01f && !新行字.Bold);
             点按钮(根, "UndoButton");
             刷新Reo调度(根);
             真("Reo 撤销插入行", ws.RowCount == 3 && 窗.测试结构镜像.Count == 0
@@ -2581,6 +2590,21 @@ namespace DpCostSw
                     普.l水平对齐.Add(new List<int>(new int[] { 1, 1, 1, 1 }));
                     普.l垂直对齐.Add(new List<int>(new int[] { 1, 1, 1, 1 }));
                 }
+                普.l字体.Add(new List<Dp表格字体>(new Dp表格字体[] {
+                    new Dp表格字体 { s字体名 = "黑体", n字号pt = 12, b粗体 = true },
+                    new Dp表格字体 { s字体名 = "黑体", n字号pt = 12, b粗体 = true },
+                    new Dp表格字体 { s字体名 = "黑体", n字号pt = 12, b粗体 = true },
+                    new Dp表格字体 { s字体名 = "黑体", n字号pt = 12, b粗体 = true } }));
+                普.l字体.Add(new List<Dp表格字体>(new Dp表格字体[] {
+                    new Dp表格字体 { s字体名 = "宋体", n字号pt = 9.5 },
+                    new Dp表格字体 { s字体名 = "宋体", n字号pt = 9.5 },
+                    new Dp表格字体 { s字体名 = "宋体", n字号pt = 9.5 },
+                    new Dp表格字体 { s字体名 = "宋体", n字号pt = 9.5 } }));
+                普.l字体.Add(new List<Dp表格字体>(new Dp表格字体[] {
+                    new Dp表格字体 { s字体名 = "宋体", n字号pt = 9.5 },
+                    new Dp表格字体 { s字体名 = "宋体", n字号pt = 9.5 },
+                    new Dp表格字体 { s字体名 = "宋体", n字号pt = 9.5 },
+                    new Dp表格字体 { s字体名 = "Arial", n字号pt = 8, b斜体 = true, b下划线 = true } }));
                 for (int i = 0; i < 3; i++) { 普.l行高mm.Add(6); 普.l锁定行高.Add(false); }
                 double[] a宽 = new double[] { 10, 30, 20, 40 };
                 for (int i = 0; i < a宽.Length; i++) { 普.l列宽mm.Add(a宽[i]); 普.l锁定列宽.Add(false); }
@@ -2601,6 +2625,10 @@ namespace DpCostSw
                 {
                     明.l水平对齐.Add(new List<int>(new int[] { 1, 1, 1 }));
                     明.l垂直对齐.Add(new List<int>(new int[] { 1, 1, 1 }));
+                    明.l字体.Add(new List<Dp表格字体>(new Dp表格字体[] {
+                        new Dp表格字体 { s字体名 = "仿宋", n字号pt = 10 },
+                        new Dp表格字体 { s字体名 = "仿宋", n字号pt = 10 },
+                        new Dp表格字体 { s字体名 = "仿宋", n字号pt = 10 } }));
                 }
                 for (int i = 0; i < 3; i++) { 明.l行高mm.Add(6); 明.l锁定行高.Add(false); }
                 for (int i = 0; i < 3; i++) { 明.l列宽mm.Add(20); 明.l锁定列宽.Add(false); }
@@ -2668,9 +2696,17 @@ namespace DpCostSw
                 表.确保对齐数组();
                 int i源 = Math.Min(i参考行, 表.行数 - 1);
                 List<int> 新水 = new List<int>(); List<int> 新垂 = new List<int>();
-                for (int c = 0; c < 表.列数; c++) { 新水.Add(i源 >= 0 ? 表.取水平对齐(i源, c) : 0); 新垂.Add(i源 >= 0 ? 表.取垂直对齐(i源, c) : 1); }
+                List<Dp表格字体> 新字 = new List<Dp表格字体>();
+                for (int c = 0; c < 表.列数; c++)
+                {
+                    新水.Add(i源 >= 0 ? 表.取水平对齐(i源, c) : 0);
+                    新垂.Add(i源 >= 0 ? 表.取垂直对齐(i源, c) : 1);
+                    Dp表格字体 f = i源 >= 0 ? 表.取字体(i源, c) : null;
+                    新字.Add(f == null ? null : f.克隆());
+                }
                 表.l文本.Insert(位置, 新行); 表.l可编辑.Insert(位置, 新编);
                 表.l水平对齐.Insert(位置, 新水); 表.l垂直对齐.Insert(位置, 新垂);
+                表.l字体.Insert(位置, 新字);
                 表.l行高mm.Insert(位置, 表.l行高mm.Count > 0 ? 表.l行高mm[0] : 6);
                 表.l锁定行高.Insert(位置, false);
                 DpTableCore.插入行后调整合并(表.l合并, 位置);
@@ -2692,8 +2728,10 @@ namespace DpCostSw
                 {
                     int 水 = i源列 >= 0 ? 表.取水平对齐(rr, i源列) : 0;
                     int 垂 = i源列 >= 0 ? 表.取垂直对齐(rr, i源列) : 1;
+                    Dp表格字体 f = i源列 >= 0 ? 表.取字体(rr, i源列) : null;
                     表.l文本[rr].Insert(位置, ""); 表.l可编辑[rr].Insert(位置, rr > 0);
                     表.l水平对齐[rr].Insert(位置, 水); 表.l垂直对齐[rr].Insert(位置, 垂);
+                    表.l字体[rr].Insert(位置, f == null ? null : f.克隆());
                 }
                 表.l列宽mm.Insert(位置, 20); 表.l锁定列宽.Insert(位置, false);
                 DpTableCore.插入列后调整合并(表.l合并, 位置);
@@ -2711,7 +2749,7 @@ namespace DpCostSw
                 if (表.行数 <= 1) { r.s错误 = "表格至少保留 1 行"; return r; }
                 if (i行 < 0 || i行 >= 表.行数) { r.s错误 = "行号越界"; return r; }
                 表.确保对齐数组();
-                表.l文本.RemoveAt(i行); 表.l可编辑.RemoveAt(i行); 表.l水平对齐.RemoveAt(i行); 表.l垂直对齐.RemoveAt(i行);
+                表.l文本.RemoveAt(i行); 表.l可编辑.RemoveAt(i行); 表.l水平对齐.RemoveAt(i行); 表.l垂直对齐.RemoveAt(i行); 表.l字体.RemoveAt(i行);
                 if (i行 < 表.l行高mm.Count) 表.l行高mm.RemoveAt(i行);
                 if (i行 < 表.l锁定行高.Count) 表.l锁定行高.RemoveAt(i行);
                 DpTableCore.删除行后调整合并(表.l合并, i行, 1);
@@ -2735,6 +2773,7 @@ namespace DpCostSw
                     if (i列 < 表.l可编辑[rr].Count) 表.l可编辑[rr].RemoveAt(i列);
                     if (i列 < 表.l水平对齐[rr].Count) 表.l水平对齐[rr].RemoveAt(i列);
                     if (i列 < 表.l垂直对齐[rr].Count) 表.l垂直对齐[rr].RemoveAt(i列);
+                    if (i列 < 表.l字体[rr].Count) 表.l字体[rr].RemoveAt(i列);
                 }
                 if (i列 < 表.l列宽mm.Count) 表.l列宽mm.RemoveAt(i列);
                 if (i列 < 表.l锁定列宽.Count) 表.l锁定列宽.RemoveAt(i列);
