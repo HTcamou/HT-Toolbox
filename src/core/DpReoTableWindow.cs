@@ -671,7 +671,7 @@ namespace DpCostSw
                         try { ws.MergeRange(区.i起始行, 区.i起始列, 区.i结束行 - 区.i起始行 + 1, 区.i结束列 - 区.i起始列 + 1); } catch { }
                     }
                 }
-                if (b表可编辑) ws.DisableSettings(WorksheetSettings.Edit_Readonly);
+                if (b表可编辑 || 表可整理格式(o原始数据.信息)) ws.DisableSettings(WorksheetSettings.Edit_Readonly);
                 else ws.EnableSettings(WorksheetSettings.Edit_Readonly);
                 try
                 {
@@ -739,7 +739,7 @@ namespace DpCostSw
             UndoButton.IsEnabled = b编 && i撤销数 > 0;
             RedoButton.IsEnabled = b编 && i重做数 > 0;
             SetFormatInputsEnabled(o原始数据 != null && 表可整理格式(o原始数据.信息));
-            ApplyButton.IsEnabled = b有 && (b编 || (o待应用格式 != null && 表可整理格式(o原始数据.信息)));
+            ApplyButton.IsEnabled = b有 && (b编 || (表可整理格式(o原始数据 != null ? o原始数据.信息 : null) && 有待应用修改()));
         }
 
         void SetFormatInputsEnabled(bool b可用)
@@ -775,6 +775,8 @@ namespace DpCostSw
             if (b加载中 || b初始化中) return;
             if (!b表可编辑)
             {
+                bool b仅尺寸动作 = e.Action is SetRowsHeightAction || e.Action is SetColumnsWidthAction;
+                if (b仅尺寸动作 && o原始数据 != null && 表可整理格式(o原始数据.信息)) return;
                 BeforeActionPerformEventArgs 取消参数 = e as BeforeActionPerformEventArgs;
                 if (取消参数 != null) 取消参数.IsCancelled = true;
                 设页脚("当前表格为只读（自动生成），不能修改单元格。", true);
@@ -844,6 +846,16 @@ namespace DpCostSw
             ws.RowsDeleted += delegate(object s, RowsDeletedEventArgs e) { 记录结构变化(false, true, e.Row, e.Count); };
             ws.ColumnsInserted += delegate(object s, ColumnsInsertedEventArgs e) { 记录结构变化(true, false, e.Index, e.Count); };
             ws.ColumnsDeleted += delegate(object s, ColumnsDeletedEventArgs e) { 记录结构变化(true, true, e.Index, e.Count); };
+            ws.RowsHeightChanged += delegate(object s, RowsHeightChangedEventArgs e)
+            {
+                if (b加载中 || b初始化中) return;
+                try { 更新状态提示(); } catch { }
+            };
+            ws.ColumnsWidthChanged += delegate(object s, ColumnsWidthChangedEventArgs e)
+            {
+                if (b加载中 || b初始化中) return;
+                try { 更新状态提示(); } catch { }
+            };
             ws.CellMouseDown += delegate(object s, CellMouseEventArgs e)
             {
                 if (b执行中 || b初始化中 || o原始数据 == null) return;
@@ -1076,6 +1088,126 @@ namespace DpCostSw
             return true;
         }
 
+        // 将当前结构操作回放到原表索引上：结果项为原始行/列号，-1 表示新插入的行/列。
+        static List<int> 构造原始映射(List<Dp表格插入操作> l操作, bool b列, int i原始数量, int i当前数量)
+        {
+            List<int> l = new List<int>();
+            for (int i = 0; i < i原始数量; i++) l.Add(i);
+            if (l操作 != null)
+            {
+                for (int i = 0; i < l操作.Count; i++)
+                {
+                    Dp表格插入操作 op = l操作[i];
+                    if (op == null || op.b列 != b列) continue;
+                    int i位置 = op.i插入前索引;
+                    if (i位置 < 0) i位置 = 0;
+                    if (i位置 > l.Count) i位置 = l.Count;
+                    if (op.b删除) { if (i位置 < l.Count) l.RemoveAt(i位置); }
+                    else l.Insert(i位置, -1);
+                }
+            }
+            while (l.Count < i当前数量) l.Add(-1);
+            while (l.Count > i当前数量) l.RemoveAt(l.Count - 1);
+            return l;
+        }
+
+        // 逐行逐列比对预览区实际尺寸与基准尺寸：只有被手动拖拽过或结构变化新增的行列才标为待写回；
+        // 未被拖动过的原始行列保持原表精确毫米值，避免像素取整误差反复写回导致尺寸漂移。
+        Dp表格尺寸调整 计算尺寸调整(Worksheet ws)
+        {
+            Dp表格尺寸调整 o = new Dp表格尺寸调整();
+            if (ws == null || o原始数据 == null) return o;
+            int i行 = ws.RowCount, i列 = ws.ColumnCount;
+            List<int> l行映射 = 构造原始映射(l结构镜像, false, o原始数据.行数, i行);
+            List<int> l列映射 = 构造原始映射(l结构镜像, true, o原始数据.列数, i列);
+            double n默认高 = 平均有效尺寸(o原始数据.l行高mm, 6);
+            double n默认宽 = 平均有效尺寸(o原始数据.l列宽mm, 20);
+            for (int r = 0; r < i行; r++)
+            {
+                double n当前px = 0;
+                try { n当前px = ws.GetRowHeight(r); } catch { }
+                double n毫米 = Math.Round(n当前px / 毫米到像素, 2);
+                int i源 = r < l行映射.Count ? l行映射[r] : -1;
+                bool b改;
+                if (o待应用格式 != null && o待应用格式.b设置行高)
+                {
+                    double n期px = 毫米转像素高(o待应用格式.n行高mm);
+                    b改 = Math.Abs(n当前px - n期px) > 0.01;
+                    if (!b改) n毫米 = o待应用格式.n行高mm;
+                }
+                else if (i源 < 0 || i源 >= o原始数据.行数)
+                {
+                    b改 = true;
+                    // 新插入行若沿用相邻行高度，按相邻行原始毫米值写回，避免 6mm→23px→6.09mm 的取整漂移。
+                    int i邻源 = -1;
+                    for (int k = r - 1; k >= 0; k--)
+                        if (k < l行映射.Count && l行映射[k] >= 0 && l行映射[k] < o原始数据.行数) { i邻源 = l行映射[k]; break; }
+                    if (i邻源 < 0)
+                        for (int k = r + 1; k < i行; k++)
+                            if (k < l行映射.Count && l行映射[k] >= 0 && l行映射[k] < o原始数据.行数) { i邻源 = l行映射[k]; break; }
+                    if (i邻源 >= 0)
+                    {
+                        double n邻高 = 取有效尺寸(o原始数据.l行高mm, i邻源, n默认高);
+                        if (Math.Abs(n当前px - 毫米转像素高(n邻高)) <= 0.01) n毫米 = n邻高;
+                    }
+                }
+                else
+                {
+                    double n原高 = 取有效尺寸(o原始数据.l行高mm, i源, n默认高);
+                    double n期px = 毫米转像素高(n原高);
+                    b改 = Math.Abs(n当前px - n期px) > 0.01;
+                    if (!b改) n毫米 = n原高;
+                }
+                o.l行高mm.Add(n毫米);
+                o.l改行高.Add(b改);
+            }
+            for (int c = 0; c < i列; c++)
+            {
+                double n当前px = 0;
+                try { n当前px = ws.GetColumnWidth(c); } catch { }
+                double n毫米 = Math.Round(n当前px / 毫米到像素, 2);
+                int i源 = c < l列映射.Count ? l列映射[c] : -1;
+                bool b改;
+                double? n格式宽 = null;
+                if (o待应用格式 != null)
+                {
+                    if (o待应用格式.b设置列宽) n格式宽 = o待应用格式.n列宽mm;
+                    if (c == i列 - 1 && o待应用格式.b设置末列宽) n格式宽 = o待应用格式.n末列宽mm;
+                }
+                if (n格式宽.HasValue)
+                {
+                    double n期px = 毫米转像素宽(n格式宽.Value);
+                    b改 = Math.Abs(n当前px - n期px) > 0.01;
+                    if (!b改) n毫米 = n格式宽.Value;
+                }
+                else if (i源 < 0 || i源 >= o原始数据.列数)
+                {
+                    b改 = true;
+                    int i邻源 = -1;
+                    for (int k = c - 1; k >= 0; k--)
+                        if (k < l列映射.Count && l列映射[k] >= 0 && l列映射[k] < o原始数据.列数) { i邻源 = l列映射[k]; break; }
+                    if (i邻源 < 0)
+                        for (int k = c + 1; k < i列; k++)
+                            if (k < l列映射.Count && l列映射[k] >= 0 && l列映射[k] < o原始数据.列数) { i邻源 = l列映射[k]; break; }
+                    if (i邻源 >= 0)
+                    {
+                        double n邻宽 = 取有效尺寸(o原始数据.l列宽mm, i邻源, n默认宽);
+                        if (Math.Abs(n当前px - 毫米转像素宽(n邻宽)) <= 0.01) n毫米 = n邻宽;
+                    }
+                }
+                else
+                {
+                    double n原宽 = 取有效尺寸(o原始数据.l列宽mm, i源, n默认宽);
+                    double n期px = 毫米转像素宽(n原宽);
+                    b改 = Math.Abs(n当前px - n期px) > 0.01;
+                    if (!b改) n毫米 = n原宽;
+                }
+                o.l列宽mm.Add(n毫米);
+                o.l改列宽.Add(b改);
+            }
+            return o;
+        }
+
         bool 有待应用修改()
         {
             if (o原始数据 == null) return false;
@@ -1084,6 +1216,8 @@ namespace DpCostSw
             Worksheet ws = 当前WS();
             if (ws == null) return false;
             if (ws.RowCount != o原始数据.行数 || ws.ColumnCount != o原始数据.列数) return true;
+            Dp表格尺寸调整 o尺寸 = 计算尺寸调整(ws);
+            if (o尺寸.有修改) return true;
             if (!合并集合相同(读取工作表合并(ws), o原始数据.l合并)) return true;
             for (int r = 0; r < o原始数据.行数; r++)
             {
@@ -1111,8 +1245,9 @@ namespace DpCostSw
                 return;
             }
             string s = ws.RowCount + " 行 × " + ws.ColumnCount + " 列";
+            bool b可整理格式 = 表可整理格式(o原始数据.信息);
             if (!b表可编辑) s += " · 只读（自动生成）";
-            else if (有待应用修改())
+            if ((b表可编辑 || b可整理格式) && 有待应用修改())
             {
                 List<string> l = new List<string>();
                 if (o待应用格式 != null) l.Add("待整理格式");
@@ -1139,15 +1274,17 @@ namespace DpCostSw
                         }
                 }
                 if (n文本 > 0) l.Add(n文本 + " 格文本");
+                Dp表格尺寸调整 o尺寸 = 计算尺寸调整(ws);
+                if (o尺寸.改行高数量 > 0) l.Add("行高 " + o尺寸.改行高数量 + " 行");
+                if (o尺寸.改列宽数量 > 0) l.Add("列宽 " + o尺寸.改列宽数量 + " 列");
                 if (l.Count == 0) l.Add("待应用");
                 s += " · 待应用（" + string.Join("、", l.ToArray()) + "）";
             }
-            else s += " · 未修改";
+            else if (b表可编辑) s += " · 未修改";
             GridHintText.Text = s;
             GridHintText.ToolTip = s;
             更新尺寸提示();
-            if (o待应用格式 != null) ApplyButton.IsEnabled = b表可编辑 || 表可整理格式(o原始数据.信息);
-            else ApplyButton.IsEnabled = b表可编辑;
+            ApplyButton.IsEnabled = b表可编辑 || (b可整理格式 && 有待应用修改());
         }
 
         // ===== 工具栏操作 =====
@@ -1583,7 +1720,7 @@ namespace DpCostSw
             return o;
         }
 
-        void 应用格式对齐预览()
+        void 应用格式对齐预览(Dp表格格式选项 旧格式)
         {
             Worksheet ws = 当前WS();
             if (ws == null || o待应用格式 == null) return;
@@ -1604,37 +1741,56 @@ namespace DpCostSw
                     catch { }
                 }
             }
-            // 行列尺寸按 SolidWorks 原表尺寸为基准预览，再叠加本次格式选项，
-            // 让预览中的列宽/行高比例与「应用」后 SW 表格实际尺寸尽量一致。
-            bool b行同源 = o原始数据 != null && o原始数据.行数 == ws.RowCount;
-            bool b列同源 = o原始数据 != null && o原始数据.列数 == ws.ColumnCount;
+            // 行列尺寸预览：本次格式选了行高/列宽就用格式值；没选的维度保留当前预览（含用户拖拽）；
+            // 若上一次「一键整理格式」曾改过该维度而本次不再改，则把未手动拖拽过的行列恢复到原表尺寸。
+            int i行 = ws.RowCount, i列 = ws.ColumnCount;
+            List<int> l行映射 = o原始数据 == null ? new List<int>() : 构造原始映射(l结构镜像, false, o原始数据.行数, i行);
+            List<int> l列映射 = o原始数据 == null ? new List<int>() : 构造原始映射(l结构镜像, true, o原始数据.列数, i列);
             double n默认宽 = o原始数据 != null ? 平均有效尺寸(o原始数据.l列宽mm, 20) : 20;
             double n默认高 = o原始数据 != null ? 平均有效尺寸(o原始数据.l行高mm, 6) : 6;
-            if (b行同源)
+            bool b旧设行高 = 旧格式 != null && 旧格式.b设置行高;
+            for (int r = 0; r < i行; r++)
             {
-                for (int r = 0; r < ws.RowCount; r++)
+                if (o待应用格式.b设置行高)
                 {
-                    double n高 = 取有效尺寸(o原始数据.l行高mm, r, n默认高);
-                    if (o待应用格式.b设置行高) n高 = o待应用格式.n行高mm;
-                    try { ws.SetRowsHeight(r, 1, 毫米转像素高(n高)); } catch { }
+                    try { ws.SetRowsHeight(r, 1, 毫米转像素高(o待应用格式.n行高mm)); } catch { }
+                    continue;
+                }
+                if (!b旧设行高) continue;
+                double n当前 = 0;
+                try { n当前 = ws.GetRowHeight(r); } catch { }
+                double n旧px = 毫米转像素高(旧格式.n行高mm);
+                if (Math.Abs(n当前 - n旧px) > 0.01) continue; // 用户在旧格式预览后又手动拖过这一行
+                int i源 = r < l行映射.Count ? l行映射[r] : -1;
+                if (o原始数据 != null && i源 >= 0 && i源 < o原始数据.行数)
+                {
+                    double n原高 = 取有效尺寸(o原始数据.l行高mm, i源, n默认高);
+                    try { ws.SetRowsHeight(r, 1, 毫米转像素高(n原高)); } catch { }
                 }
             }
-            else if (o待应用格式.b设置行高)
+            for (int c = 0; c < i列; c++)
             {
-                ushort n高px = 毫米转像素高(o待应用格式.n行高mm);
-                for (int r = 0; r < ws.RowCount; r++)
+                double? n新宽 = null;
+                if (o待应用格式.b设置列宽) n新宽 = o待应用格式.n列宽mm;
+                if (c == i列 - 1 && o待应用格式.b设置末列宽) n新宽 = o待应用格式.n末列宽mm;
+                if (n新宽.HasValue)
                 {
-                    try { ws.SetRowsHeight(r, 1, n高px); } catch { }
+                    try { ws.SetColumnsWidth(c, 1, 毫米转像素宽(n新宽.Value)); } catch { }
+                    continue;
                 }
-            }
-            if (b列同源 || o待应用格式.b设置列宽 || o待应用格式.b设置末列宽)
-            {
-                for (int c = 0; c < ws.ColumnCount; c++)
+                if (旧格式 == null) continue;
+                double? n旧宽 = null;
+                if (旧格式.b设置列宽) n旧宽 = 旧格式.n列宽mm;
+                if (c == i列 - 1 && 旧格式.b设置末列宽) n旧宽 = 旧格式.n末列宽mm;
+                if (!n旧宽.HasValue) continue;
+                double n当前 = 0;
+                try { n当前 = ws.GetColumnWidth(c); } catch { }
+                if (Math.Abs(n当前 - 毫米转像素宽(n旧宽.Value)) > 0.01) continue; // 用户在旧格式预览后又手动拖过这一列
+                int i源 = c < l列映射.Count ? l列映射[c] : -1;
+                if (o原始数据 != null && i源 >= 0 && i源 < o原始数据.列数)
                 {
-                    double n宽 = b列同源 ? 取有效尺寸(o原始数据.l列宽mm, c, n默认宽) : (ws.GetColumnWidth(c) / 毫米到像素);
-                    if (o待应用格式.b设置列宽) n宽 = o待应用格式.n列宽mm;
-                    if (c == ws.ColumnCount - 1 && o待应用格式.b设置末列宽) n宽 = o待应用格式.n末列宽mm;
-                    try { ws.SetColumnsWidth(c, 1, 毫米转像素宽(n宽)); } catch { }
+                    double n原宽 = 取有效尺寸(o原始数据.l列宽mm, i源, n默认宽);
+                    try { ws.SetColumnsWidth(c, 1, 毫米转像素宽(n原宽)); } catch { }
                 }
             }
             更新显示比例();
@@ -1656,10 +1812,11 @@ namespace DpCostSw
                 设页脚(string.IsNullOrEmpty(s错误) ? "格式参数无效。" : s错误, true);
                 return;
             }
+            Dp表格格式选项 旧格式 = o待应用格式;
             o待应用格式 = 选项;
             string s摘 = DpTableCore.格式摘要(选项);
             FormatSummaryText.Text = "待应用：" + s摘;
-            应用格式对齐预览();
+            应用格式对齐预览(旧格式);
             更新操作按钮();
             更新状态提示();
             设页脚("格式整理已加入待应用：" + s摘 + "；点击「应用到表格」后与其他修改一次性写回，不自动保存。", false);
@@ -1688,10 +1845,18 @@ namespace DpCostSw
                 设页脚("没有需要应用的修改。", false);
                 return;
             }
-            if (!b表可编辑 && (o待应用格式 == null || !表可整理格式(o原始数据.信息)))
+            bool b可整理格式 = 表可整理格式(o原始数据.信息);
+            Dp表格尺寸调整 尺寸调整 = 计算尺寸调整(ws);
+            bool b有尺寸调整 = 尺寸调整 != null && 尺寸调整.有修改;
+            if (!b表可编辑)
             {
-                设页脚("当前表格为只读（自动生成），仅支持「一键整理格式」后应用。", true);
-                return;
+                bool b允许格式 = b可整理格式 && o待应用格式 != null;
+                bool b允许尺寸 = b可整理格式 && b有尺寸调整;
+                if (!b允许格式 && !b允许尺寸)
+                {
+                    设页脚("当前表格为只读（自动生成），仅支持调整行列尺寸和「一键整理格式」后应用。", true);
+                    return;
+                }
             }
             int i索引 = o原始数据.信息.i索引;
             Dp表格数据 最终 = b表可编辑 ? 读取当前表格数据(ws) : DpTableCore.克隆(o原始数据);
@@ -1774,6 +1939,12 @@ namespace DpCostSw
                     Dp表格写回结果 格 = o宿主.整理格式(i索引, o待应用格式);
                     if (格 == null || !格.b成功) throw new Exception(格 == null ? "整理格式宿主没有返回结果。" : 格.s错误);
                     l摘要.Add("格式：" + DpTableCore.格式摘要(o待应用格式));
+                }
+                if (b有尺寸调整)
+                {
+                    Dp表格写回结果 尺 = o宿主.设置行列尺寸(i索引, 尺寸调整);
+                    if (尺 == null || !尺.b成功) throw new Exception(尺 == null ? "调整行列尺寸宿主没有返回结果。" : 尺.s错误);
+                    if (尺.i修改数 > 0) l摘要.Add("行列尺寸：" + 尺寸调整.摘要());
                 }
                 string s摘要 = "已应用：" + (l摘要.Count > 0 ? string.Join("、", l摘要.ToArray()) : "无变化")
                     + "；不自动保存，请在 SolidWorks 中手动保存图纸。";

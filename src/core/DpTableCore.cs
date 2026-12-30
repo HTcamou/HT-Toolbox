@@ -220,6 +220,60 @@ namespace DpCostSw
         public bool b垂直居中 = true;
     }
 
+    // 预览中直接拖拽调整后的逐行行高 / 逐列列宽（与格式整理分开：只有被拖动或表格结构变化产生的行列才标记为 true）。
+    public class Dp表格尺寸调整
+    {
+        public List<double> l行高mm = new List<double>();
+        public List<double> l列宽mm = new List<double>();
+        public List<bool> l改行高 = new List<bool>();
+        public List<bool> l改列宽 = new List<bool>();
+
+        public int 改行高数量
+        {
+            get
+            {
+                int n = 0;
+                if (l改行高 != null)
+                    for (int i = 0; i < l改行高.Count; i++) if (l改行高[i]) n++;
+                return n;
+            }
+        }
+
+        public int 改列宽数量
+        {
+            get
+            {
+                int n = 0;
+                if (l改列宽 != null)
+                    for (int i = 0; i < l改列宽.Count; i++) if (l改列宽[i]) n++;
+                return n;
+            }
+        }
+
+        public bool 有修改
+        {
+            get { return 改行高数量 > 0 || 改列宽数量 > 0; }
+        }
+
+        public string 摘要()
+        {
+            List<string> l = new List<string>();
+            if (改行高数量 > 0) l.Add("行高 " + 改行高数量 + " 行");
+            if (改列宽数量 > 0) l.Add("列宽 " + 改列宽数量 + " 列");
+            return string.Join("、", l.ToArray());
+        }
+
+        public Dp表格尺寸调整 克隆()
+        {
+            Dp表格尺寸调整 o = new Dp表格尺寸调整();
+            o.l行高mm = l行高mm == null ? new List<double>() : new List<double>(l行高mm);
+            o.l列宽mm = l列宽mm == null ? new List<double>() : new List<double>(l列宽mm);
+            o.l改行高 = l改行高 == null ? new List<bool>() : new List<bool>(l改行高);
+            o.l改列宽 = l改列宽 == null ? new List<bool>() : new List<bool>(l改列宽);
+            return o;
+        }
+    }
+
     public class Dp表格写回结果
     {
         public bool b成功;
@@ -236,6 +290,7 @@ namespace DpCostSw
         Dp表格写回结果 写回修改(int i索引, IList<Dp表格单元格修改> l修改);
         Dp表格写回结果 写回整表文本(int i索引, Dp表格数据 目标);
         Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项);
+        Dp表格写回结果 设置行列尺寸(int i索引, Dp表格尺寸调整 调整);
         Dp表格写回结果 插入行(int i索引, int i参考行, bool b之后);
         Dp表格写回结果 插入列(int i索引, int i参考列, bool b之后);
         Dp表格写回结果 删除行(int i索引, int i行);

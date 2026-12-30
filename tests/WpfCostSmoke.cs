@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -2021,6 +2021,52 @@ namespace DpCostSw
             真("Reo 应用删除行", 宿主.i删除行次数 == 1 && 宿主.l表[0].行数 == 3
                 && 取文本(根, "FooterStatusText").Contains("删除 1 行"));
 
+            // 直接拖动列宽/行高：预览尺寸变化也要待应用并写回 SolidWorks
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            int i尺寸前 = 宿主.i行列尺寸次数;
+            控件.DoAction(ws, new SetColumnsWidthAction(0, 1, 150));
+            控件.DoAction(ws, new SetRowsHeightAction(1, 1, 40));
+            刷新Reo调度(根);
+            真("Reo 拖拽列宽行高后待应用", 取文本(根, "GridHintText").Contains("行高 1 行")
+                && 取文本(根, "GridHintText").Contains("列宽 1 列") && 应用钮.IsEnabled);
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            真("Reo 拖拽列宽行高写回宿主", 宿主.i行列尺寸次数 == i尺寸前 + 1
+                && 宿主.o最后行列尺寸 != null && 宿主.o最后行列尺寸.改行高数量 == 1
+                && 宿主.o最后行列尺寸.改列宽数量 == 1
+                && 宿主.o最后行列尺寸.l改行高[1] && !宿主.o最后行列尺寸.l改行高[0]
+                && 宿主.o最后行列尺寸.l改列宽[0] && !宿主.o最后行列尺寸.l改列宽[1]
+                && !宿主.o最后行列尺寸.l改列宽[2] && !宿主.o最后行列尺寸.l改列宽[3]);
+            真("Reo 拖拽只改被拖的列宽行高", Math.Abs(宿主.l表[0].l列宽mm[0] - 150.0 / (96.0 / 25.4)) < 0.02
+                && Math.Abs(宿主.l表[0].l列宽mm[1] - 30) < 1e-9 && Math.Abs(宿主.l表[0].l列宽mm[2] - 20) < 1e-9
+                && Math.Abs(宿主.l表[0].l列宽mm[3] - 40) < 1e-9
+                && Math.Abs(宿主.l表[0].l行高mm[1] - 40.0 / (96.0 / 25.4)) < 0.02
+                && Math.Abs(宿主.l表[0].l行高mm[0] - 6) < 1e-9);
+            真("Reo 拖拽写回摘要", 取文本(根, "FooterStatusText").Contains("已应用：")
+                && 取文本(根, "FooterStatusText").Contains("行列尺寸：行高 1 行、列宽 1 列"));
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            真("Reo 拖拽应用后预览尺寸一致", Math.Abs(ws.GetColumnWidth(0) - 150) <= 1
+                && Math.Abs(ws.GetRowHeight(1) - 40) <= 1 && Math.Abs(ws.GetRowHeight(0) - 23) <= 1);
+
+            // 一键整理格式不改行高列宽时不应覆盖手动拖拽的尺寸
+            ((TextBox)根.FindName("RowHeightBox")).Text = "";
+            ((TextBox)根.FindName("ColWidthBox")).Text = "";
+            ((TextBox)根.FindName("LastColWidthBox")).Text = "";
+            ((CheckBox)根.FindName("LockRowCheck")).IsChecked = false;
+            ((CheckBox)根.FindName("LockColCheck")).IsChecked = false;
+            ((CheckBox)根.FindName("CenterHCheck")).IsChecked = true;
+            ((CheckBox)根.FindName("CenterVCheck")).IsChecked = true;
+            点按钮(根, "FormatButton");
+            刷新Reo调度(根);
+            真("Reo 格式整理保留手动列宽行高", Math.Abs(ws.GetColumnWidth(0) - 150) <= 1
+                && Math.Abs(ws.GetRowHeight(1) - 40) <= 1);
+            真("Reo 格式整理不把拖拽尺寸误列为待写回", !取文本(根, "GridHintText").Contains("行高 1 行")
+                && !取文本(根, "GridHintText").Contains("列宽 1 列"));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+
             // 材料明细表：只读，不能编辑，但可整理格式
             ComboBox 表选择 = 根.FindName("TableCombo") as ComboBox;
             表选择.SelectedIndex = 1;
@@ -2057,6 +2103,24 @@ namespace DpCostSw
             真("Reo BOM应用摘要", 取文本(根, "FooterStatusText").Contains("已应用：")
                 && 取文本(根, "FooterStatusText").Contains("列宽 18 mm"));
             真("Reo 应用后原表尺寸提示刷新", 取文本(根, "TableSizeHintText").Contains("54 × 18"));
+
+            // 只读材料明细表也支持直接拖动列宽，只写回尺寸
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            int i明细尺寸前 = 宿主.i行列尺寸次数;
+            控件.DoAction(ws, new SetColumnsWidthAction(1, 1, 150));
+            刷新Reo调度(根);
+            真("Reo BOM拖拽列宽后待应用", 取文本(根, "GridHintText").Contains("列宽 1 列") && 应用钮.IsEnabled);
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            真("Reo BOM拖拽列宽写回宿主", 宿主.i行列尺寸次数 == i明细尺寸前 + 1
+                && 宿主.o最后行列尺寸 != null && 宿主.o最后行列尺寸.改列宽数量 == 1
+                && 宿主.o最后行列尺寸.l改列宽[1] && !宿主.o最后行列尺寸.l改列宽[0]
+                && Math.Abs(宿主.l表[1].l列宽mm[1] - 150.0 / (96.0 / 25.4)) < 0.02
+                && Math.Abs(宿主.l表[1].l列宽mm[0] - 18) < 1e-9
+                && Math.Abs(宿主.l表[1].l列宽mm[2] - 18) < 1e-9);
+            真("Reo BOM拖拽列宽摘要且文本未改", 取文本(根, "FooterStatusText").Contains("行列尺寸：列宽 1 列")
+                && 宿主.l表[1].文本(0, 0) == "序号");
         }
         static int 运行配置改名烟测(string s模式, string s根)
         {
@@ -2567,6 +2631,8 @@ namespace DpCostSw
         {
             public List<Dp表格数据> l表 = new List<Dp表格数据>();
             public int i写回次数 = 0, i整理次数 = 0, i最后格式索引 = -1;
+            public int i行列尺寸次数 = 0;
+            public Dp表格尺寸调整 o最后行列尺寸;
             public int i插入行次数 = 0, i插入列次数 = 0, i删除行次数 = 0, i删除列次数 = 0, i合并次数 = 0, i拆分次数 = 0;
             public IList<Dp表格单元格修改> l最后修改;
             public Dp表格格式选项 o最后格式;
@@ -2857,6 +2923,38 @@ namespace DpCostSw
                 if (拷.b锁定行高) for (int rr = 0; rr < 表.行数; rr++) 表.l锁定行高[rr] = true;
                 r.b成功 = true; r.i修改数 = 1;
                 r.s摘要 = "已整理格式：" + DpTableCore.格式摘要(拷);
+                return r;
+            }
+
+            public Dp表格写回结果 设置行列尺寸(int i索引, Dp表格尺寸调整 调整)
+            {
+                i行列尺寸次数++;
+                o最后行列尺寸 = 调整 == null ? null : 调整.克隆();
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                表.确保对齐数组();
+                int n = 0;
+                if (调整 != null)
+                {
+                    if (调整.l改行高 != null)
+                        for (int rr = 0; rr < 表.行数 && rr < 调整.l改行高.Count; rr++)
+                        {
+                            if (!调整.l改行高[rr] || 调整.l行高mm == null || rr >= 调整.l行高mm.Count) continue;
+                            if (rr < 表.l行高mm.Count) 表.l行高mm[rr] = 调整.l行高mm[rr];
+                            n++;
+                        }
+                    if (调整.l改列宽 != null)
+                        for (int c = 0; c < 表.列数 && c < 调整.l改列宽.Count; c++)
+                        {
+                            if (!调整.l改列宽[c] || 调整.l列宽mm == null || c >= 调整.l列宽mm.Count) continue;
+                            if (c < 表.l列宽mm.Count) 表.l列宽mm[c] = 调整.l列宽mm[c];
+                            n++;
+                        }
+                }
+                r.b成功 = true;
+                r.i修改数 = n;
+                r.s摘要 = "已调整行列尺寸：" + (调整 == null ? "" : 调整.摘要());
                 return r;
             }
         }

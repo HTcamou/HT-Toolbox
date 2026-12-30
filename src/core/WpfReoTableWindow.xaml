@@ -410,7 +410,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
               <TextBlock Text="一键整理格式" FontSize="13" FontWeight="SemiBold" Foreground="#26354A" Margin="0,0,0,4"/>
-              <TextBlock Text="留空表示保持当前尺寸；原表行高/列宽按 SolidWorks 实际毫米尺寸等比例显示。" Style="{StaticResource HintText}"
+              <TextBlock Text="留空表示保持当前尺寸；原表行高/列宽按 SolidWorks 实际毫米尺寸等比例显示，直接拖拽行列边界调整后点击「应用到表格」也会写回 SolidWorks。" Style="{StaticResource HintText}"
                          TextWrapping="Wrap" Margin="0,0,0,6"/>
               <TextBlock x:Name="TableSizeHintText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
 

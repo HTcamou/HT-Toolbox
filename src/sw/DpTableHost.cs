@@ -445,6 +445,147 @@ namespace DpCostSw
             }
         }
 
+        public Dp表格写回结果 设置行列尺寸(int i索引, Dp表格尺寸调整 调整)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            if (i索引 < 0 || i索引 >= l表.Count)
+            {
+                r.s错误 = "找不到指定的表格，请点击「刷新列表」重新读取。";
+                return r;
+            }
+            if (调整 == null || !调整.有修改)
+            {
+                r.b成功 = true;
+                r.i修改数 = 0;
+                r.s摘要 = "没有行列尺寸变化";
+                return r;
+            }
+            ITableAnnotation o表 = l表[i索引];
+            IModelDoc2 o文档 = null;
+            try { o文档 = o应用 == null ? null : o应用.ActiveDoc as IModelDoc2; } catch { }
+            int i行 = 0, i列 = 0;
+            try { i行 = o表.RowCount; } catch { }
+            try { i列 = o表.ColumnCount; } catch { }
+            // 先完成全部校验，避免校验失败时只改了一半。
+            for (int rr = 0; rr < i行; rr++)
+            {
+                bool b改 = 调整.l改行高 != null && rr < 调整.l改行高.Count && 调整.l改行高[rr];
+                if (!b改) continue;
+                if (调整.l行高mm == null || rr >= 调整.l行高mm.Count)
+                {
+                    r.s错误 = "第 " + (rr + 1) + " 行缺少目标行高。";
+                    return r;
+                }
+                double n = 调整.l行高mm[rr];
+                if (double.IsNaN(n) || double.IsInfinity(n) || n < 0.1 || n > 500.0)
+                {
+                    r.s错误 = "第 " + (rr + 1) + " 行行高需在 0.1～500 mm 之间。";
+                    return r;
+                }
+            }
+            for (int c = 0; c < i列; c++)
+            {
+                bool b改 = 调整.l改列宽 != null && c < 调整.l改列宽.Count && 调整.l改列宽[c];
+                if (!b改) continue;
+                if (调整.l列宽mm == null || c >= 调整.l列宽mm.Count)
+                {
+                    r.s错误 = "第 " + (c + 1) + " 列缺少目标列宽。";
+                    return r;
+                }
+                double n = 调整.l列宽mm[c];
+                if (double.IsNaN(n) || double.IsInfinity(n) || n < 0.1 || n > 2000.0)
+                {
+                    r.s错误 = "第 " + (c + 1) + " 列列宽需在 0.1～2000 mm 之间。";
+                    return r;
+                }
+            }
+            int i动作 = 0;
+            try
+            {
+                for (int rr = 0; rr < i行; rr++)
+                {
+                    bool b改 = 调整.l改行高 != null && rr < 调整.l改行高.Count && 调整.l改行高[rr];
+                    if (!b改) continue;
+                    double n目标 = 调整.l行高mm[rr];
+                    double n当前 = 0;
+                    try { n当前 = o表.GetRowHeight(rr) * 1000.0; } catch { }
+                    if (Math.Abs(n当前 - n目标) <= 0.05) continue;
+                    bool b原锁 = false;
+                    try { b原锁 = o表.GetLockRowHeight(rr); } catch { }
+                    if (b原锁) { try { o表.SetLockRowHeight(rr, false); } catch { } }
+                    string s失败 = "";
+                    try
+                    {
+                        o表.SetRowHeight(rr, n目标 / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange);
+                        double n读高 = 0;
+                        try { n读高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
+                        if (Math.Abs(n读高 - n目标) > 0.05)
+                            s失败 = "设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。";
+                        else i动作++;
+                    }
+                    catch (Exception ex)
+                    {
+                        s失败 = "设置第 " + (rr + 1) + " 行行高失败：" + ex.Message;
+                    }
+                    if (b原锁)
+                    {
+                        bool b恢复 = false;
+                        try { b恢复 = o表.SetLockRowHeight(rr, true); } catch { }
+                        if (!b恢复 && s失败.Length == 0)
+                            s失败 = "第 " + (rr + 1) + " 行行高已调整，但恢复行高锁定失败。";
+                    }
+                    if (s失败.Length > 0) throw new Exception(s失败);
+                }
+                for (int c = 0; c < i列; c++)
+                {
+                    bool b改 = 调整.l改列宽 != null && c < 调整.l改列宽.Count && 调整.l改列宽[c];
+                    if (!b改) continue;
+                    double n目标 = 调整.l列宽mm[c];
+                    double n当前 = 0;
+                    try { n当前 = o表.GetColumnWidth(c) * 1000.0; } catch { }
+                    if (Math.Abs(n当前 - n目标) <= 0.05) continue;
+                    bool b原锁 = false;
+                    try { b原锁 = o表.GetLockColumnWidth(c); } catch { }
+                    if (b原锁) { try { o表.SetLockColumnWidth(c, false); } catch { } }
+                    string s失败 = "";
+                    try
+                    {
+                        o表.SetColumnWidth(c, n目标 / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange);
+                        double n读宽 = 0;
+                        try { n读宽 = o表.GetColumnWidth(c) * 1000.0; } catch { }
+                        if (Math.Abs(n读宽 - n目标) > 0.05)
+                            s失败 = "设置第 " + (c + 1) + " 列列宽未生效（当前 " + n读宽.ToString("0.###") + " mm）。";
+                        else i动作++;
+                    }
+                    catch (Exception ex)
+                    {
+                        s失败 = "设置第 " + (c + 1) + " 列列宽失败：" + ex.Message;
+                    }
+                    if (b原锁)
+                    {
+                        bool b恢复 = false;
+                        try { b恢复 = o表.SetLockColumnWidth(c, true); } catch { }
+                        if (!b恢复 && s失败.Length == 0)
+                            s失败 = "第 " + (c + 1) + " 列列宽已调整，但恢复列宽锁定失败。";
+                    }
+                    if (s失败.Length > 0) throw new Exception(s失败);
+                }
+                try { if (i动作 > 0 && o文档 != null) o文档.ForceRebuild3(false); } catch { }
+                r.b成功 = true;
+                r.i修改数 = i动作;
+                r.s摘要 = "已调整行列尺寸：" + 调整.摘要();
+                DpCostLog.写("表格调整行列尺寸：" + s文档名 + "，表格 " + (i索引 + 1) + "，" + r.s摘要);
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.b成功 = false;
+                r.s错误 = "调整行列尺寸失败：" + ex.Message;
+                DpCostLog.写("表格调整行列尺寸失败：" + r.s错误);
+                return r;
+            }
+        }
+
         public Dp表格写回结果 插入行(int i索引, int i参考行, bool b之后)
         {
             Dp表格写回结果 r = new Dp表格写回结果();
