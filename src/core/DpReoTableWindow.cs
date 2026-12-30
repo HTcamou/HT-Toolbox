@@ -5,6 +5,7 @@ using System.Data;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -2561,6 +2562,10 @@ namespace DpCostSw
         internal void 测试删除选中列() { 删除选中列(); }
         internal int 测试附加高亮数() { Worksheet ws = 当前WS(); return ws == null ? 0 : ws.HighlightRanges.Count; }
         internal string 测试选区剪贴板文本() { return 取选区剪贴板文本(); }
+        internal void 测试复制选区() { 复制选区(); }
+        internal string 测试剪贴板最近错误() { return s剪贴板最近错误; }
+        internal string 测试系统剪贴板文本() { return 读系统剪贴板(); }
+        internal void 测试粘贴剪贴板() { 粘贴剪贴板(); }
         internal int 测试粘贴文本(string s文本, out int i跳) { return 粘贴文本到当前表(s文本, out i跳); }
         internal void 测试刷新网格显示() { 刷新网格显示(当前WS()); }
         internal List<int> 测试取表头选中列() { return 取表头选中列(); }
@@ -3035,22 +3040,135 @@ namespace DpCostSw
             return sb.ToString();
         }
 
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern bool OpenClipboard(IntPtr hWndNewOwner);
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern bool CloseClipboard();
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern bool EmptyClipboard();
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern IntPtr GetClipboardData(uint uFormat);
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr GlobalAlloc(uint uFlags, UIntPtr dwBytes);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr GlobalLock(IntPtr hMem);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GlobalUnlock(IntPtr hMem);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr GlobalFree(IntPtr hMem);
+
+        static string s剪贴板最近错误 = "";
+        static bool 写系统剪贴板Win32(string s文本)
+        {
+            string s = s文本 ?? "";
+            for (int i = 0; i < 15; i++)
+            {
+                if (OpenClipboard(IntPtr.Zero))
+                {
+                    IntPtr h全局 = IntPtr.Zero;
+                    bool b成功 = false;
+                    try
+                    {
+                        if (EmptyClipboard())
+                        {
+                            byte[] a字节 = Encoding.Unicode.GetBytes(s);
+                            int n字节 = a字节.Length + 2;
+                            h全局 = GlobalAlloc(0x0002, (UIntPtr)(uint)n字节);
+                            if (h全局 != IntPtr.Zero)
+                            {
+                                IntPtr p目标 = GlobalLock(h全局);
+                                if (p目标 != IntPtr.Zero)
+                                {
+                                    try
+                                    {
+                                        if (a字节.Length > 0) Marshal.Copy(a字节, 0, p目标, a字节.Length);
+                                        Marshal.WriteInt16(p目标, a字节.Length, 0);
+                                    }
+                                    finally { GlobalUnlock(h全局); }
+                                    if (SetClipboardData(13, h全局) != IntPtr.Zero)
+                                    {
+                                        b成功 = true;
+                                        h全局 = IntPtr.Zero;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception ex) { s剪贴板最近错误 = ex.GetType().Name + ":" + ex.Message; }
+                    finally
+                    {
+                        CloseClipboard();
+                        if (h全局 != IntPtr.Zero) GlobalFree(h全局);
+                    }
+                    if (b成功) { s剪贴板最近错误 = ""; return true; }
+                }
+                try { System.Threading.Thread.Sleep(25); } catch { }
+            }
+            return false;
+        }
+
+        static string 读系统剪贴板Win32()
+        {
+            for (int i = 0; i < 15; i++)
+            {
+                if (OpenClipboard(IntPtr.Zero))
+                {
+                    try
+                    {
+                        IntPtr h = GetClipboardData(13);
+                        if (h == IntPtr.Zero) return "";
+                        IntPtr p = GlobalLock(h);
+                        if (p == IntPtr.Zero) return "";
+                        try { return Marshal.PtrToStringUni(p) ?? ""; }
+                        finally { GlobalUnlock(h); }
+                    }
+                    catch { return ""; }
+                    finally { CloseClipboard(); }
+                }
+                try { System.Threading.Thread.Sleep(25); } catch { }
+            }
+            return "";
+        }
+
         static bool 写系统剪贴板(string s文本)
         {
-            for (int i = 0; i < 6; i++)
+            s剪贴板最近错误 = "";
+            if (写系统剪贴板Win32(s文本)) return true;
+            for (int i = 0; i < 4; i++)
             {
                 try { Clipboard.SetText(s文本 ?? ""); return true; }
-                catch { try { System.Threading.Thread.Sleep(45); } catch { } }
+                catch (Exception ex)
+                {
+                    if (string.IsNullOrEmpty(s剪贴板最近错误)) s剪贴板最近错误 = ex.GetType().Name + ":" + ex.Message;
+                    try { System.Threading.Thread.Sleep(35); } catch { }
+                }
             }
             return false;
         }
 
         static string 读系统剪贴板()
         {
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 4; i++)
+            {
+                try
+                {
+                    if (Clipboard.ContainsText())
+                    {
+                        string s = Clipboard.GetText() ?? "";
+                        if (s.Length > 0) return s;
+                    }
+                    break;
+                }
+                catch { try { System.Threading.Thread.Sleep(35); } catch { } }
+            }
+            string s32 = 读系统剪贴板Win32();
+            if (s32.Length > 0) return s32;
+            for (int i = 0; i < 4; i++)
             {
                 try { return Clipboard.ContainsText() ? (Clipboard.GetText() ?? "") : ""; }
-                catch { try { System.Threading.Thread.Sleep(45); } catch { } }
+                catch { try { System.Threading.Thread.Sleep(35); } catch { } }
             }
             return "";
         }

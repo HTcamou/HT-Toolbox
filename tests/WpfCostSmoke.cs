@@ -2480,7 +2480,12 @@ namespace DpCostSw
             string s复制11 = 取Reo文本(ws, 1, 1), s复制12 = 取Reo文本(ws, 1, 2);
             string s复制21 = 取Reo文本(ws, 2, 1), s复制22 = 取Reo文本(ws, 2, 2);
             ws.SelectRange(1, 1, 2, 2);
-            真("Reo 选区复制文本为 TSV", 窗.测试选区剪贴板文本() == (s复制11 + "\t" + s复制12 + "\r\n" + s复制21 + "\t" + s复制22));
+            string s期望复制 = s复制11 + "\t" + s复制12 + "\r\n" + s复制21 + "\t" + s复制22;
+            真("Reo 选区复制文本为 TSV", 窗.测试选区剪贴板文本() == s期望复制);
+            窗.测试复制选区();
+            真("Reo 复制选区写入系统剪贴板并保持多格选区", 窗.测试系统剪贴板文本() == s期望复制
+                && ws.SelectionRange.Row == 1 && ws.SelectionRange.Col == 1
+                && ws.SelectionRange.Rows == 2 && ws.SelectionRange.Cols == 2);
             ws.SelectRange(1, 0, 1, 1);
             int i粘贴跳过 = 0;
             int i粘贴数 = 窗.测试粘贴文本("A\r\nD", out i粘贴跳过);
