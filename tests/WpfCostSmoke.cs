@@ -2163,6 +2163,26 @@ namespace DpCostSw
             ws = 窗.测试工作表;
             控件 = 窗.测试控件;
 
+            // 列宽变窄导致内容换行：预览行高自动增高（带 SolidWorks 最小行高安全余量），并纳入应用写回
+            控件.DoAction(ws, new SetCellDataAction(1, 3, "这是一个很长的材料名称需要自动换行显示测试"));
+            刷新Reo调度(根);
+            double 换行前高 = ws.GetRowHeight(1);
+            窗.测试设置列宽mm(new int[] { 3 }, 10.0);
+            刷新Reo调度(根);
+            double 换行后高 = ws.GetRowHeight(1);
+            真("Reo 列宽变窄换行自动增高行高", 换行后高 > 换行前高 + 2
+                && 取文本(根, "FooterStatusText").Contains("增高")
+                && 取文本(根, "GridHintText").Contains("行高"));
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            真("Reo 换行增高行高纳入应用写回", 宿主.o最后行列尺寸 != null
+                && 宿主.o最后行列尺寸.l改列宽[3] && 宿主.o最后行列尺寸.l改行高[1]
+                && 宿主.o最后行列尺寸.l行高mm[1] > 换行前高 / (96.0 / 25.4));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+
             // 右键「列宽/行高」批量设置
             窗.测试设置列宽mm(new int[] { 1, 2 }, 25.0);
             刷新Reo调度(根);

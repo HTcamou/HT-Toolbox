@@ -503,9 +503,12 @@ namespace DpCostSw
             // SolidWorks 在列宽变化时会按单元格内容自动重算未锁定行高，导致「预览行高没变、应用后整表变高」。
             // 先记录应用前各行实际行高：未勾选改行高的行以原行高为准，改列宽后再统一校准/恢复，保证与预览一致。
             double[] l原行高 = new double[i行];
+            double[] l最终行高 = new double[i行];
             for (int rr = 0; rr < i行; rr++)
             {
                 try { l原行高[rr] = o表.GetRowHeight(rr) * 1000.0; } catch { l原行高[rr] = 0; }
+                bool b改高 = 调整.l改行高 != null && rr < 调整.l改行高.Count && 调整.l改行高[rr];
+                l最终行高[rr] = b改高 ? 调整.l行高mm[rr] : l原行高[rr];
             }
             try
             {
@@ -548,8 +551,7 @@ namespace DpCostSw
                 {
                     for (int rr = 0; rr < i行; rr++)
                     {
-                        bool b改行 = 调整.l改行高 != null && rr < 调整.l改行高.Count && 调整.l改行高[rr];
-                        double n目标 = b改行 ? 调整.l行高mm[rr] : l原行高[rr];
+                        double n目标 = l最终行高[rr];
                         if (n目标 < 0.1 || n目标 > 500.0) continue;
                         double n当前 = 0;
                         try { n当前 = o表.GetRowHeight(rr) * 1000.0; } catch { }
@@ -564,7 +566,19 @@ namespace DpCostSw
                             double n读高 = 0;
                             try { n读高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
                             if (Math.Abs(n读高 - n目标) > 0.05)
-                                s失败 = "设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。";
+                            {
+                                if (n读高 > n目标 + 0.05)
+                                {
+                                    // SolidWorks 按内容换行保留更大的最小行高，缩小到目标会被其拒绝；
+                                    // 接受 SW 实际行高并把它作为后续轮次目标，应用完成后预览会按实际值刷新。
+                                    l最终行高[rr] = n读高;
+                                    if (i轮 == 0) i动作++;
+                                    DpCostLog.写("表格第 " + (rr + 1) + " 行行高受内容最小高度限制：目标 "
+                                        + n目标.ToString("0.###") + " mm，实际 " + n读高.ToString("0.###") + " mm。");
+                                }
+                                else
+                                    s失败 = "设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。";
+                            }
                             else if (i轮 == 0) i动作++;
                         }
                         catch (Exception ex)

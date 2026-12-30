@@ -52,6 +52,8 @@ namespace DpCostSw
         Worksheet o已挂载WS;
         int i右键行 = -1, i右键列 = -1;
         bool b自适应计算中 = false;
+        bool b正在列宽行高联动 = false;
+        DispatcherTimer o列宽联动计时器;
 
         readonly List<Dp表格信息> l表 = new List<Dp表格信息>();
         Dp表格清单 o清单 = new Dp表格清单();
@@ -229,6 +231,7 @@ namespace DpCostSw
             窗.Closing += delegate(object o发送者, CancelEventArgs e)
             {
                 if (b执行中) e.Cancel = true;
+                try { if (o列宽联动计时器 != null) o列宽联动计时器.Stop(); } catch { }
             };
 
         }
@@ -590,6 +593,7 @@ namespace DpCostSw
             b加载中 = true;
             try
             {
+                try { if (o列宽联动计时器 != null) o列宽联动计时器.Stop(); } catch { }
                 ReoGrid.Reset();
                 if (ReoGrid.CellsContextMenu == null) ReoGrid.CellsContextMenu = 右键菜单;
                 if (ReoGrid.ColumnHeaderContextMenu == null) ReoGrid.ColumnHeaderContextMenu = 列头菜单;
@@ -647,9 +651,10 @@ namespace DpCostSw
                         bool b可编 = b表可编辑 && b原可编;
                         try { Cell 格 = 创建取格(ws, r, c); if (格 != null) 格.IsReadOnly = !b可编; } catch { }
                         WorksheetRangeStyle 格样式 = new WorksheetRangeStyle();
-                        PlainStyleFlag 样式标志 = PlainStyleFlag.AlignAll;
+                        PlainStyleFlag 样式标志 = PlainStyleFlag.AlignAll | PlainStyleFlag.TextWrap;
                         格样式.HAlign = 转水平枚举(o原始数据.取水平对齐(r, c));
                         格样式.VAlign = 转垂直枚举(o原始数据.取垂直对齐(r, c));
+                        格样式.TextWrapMode = TextWrapMode.WordBreak;
                         Dp表格字体 字体 = o原始数据.取字体(r, c);
                         if (字体 != null)
                         {
@@ -801,6 +806,7 @@ namespace DpCostSw
             if (b加载中 || b初始化中) return;
             调度计数更新();
             try { 更新状态提示(); } catch { }
+            try { if (!b自适应计算中 && 动作含列宽变化(e.Action)) 安排列宽变化后增高行高(); } catch { }
         }
 
         void OnUndid(object sender, WorkbookActionEventArgs e)
@@ -810,6 +816,7 @@ namespace DpCostSw
             调度计数更新();
             try { 更新状态提示(); } catch { }
             延迟刷新网格显示(当前WS());
+            try { if (!b自适应计算中 && 动作含列宽变化(e.Action)) 安排列宽变化后增高行高(); } catch { }
         }
 
         void OnRedid(object sender, WorkbookActionEventArgs e)
@@ -819,6 +826,26 @@ namespace DpCostSw
             调度计数更新();
             try { 更新状态提示(); } catch { }
             延迟刷新网格显示(当前WS());
+            try { if (!b自适应计算中 && 动作含列宽变化(e.Action)) 安排列宽变化后增高行高(); } catch { }
+        }
+
+        static bool 动作含列宽变化(object a)
+        {
+            if (a == null) return false;
+            if (a is SetColumnsWidthAction) return true;
+            WorksheetActionGroup 组 = a as WorksheetActionGroup;
+            if (组 != null && 组.Actions != null)
+            {
+                for (int i = 0; i < 组.Actions.Count; i++)
+                    if (动作含列宽变化(组.Actions[i])) return true;
+            }
+            WorksheetReusableActionGroup 复用组 = a as WorksheetReusableActionGroup;
+            if (复用组 != null && 复用组.Actions != null)
+            {
+                for (int i = 0; i < 复用组.Actions.Count; i++)
+                    if (动作含列宽变化(复用组.Actions[i])) return true;
+            }
+            return false;
         }
 
         void 调度计数更新()
@@ -869,6 +896,7 @@ namespace DpCostSw
             {
                 if (b加载中 || b初始化中 || b自适应计算中) return;
                 try { 更新状态提示(); } catch { }
+                try { 安排列宽变化后增高行高(); } catch { }
             };
             ws.CellMouseDown += delegate(object s, CellMouseEventArgs e)
             {
@@ -1513,6 +1541,228 @@ namespace DpCostSw
             else 自动适应行高(取表头选中行());
         }
 
+        // SolidWorks 工程图表格的最小行高比 ReoGrid 纯文本行高略大（同字号下每行约多 0.6 mm），
+        // 内容换行后若直接写回 ReoGrid 拟合值会被 SW 判定过小并拒绝或再次撑高。
+        // 按字号折算一个安全余量（9.92pt 约 0.75 mm ≈ 3 px），保证预览增高的目标行高能被 SW 原样接受。
+        int 行高补偿像素(Worksheet ws, int i行)
+        {
+            double n字号 = 0;
+            try
+            {
+                for (int c = 0; c < ws.ColumnCount; c++)
+                {
+                    try
+                    {
+                        WorksheetRangeStyle st = ws.GetCellStyles(i行, c);
+                        if (st != null && st.FontSize > 0.1f && st.FontSize < 500f)
+                            n字号 = Math.Max(n字号, st.FontSize);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            if (n字号 < 0.1) n字号 = 9.92;
+            double n毫米 = 0.75 * Math.Max(1.0, n字号 / 9.92);
+            int n = (int)Math.Ceiling(n毫米 * 毫米到像素);
+            if (n < 2) n = 2;
+            if (n > 10) n = 10;
+            return n;
+        }
+
+        // 估算跨多行合并单元格的文字换行所需高度（ReoGrid 的 AutoFitRowHeight 对跨行合并单元格不生效）。
+        int 估算合并文本所需高度px(Worksheet ws, RangePosition 区)
+        {
+            if (ws == null) return 0;
+            string s = "";
+            try
+            {
+                object o = ws.GetCellData(区.Row, 区.Col);
+                s = o == null ? "" : Convert.ToString(o, CultureInfo.CurrentCulture);
+            }
+            catch { }
+            if (string.IsNullOrEmpty(s)) return 0;
+            WorksheetRangeStyle st = null;
+            try { st = ws.GetCellStyles(区.Row, 区.Col); } catch { }
+            double n字号 = st != null && st.FontSize > 0.1f && st.FontSize < 500f ? st.FontSize : 10.5;
+            string s字体 = st != null && !string.IsNullOrWhiteSpace(st.FontName) ? st.FontName.Trim() : "Microsoft YaHei UI";
+            FontStyle fs = st != null && st.Italic ? FontStyles.Italic : FontStyles.Normal;
+            FontWeight fw = st != null && st.Bold ? FontWeights.Bold : FontWeights.Normal;
+            Typeface tf = new Typeface(new FontFamily(s字体), fs, fw, FontStretches.Normal);
+            double nDip = n字号 * 96.0 / 72.0;
+            double n宽 = 0;
+            int i末列 = Math.Min(ws.ColumnCount - 1, 区.Col + 区.Cols - 1);
+            for (int c = 区.Col; c <= i末列; c++)
+                try { n宽 += ws.GetColumnWidth(c); } catch { }
+            if (n宽 < 8) n宽 = 8;
+            double n单高 = 0;
+            try
+            {
+                FormattedText 单 = new FormattedText("测", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    tf, nDip, Brushes.Black, 1.0);
+                n单高 = 单.Height;
+            }
+            catch { n单高 = nDip * 1.15; }
+            if (n单高 <= 0.1) n单高 = nDip * 1.15;
+            int i总行 = 0;
+            string[] l段 = s.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            for (int i = 0; i < l段.Length; i++)
+            {
+                string s段 = l段[i];
+                if (string.IsNullOrEmpty(s段)) { i总行++; continue; }
+                int n段行 = 1;
+                try
+                {
+                    FormattedText ft = new FormattedText(s段, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                        tf, nDip, Brushes.Black, 1.0);
+                    ft.MaxTextWidth = n宽;
+                    n段行 = Math.Max(1, (int)Math.Round(ft.Height / n单高));
+                }
+                catch { n段行 = Math.Max(1, (int)Math.Ceiling(s段.Length * nDip / n宽)); }
+                i总行 += n段行;
+            }
+            if (i总行 < 1) i总行 = 1;
+            // ReoGrid/字体行距约 1.15 倍字号 DIP，另加少量上下留白。
+            double n行高 = Math.Max(10.0, nDip * 1.15);
+            return (int)Math.Ceiling(4.0 + i总行 * n行高);
+        }
+
+        // 在当前列宽下逐行拟合换行后的行高；只收集需要「增高」的行，不压缩原行高。
+        void 收集增高行高(Worksheet ws, List<int> l行, List<ushort> l高)
+        {
+            if (ws == null) return;
+            bool b原计算 = b自适应计算中;
+            b自适应计算中 = true;
+            try
+            {
+                int i行 = ws.RowCount;
+                if (i行 <= 0) return;
+                ushort[] l原高 = new ushort[i行];
+                int[] l目标高 = new int[i行];
+                for (int r = 0; r < i行; r++)
+                {
+                    try { l原高[r] = ws.GetRowHeight(r); } catch { l原高[r] = 0; }
+                }
+                // 1) 普通行（含单行内合并）：直接用 ReoGrid 自带拟合。
+                for (int r = 0; r < i行; r++)
+                {
+                    ushort n原 = l原高[r];
+                    if (n原 <= 0) continue;
+                    bool b成 = false;
+                    try { b成 = ws.AutoFitRowHeight(r, false); } catch { }
+                    ushort n新 = n原;
+                    try { n新 = ws.GetRowHeight(r); } catch { }
+                    try { ws.SetRowsHeight(r, 1, n原); } catch { }
+                    if (b成 && n新 > n原)
+                    {
+                        int n目标 = (int)n新 + 行高补偿像素(ws, r);
+                        if (n目标 > 600) n目标 = 600;
+                        if (n目标 > l目标高[r]) l目标高[r] = n目标;
+                    }
+                }
+                // 2) 跨多行合并单元格：ReoGrid 的 AutoFitRowHeight 会忽略其文字，需按合并后的总宽度估算，
+                //    不足的高度补到该合并区域最后一行（与 SW 实例中第 3 行被撑高的表现一致）。
+                for (int r = 0; r < i行; r++)
+                {
+                    int i列 = ws.ColumnCount;
+                    for (int c = 0; c < i列; c++)
+                    {
+                        RangePosition 区 = RangePosition.Empty;
+                        try { 区 = ws.GetRangeIfMergedCell(new CellPosition(r, c)); } catch { continue; }
+                        if (区.Rows <= 1 || 区.Row != r || 区.Col != c) continue;
+                        int i需 = 估算合并文本所需高度px(ws, 区);
+                        if (i需 <= 0) continue;
+                        int i末行 = Math.Min(i行 - 1, 区.Row + 区.Rows - 1);
+                        int i现有 = 0;
+                        for (int rr = 区.Row; rr <= i末行; rr++)
+                        {
+                            int n已拟 = l目标高[rr] > 0 ? l目标高[rr] : l原高[rr];
+                            i现有 += n已拟;
+                        }
+                        if (i需 > i现有)
+                        {
+                            int i末原 = l目标高[i末行] > 0 ? l目标高[i末行] : l原高[i末行];
+                            int i新末 = i末原 + (i需 - i现有) + 行高补偿像素(ws, i末行);
+                            if (i新末 > 600) i新末 = 600;
+                            if (i新末 > l原高[i末行] && i新末 > l目标高[i末行]) l目标高[i末行] = i新末;
+                        }
+                    }
+                }
+                for (int r = 0; r < i行; r++)
+                {
+                    if (l目标高[r] > l原高[r])
+                    {
+                        l行.Add(r);
+                        l高.Add((ushort)Math.Min(600, l目标高[r]));
+                    }
+                }
+            }
+            finally { b自适应计算中 = b原计算; }
+        }
+
+        int 增高行高适合当前列宽(bool b更新页脚)
+        {
+            if (b执行中 || b加载中 || b初始化中 || b自适应计算中 || b正在列宽行高联动 || o原始数据 == null) return 0;
+            if (!b表可编辑 && !表可整理格式(o原始数据.信息)) return 0;
+            Worksheet ws = 当前WS();
+            if (ws == null) return 0;
+            b正在列宽行高联动 = true;
+            try
+            {
+                List<int> l行 = new List<int>();
+                List<ushort> l高 = new List<ushort>();
+                收集增高行高(ws, l行, l高);
+                if (l行.Count == 0) return 0;
+                if (l行.Count == 1)
+                    ReoGrid.DoAction(ws, new SetRowsHeightAction(l行[0], 1, l高[0]));
+                else
+                {
+                    WorksheetActionGroup 组 = new WorksheetActionGroup();
+                    for (int i = 0; i < l行.Count; i++)
+                        组.Actions.Add(new SetRowsHeightAction(l行[i], 1, l高[i]));
+                    ReoGrid.DoAction(ws, 组);
+                }
+                更新状态提示();
+                if (b更新页脚)
+                    设页脚("列宽变化后已按换行内容自动增高 " + l行.Count + " 行行高（未应用，点击「应用到表格」后写回）。", false);
+                return l行.Count;
+            }
+            catch (Exception ex)
+            {
+                if (b更新页脚) 设页脚("列宽变化后自动增高行高失败：" + ex.Message, true);
+                return 0;
+            }
+            finally { b正在列宽行高联动 = false; }
+        }
+
+        void 安排列宽变化后增高行高()
+        {
+            if (b执行中 || b加载中 || b初始化中 || b自适应计算中 || o原始数据 == null) return;
+            if (!b表可编辑 && !表可整理格式(o原始数据.信息)) return;
+            if (o列宽联动计时器 == null)
+            {
+                o列宽联动计时器 = new DispatcherTimer();
+                o列宽联动计时器.Interval = TimeSpan.FromMilliseconds(140);
+                o列宽联动计时器.Tick += delegate(object s, EventArgs e)
+                {
+                    try
+                    {
+                        // 仍在拖拽列分隔线时先不介入，松开后再按最终列宽统一增高换行行高。
+                        if (Mouse.LeftButton == MouseButtonState.Pressed)
+                        {
+                            o列宽联动计时器.Stop();
+                            o列宽联动计时器.Start();
+                            return;
+                        }
+                    }
+                    catch { }
+                    o列宽联动计时器.Stop();
+                    增高行高适合当前列宽(true);
+                };
+            }
+            o列宽联动计时器.Stop();
+            o列宽联动计时器.Start();
+        }
+
         void 自动适应列宽(IList<int> l列)
         {
             if (b执行中 || b加载中 || b初始化中 || o原始数据 == null) return;
@@ -1533,6 +1783,9 @@ namespace DpCostSw
             if (l实际.Count == 0) return;
             List<int> l改动列 = new List<int>();
             List<ushort> l目标宽 = new List<ushort>();
+            List<ushort> l原宽 = new List<ushort>();
+            List<int> l增高行 = new List<int>();
+            List<ushort> l增高行高 = new List<ushort>();
             b自适应计算中 = true;
             try
             {
@@ -1548,6 +1801,22 @@ namespace DpCostSw
                     {
                         l改动列.Add(c);
                         l目标宽.Add(n新);
+                        l原宽.Add(n原);
+                    }
+                }
+                if (l改动列.Count > 0)
+                {
+                    // 临时套用新列宽，在当前列宽下拟合换行后的行高，再还原列宽一次性提交动作组。
+                    try
+                    {
+                        for (int i = 0; i < l改动列.Count; i++)
+                            try { ws.SetColumnsWidth(l改动列[i], 1, l目标宽[i]); } catch { }
+                        收集增高行高(ws, l增高行, l增高行高);
+                    }
+                    finally
+                    {
+                        for (int i = 0; i < l改动列.Count; i++)
+                            try { ws.SetColumnsWidth(l改动列[i], 1, l原宽[i]); } catch { }
                     }
                 }
             }
@@ -1560,17 +1829,15 @@ namespace DpCostSw
             }
             try
             {
-                if (l改动列.Count == 1)
-                    ReoGrid.DoAction(ws, new SetColumnsWidthAction(l改动列[0], 1, l目标宽[0]));
-                else
-                {
-                    WorksheetActionGroup 组 = new WorksheetActionGroup();
-                    for (int i = 0; i < l改动列.Count; i++)
-                        组.Actions.Add(new SetColumnsWidthAction(l改动列[i], 1, l目标宽[i]));
-                    ReoGrid.DoAction(ws, 组);
-                }
+                WorksheetActionGroup 组 = new WorksheetActionGroup();
+                for (int i = 0; i < l改动列.Count; i++)
+                    组.Actions.Add(new SetColumnsWidthAction(l改动列[i], 1, l目标宽[i]));
+                for (int i = 0; i < l增高行.Count; i++)
+                    组.Actions.Add(new SetRowsHeightAction(l增高行[i], 1, l增高行高[i]));
+                ReoGrid.DoAction(ws, 组);
                 更新状态提示();
-                设页脚("已自动适应 " + l改动列.Count + " 列列宽（未应用，点击「应用到表格」后一次性写回）。", false);
+                string s增高 = l增高行.Count > 0 ? "，并按换行内容增高 " + l增高行.Count + " 行行高" : "";
+                设页脚("已自动适应 " + l改动列.Count + " 列列宽" + s增高 + "（未应用，点击「应用到表格」后一次性写回）。", false);
             }
             catch (Exception ex) { 设页脚("自动适应列宽失败：" + ex.Message, true); }
         }
@@ -1606,11 +1873,17 @@ namespace DpCostSw
                     try { b成 = ws.AutoFitRowHeight(r, false); } catch { }
                     ushort n新 = ws.GetRowHeight(r);
                     try { ws.SetRowsHeight(r, 1, n原); } catch { }
-                    // 工程图表格行高只允许因内容超出而增高，不压缩模板原行高。
+                    // 工程图表格行高只允许因内容超出而增高，不压缩模板原行高；
+                    // 增高的同时加适量安全余量，避免 SW 按最小行高再次撑高导致预览与应用不一致。
                     if (b成 && n新 > n原)
                     {
-                        l改动行.Add(r);
-                        l目标高.Add(n新);
+                        int n目标 = (int)n新 + 行高补偿像素(ws, r);
+                        if (n目标 > 600) n目标 = 600;
+                        if (n目标 > n原)
+                        {
+                            l改动行.Add(r);
+                            l目标高.Add((ushort)n目标);
+                        }
                     }
                 }
             }
@@ -1684,7 +1957,9 @@ namespace DpCostSw
                     ReoGrid.DoAction(ws, 组);
                 }
                 更新状态提示();
-                设页脚("已将 " + l实际.Count + " 列列宽设为 " + 尺寸文本(n毫米) + " mm（未应用，点击「应用到表格」后写回）。", false);
+                int i增高行 = 增高行高适合当前列宽(false);
+                string s增高 = i增高行 > 0 ? "，并按换行内容增高 " + i增高行 + " 行行高" : "";
+                设页脚("已将 " + l实际.Count + " 列列宽设为 " + 尺寸文本(n毫米) + " mm" + s增高 + "（未应用，点击「应用到表格」后写回）。", false);
             }
             catch (Exception ex) { 设页脚("设置列宽失败：" + ex.Message, true); }
         }
