@@ -52,6 +52,8 @@ namespace DpCostSw
         readonly ContextMenu 右键菜单, 列头菜单, 行头菜单;
         Worksheet o已挂载WS;
         int i右键行 = -1, i右键列 = -1;
+        bool b表头拖选中 = false, b表头拖选列 = true;
+        int i表头拖选锚点 = -1;
         bool b自适应计算中 = false;
         bool b正在列宽行高联动 = false;
         DispatcherTimer o列宽联动计时器;
@@ -164,6 +166,8 @@ namespace DpCostSw
             ReoGrid.RowHeaderContextMenu = 行头菜单;
             ReoGrid.PreviewMouseRightButtonDown += ReoGrid_PreviewMouseRightButtonDown;
             ReoGrid.PreviewMouseLeftButtonDown += ReoGrid_PreviewMouseLeftButtonDown;
+            ReoGrid.PreviewMouseMove += ReoGrid_PreviewMouseMove;
+            ReoGrid.PreviewMouseLeftButtonUp += ReoGrid_PreviewMouseLeftButtonUp;
             // Esc 在表格内只取消当前单元格编辑，不能交给 ReoGrid 做默认处理（实测会清掉单元格内容）。
             窗.PreviewKeyDown += 窗口_PreviewKeyDown;
             ReoGrid.ContextMenuOpening += delegate(object o发送者, ContextMenuEventArgs e)
@@ -241,8 +245,19 @@ namespace DpCostSw
 
         void 窗口_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Escape) return;
-            if (处理Esc按键()) e.Handled = true;
+            if (e.Key == Key.Escape)
+            {
+                if (处理Esc按键()) e.Handled = true;
+                return;
+            }
+            bool bCtrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+            bool b无修饰 = (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == 0;
+            if (!bCtrl || !b无修饰) return;
+            Worksheet ws = 当前WS();
+            if (ws == null || !ReoGrid.IsKeyboardFocusWithin || ws.IsEditing) return;
+            if (e.Key == Key.C) { 复制选区(); e.Handled = true; }
+            else if (e.Key == Key.X) { 剪切选区(); e.Handled = true; }
+            else if (e.Key == Key.V) { 粘贴剪贴板(); e.Handled = true; }
         }
 
         bool 处理Esc按键()
@@ -426,6 +441,25 @@ namespace DpCostSw
             }
             装入数据(读.数据);
             if (提示) 设页脚("已重新读取当前表格，未应用的修改、插删行列与合并均已撤销。", false);
+        }
+
+        // 应用写回完成后，以 SolidWorks 实际读回的行列尺寸/文本/合并重新装入预览，避免预览停留在应用前目标值。
+        bool 回读校准当前表(int i索引)
+        {
+            try
+            {
+                Dp表格读取结果 读 = o宿主.读取表格(i索引);
+                if (读 == null || !读.b成功 || 读.数据 == null) return false;
+                int i列表 = TableCombo.SelectedIndex;
+                if (i列表 >= 0 && i列表 < l表.Count)
+                {
+                    l表[i列表].i行数 = 读.数据.行数;
+                    l表[i列表].i列数 = 读.数据.列数;
+                }
+                装入数据(读.数据);
+                return true;
+            }
+            catch { return false; }
         }
 
         void 载入表格(int i列表, bool 显示状态)
@@ -1548,28 +1582,109 @@ namespace DpCostSw
 
         void ReoGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ClickCount != 2) return;
             if (b执行中 || b初始化中 || b加载中 || o原始数据 == null) return;
             if (!b表可编辑 && !表可整理格式(o原始数据.信息)) return;
             Worksheet ws = 当前WS();
             if (ws == null) return;
             Point pt = e.GetPosition(ReoGrid);
             bool b列头, b行头; int i索引;
-            if (!命中表头项目(ws, pt, true, out b列头, out b行头, out i索引) || i索引 < 0) return;
+            if (e.ClickCount == 2)
+            {
+                if (!命中表头项目(ws, pt, true, out b列头, out b行头, out i索引) || i索引 < 0) return;
+                if (b列头)
+                {
+                    List<int> l选区 = 取整列选区列();
+                    if (l选区.Count > 1 && i索引 >= l选区[0] && i索引 <= l选区[l选区.Count - 1]) 自动适应列宽(l选区);
+                    else { List<int> l一列 = new List<int>(); l一列.Add(i索引); 自动适应列宽(l一列); }
+                    e.Handled = true;
+                }
+                else if (b行头)
+                {
+                    List<int> l选区 = 取整行选区行();
+                    if (l选区.Count > 1 && i索引 >= l选区[0] && i索引 <= l选区[l选区.Count - 1]) 自动适应行高(l选区);
+                    else { List<int> l一行 = new List<int>(); l一行.Add(i索引); 自动适应行高(l一行); }
+                    e.Handled = true;
+                }
+                return;
+            }
+            if (e.ClickCount != 1) return;
+            // 分隔线上单击/拖拽让 ReoGrid 自己处理列宽行高调整；表头空白处才做整列/整行多选。
+            if (命中表头项目(ws, pt, true, out b列头, out b行头, out i索引)) return;
+            if (!命中表头项目(ws, pt, false, out b列头, out b行头, out i索引) || i索引 < 0) return;
             if (b列头)
             {
-                List<int> l选区 = 取整列选区列();
-                if (l选区.Count > 1 && i索引 >= l选区[0] && i索引 <= l选区[l选区.Count - 1]) 自动适应列宽(l选区);
-                else { List<int> l一列 = new List<int>(); l一列.Add(i索引); 自动适应列宽(l一列); }
+                int i起 = i索引;
+                if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+                {
+                    RangePosition 选 = ws.SelectionRange;
+                    if (!选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount) i起 = 选.Col;
+                }
+                b表头拖选中 = true; b表头拖选列 = true; i表头拖选锚点 = i起;
+                选择表头列范围(i起, i索引);
                 e.Handled = true;
             }
             else if (b行头)
             {
-                List<int> l选区 = 取整行选区行();
-                if (l选区.Count > 1 && i索引 >= l选区[0] && i索引 <= l选区[l选区.Count - 1]) 自动适应行高(l选区);
-                else { List<int> l一行 = new List<int>(); l一行.Add(i索引); 自动适应行高(l一行); }
+                int i起 = i索引;
+                if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+                {
+                    RangePosition 选 = ws.SelectionRange;
+                    if (!选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount) i起 = 选.Row;
+                }
+                b表头拖选中 = true; b表头拖选列 = false; i表头拖选锚点 = i起;
+                选择表头行范围(i起, i索引);
                 e.Handled = true;
             }
+        }
+
+        void ReoGrid_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!b表头拖选中) return;
+            if (Mouse.LeftButton != MouseButtonState.Pressed) { b表头拖选中 = false; return; }
+            if (b执行中 || b初始化中 || b加载中 || o原始数据 == null) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            bool b列头, b行头; int i索引;
+            if (!命中表头项目(ws, e.GetPosition(ReoGrid), false, out b列头, out b行头, out i索引) || i索引 < 0) return;
+            if (b表头拖选列 && b列头) { 选择表头列范围(i表头拖选锚点, i索引); e.Handled = true; }
+            else if (!b表头拖选列 && b行头) { 选择表头行范围(i表头拖选锚点, i索引); e.Handled = true; }
+        }
+
+        void ReoGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            b表头拖选中 = false;
+        }
+
+        void 选择表头列范围(int i锚点, int i当前)
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            int i起 = Math.Max(0, Math.Min(i锚点, i当前));
+            int i止 = Math.Min(ws.ColumnCount - 1, Math.Max(i锚点, i当前));
+            if (i止 < i起) return;
+            try
+            {
+                ws.SelectColumns(i起, i止 - i起 + 1);
+                ws.FocusPos = new CellPosition(0, i当前);
+                ReoGrid.Focus();
+            }
+            catch { }
+        }
+
+        void 选择表头行范围(int i锚点, int i当前)
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            int i起 = Math.Max(0, Math.Min(i锚点, i当前));
+            int i止 = Math.Min(ws.RowCount - 1, Math.Max(i锚点, i当前));
+            if (i止 < i起) return;
+            try
+            {
+                ws.SelectRows(i起, i止 - i起 + 1);
+                ws.FocusPos = new CellPosition(i当前, 0);
+                ReoGrid.Focus();
+            }
+            catch { }
         }
 
         void 自动适应选中表头(bool b列)
@@ -2246,6 +2361,11 @@ namespace DpCostSw
         internal ContextMenu 测试行头菜单 { get { return 行头菜单; } }
         internal void 测试选中表头列(int i列, bool b保留多选) { 选中表头列(i列, b保留多选); }
         internal void 测试选中表头行(int i行, bool b保留多选) { 选中表头行(i行, b保留多选); }
+        internal void 测试选择表头列范围(int i锚点, int i当前) { 选择表头列范围(i锚点, i当前); }
+        internal void 测试选择表头行范围(int i锚点, int i当前) { 选择表头行范围(i锚点, i当前); }
+        internal string 测试选区剪贴板文本() { return 取选区剪贴板文本(); }
+        internal int 测试粘贴文本(string s文本, out int i跳) { return 粘贴文本到当前表(s文本, out i跳); }
+        internal void 测试刷新网格显示() { 刷新网格显示(当前WS()); }
         internal List<int> 测试取表头选中列() { return 取表头选中列(); }
         internal List<int> 测试取表头选中行() { return 取表头选中行(); }
         internal void 测试自动适应列(int[] l列)
@@ -2692,14 +2812,70 @@ namespace DpCostSw
             try { 更新状态提示(); } catch { }
         }
 
+        static string 转义剪贴板文本(string s)
+        {
+            if (s == null) return "";
+            if (s.IndexOf('\t') < 0 && s.IndexOf('\r') < 0 && s.IndexOf('\n') < 0 && s.IndexOf('"') < 0) return s;
+            return "\"" + s.Replace("\"", "\"\"") + "\"";
+        }
+
+        string 取选区剪贴板文本()
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null) return "";
+            RangePosition 选 = ws.SelectionRange;
+            if (选.IsEmpty) return "";
+            StringBuilder sb = new StringBuilder();
+            for (int r = 选.Row; r <= 选.EndRow && r < ws.RowCount; r++)
+            {
+                if (r > 选.Row) sb.Append("\r\n");
+                for (int c = 选.Col; c <= 选.EndCol && c < ws.ColumnCount; c++)
+                {
+                    if (c > 选.Col) sb.Append('\t');
+                    sb.Append(转义剪贴板文本(取单元文本(ws, r, c)));
+                }
+            }
+            return sb.ToString();
+        }
+
+        static bool 写系统剪贴板(string s文本)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                try { Clipboard.SetText(s文本 ?? ""); return true; }
+                catch { try { System.Threading.Thread.Sleep(45); } catch { } }
+            }
+            return false;
+        }
+
+        static string 读系统剪贴板()
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                try { return Clipboard.ContainsText() ? (Clipboard.GetText() ?? "") : ""; }
+                catch { try { System.Threading.Thread.Sleep(45); } catch { } }
+            }
+            return "";
+        }
+
         void 复制选区()
         {
             Worksheet ws = 当前WS();
             if (ws == null) return;
             try
             {
-                ws.EndEdit(EndEditReason.NormalFinish);
-                ws.Copy();
+                try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+                string s文本 = 取选区剪贴板文本();
+                if (s文本.Length == 0)
+                {
+                    设页脚("请先选中要复制的单元格区域。", true);
+                    return;
+                }
+                if (!写系统剪贴板(s文本))
+                {
+                    设页脚("写入系统剪贴板失败，请稍后重试。", true);
+                    return;
+                }
                 设页脚("已复制选中区域，可粘贴到当前表格或 Excel/WPS。", false, true);
             }
             catch (Exception ex) { 设页脚("复制失败：" + ex.Message, true); }
@@ -2712,23 +2888,90 @@ namespace DpCostSw
             if (ws == null) return;
             try
             {
-                ws.EndEdit(EndEditReason.NormalFinish);
-                ws.Cut(true);
-                设页脚("已剪切选中区域，在目标位置按 Ctrl+V 粘贴。", false, true);
+                try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+                string s文本 = 取选区剪贴板文本();
+                if (s文本.Length == 0)
+                {
+                    设页脚("请先选中要剪切的单元格区域。", true);
+                    return;
+                }
+                if (!写系统剪贴板(s文本))
+                {
+                    设页脚("写入系统剪贴板失败，未剪切。", true);
+                    return;
+                }
+                清除选区内容();
+                设页脚("已剪切选中区域并清空来源，在目标位置按 Ctrl+V 粘贴。", false, true);
             }
             catch (Exception ex) { 设页脚("剪切失败：" + ex.Message, true); }
+        }
+
+        int 粘贴文本到当前表(string s文本, out int i跳)
+        {
+            i跳 = 0;
+            Worksheet ws = 当前WS();
+            if (ws == null) return 0;
+            List<List<string>> l矩阵 = DpTableCore.解析剪贴板表格(s文本);
+            if (l矩阵 == null || l矩阵.Count == 0) return 0;
+            RangePosition 选 = ws.SelectionRange;
+            CellPosition 起 = 选.IsEmpty ? ws.FocusPos : new CellPosition(选.Row, 选.Col);
+            int i起行 = Math.Max(0, 起.Row), i起列 = Math.Max(0, 起.Col);
+            List<BaseWorksheetAction> l动作 = new List<BaseWorksheetAction>();
+            int i填 = 0;
+            for (int r = 0; r < l矩阵.Count; r++)
+            {
+                List<string> 行 = l矩阵[r];
+                if (行 == null) continue;
+                for (int c = 0; c < 行.Count; c++)
+                {
+                    int rr = i起行 + r, cc = i起列 + c;
+                    if (rr < 0 || rr >= ws.RowCount || cc < 0 || cc >= ws.ColumnCount) { i跳++; continue; }
+                    if (取只读(ws, rr, cc)) { i跳++; continue; }
+                    try
+                    {
+                        RangePosition 合 = ws.GetRangeIfMergedCell(new CellPosition(rr, cc));
+                        if ((合.Rows > 1 || 合.Cols > 1) && (rr != 合.Row || cc != 合.Col)) { i跳++; continue; }
+                    }
+                    catch { }
+                    string s新 = 行[c] ?? "";
+                    if (string.Equals(取单元文本(ws, rr, cc) ?? "", s新, StringComparison.Ordinal)) continue;
+                    l动作.Add(new SetCellDataAction(rr, cc, s新));
+                    i填++;
+                }
+            }
+            if (l动作.Count == 0) return 0;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            if (l动作.Count == 1) ReoGrid.DoAction(ws, l动作[0]);
+            else
+            {
+                WorksheetActionGroup 组 = new WorksheetActionGroup();
+                for (int i = 0; i < l动作.Count; i++) 组.Actions.Add(l动作[i]);
+                ReoGrid.DoAction(ws, 组);
+            }
+            try { 更新状态提示(); } catch { }
+            return i填;
         }
 
         void 粘贴剪贴板()
         {
             if (!检查可编辑()) return;
-            Worksheet ws = 当前WS();
-            if (ws == null) return;
             try
             {
-                ws.EndEdit(EndEditReason.NormalFinish);
-                ws.Paste();
-                设页脚("已从剪贴板粘贴；核对后点击「应用到表格」写回 SolidWorks。", false, true);
+                string s文本 = 读系统剪贴板();
+                if (string.IsNullOrEmpty(s文本))
+                {
+                    设页脚("剪贴板没有文本，请先从 Excel/WPS 复制内容。", true);
+                    return;
+                }
+                int i跳 = 0;
+                int i填 = 粘贴文本到当前表(s文本, out i跳);
+                if (i填 == 0)
+                {
+                    设页脚(i跳 > 0 ? "粘贴区域没有可编辑的空位或内容相同，未修改。" : "剪贴板内容与当前选区相同，未修改。", i跳 > 0);
+                    return;
+                }
+                设页脚("已粘贴 " + i填 + " 个单元格" + (i跳 > 0 ? "（跳过只读/越界 " + i跳 + " 格）" : "")
+                    + "；核对后点击「应用到表格」写回 SolidWorks。", false, true);
             }
             catch (Exception ex) { 设页脚("粘贴失败：" + ex.Message, true); }
         }
@@ -2819,25 +3062,74 @@ namespace DpCostSw
             catch { }
         }
 
-        void 刷新网格显示(Worksheet ws)
+        static void 调用带参方法(object o对象, string s方法, params object[] a参数)
         {
-            if (ws == null || ReoGrid == null) return;
+            if (o对象 == null) return;
+            try
+            {
+                MethodInfo[] a方法 = o对象.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                int n参数 = a参数 == null ? 0 : a参数.Length;
+                for (int i = 0; i < a方法.Length; i++)
+                {
+                    MethodInfo o方法 = a方法[i];
+                    if (o方法.Name != s方法) continue;
+                    ParameterInfo[] a形参 = o方法.GetParameters();
+                    if (a形参.Length != n参数) continue;
+                    bool b匹配 = true;
+                    for (int k = 0; k < n参数; k++)
+                    {
+                        if (a参数[k] == null || a形参[k].ParameterType.IsInstanceOfType(a参数[k])) continue;
+                        b匹配 = false; break;
+                    }
+                    if (!b匹配) continue;
+                    try { o方法.Invoke(o对象, a参数); return; }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        void 刷新网格内部(Worksheet ws)
+        {
             try { ReoGrid.UpdateLayout(); } catch { }
             调用无参方法(ws, "UpdateViewportControllBounds");
             调用无参方法(ws, "UpdateViewportController");
+            // 插入/删除列后 ReoGrid 的 Cell 文本边界缓存仍记住旧列 X 坐标，必须逐格刷新 Bounds/TextBounds；
+            // 否则文字要等到缩放触发整表重新布局才回到正确列位置。
+            try
+            {
+                int i行 = ws.RowCount, i列 = ws.ColumnCount;
+                if (i行 > 0 && i列 > 0 && i行 * i列 <= 8000)
+                {
+                    for (int r = 0; r < i行; r++)
+                    {
+                        for (int c = 0; c < i列; c++)
+                        {
+                            Cell 格 = null;
+                            try { 格 = ws.GetCell(r, c); } catch { }
+                            if (格 == null) continue;
+                            调用带参方法(ws, "UpdateCellBounds", 格);
+                            调用带参方法(ws, "UpdateCellTextBounds", 格);
+                        }
+                    }
+                }
+            }
+            catch { }
             try { ws.RequestInvalidate(); } catch { }
             try { ReoGrid.InvalidateVisual(); } catch { }
+        }
+
+        void 刷新网格显示(Worksheet ws)
+        {
+            if (ws == null || ReoGrid == null) return;
+            刷新网格内部(ws);
             try
             {
                 if (窗 != null)
                 {
                     窗.Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        try { ReoGrid.UpdateLayout(); } catch { }
-                        调用无参方法(ws, "UpdateViewportControllBounds");
-                        调用无参方法(ws, "UpdateViewportController");
-                        try { ws.RequestInvalidate(); } catch { }
-                        try { ReoGrid.InvalidateVisual(); } catch { }
+                        刷新网格内部(ws);
                     }), DispatcherPriority.Render);
                 }
             }
@@ -3418,8 +3710,9 @@ namespace DpCostSw
                 string s摘要 = "已应用：" + (l摘要.Count > 0 ? string.Join("、", l摘要.ToArray()) : "无变化")
                     + "；不自动保存，请在 SolidWorks 中手动保存图纸。";
                 b执行中 = false;
-                刷新清单(false);
-                设页脚(s摘要, false, true);
+                bool b已校准 = 回读校准当前表(i索引);
+                if (!b已校准) { try { 刷新清单(false); } catch { } }
+                设页脚(s摘要 + (b已校准 ? " 已回读 SolidWorks 实际行列尺寸校准预览。" : ""), false, true);
             }
             catch (Exception ex)
             {

@@ -386,14 +386,64 @@ namespace DpCostSw
                 }
                 if (选项.b设置行高)
                 {
-                    for (int rr = 0; rr < i行; rr++)
+                    try { if (o文档 != null) o文档.ForceRebuild3(false); } catch { }
+                    bool[] l已计行高 = new bool[i行];
+                    for (int i轮 = 0; i轮 < 2; i轮++)
                     {
-                        try { o表.SetRowHeight(rr, 选项.n行高mm / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange); }
-                        catch (Exception ex) { throw new Exception("设置第 " + (rr + 1) + " 行行高失败：" + ex.Message); }
-                        double n读高 = 0;
-                        try { n读高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
-                        if (Math.Abs(n读高 - 选项.n行高mm) > 0.05) throw new Exception("设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。");
-                        i动作++;
+                        for (int rr = 0; rr < i行; rr++)
+                        {
+                            double n目标 = 选项.n行高mm;
+                            double n当前 = 0;
+                            try { n当前 = o表.GetRowHeight(rr) * 1000.0; } catch { }
+                            if (Math.Abs(n当前 - n目标) <= 0.05) continue;
+                            bool b原锁 = false;
+                            try { b原锁 = o表.GetLockRowHeight(rr); } catch { }
+                            if (b原锁) { try { o表.SetLockRowHeight(rr, false); } catch { } }
+                            try
+                            {
+                                o表.SetRowHeight(rr, n目标 / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange);
+                                double n读高 = 0;
+                                try { n读高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
+                                if (Math.Abs(n读高 - n目标) <= 0.05)
+                                {
+                                    if (!l已计行高[rr]) { i动作++; l已计行高[rr] = true; }
+                                }
+                                else if (n读高 > n目标 + 0.05)
+                                {
+                                    if (!l已计行高[rr]) { i动作++; l已计行高[rr] = true; }
+                                    if (i轮 == 0)
+                                    {
+                                        DpCostLog.写("整理格式第 " + (rr + 1) + " 行行高首轮重排暂返回较大值：目标 "
+                                            + n目标.ToString("0.###") + " mm，实际 " + n读高.ToString("0.###")
+                                            + " mm；重建后用原目标重试。");
+                                    }
+                                    else
+                                    {
+                                        DpCostLog.写("整理格式第 " + (rr + 1) + " 行行高受内容最小高度限制：目标 "
+                                            + n目标.ToString("0.###") + " mm，实际 " + n读高.ToString("0.###") + " mm。");
+                                    }
+                                }
+                                else if (i轮 == 0)
+                                {
+                                    if (!l已计行高[rr]) { i动作++; l已计行高[rr] = true; }
+                                    DpCostLog.写("整理格式第 " + (rr + 1) + " 行行高首轮重排返回不同值：目标 "
+                                        + n目标.ToString("0.###") + " mm，实际 " + n读高.ToString("0.###")
+                                        + " mm；重建后用原目标重试。");
+                                }
+                                else
+                                    throw new Exception("设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。");
+                            }
+                            catch (Exception ex)
+                            {
+                                if (ex.Message.StartsWith("设置第 ")) throw;
+                                throw new Exception("设置第 " + (rr + 1) + " 行行高失败：" + ex.Message);
+                            }
+                            finally
+                            {
+                                if (b原锁) { try { o表.SetLockRowHeight(rr, true); } catch { } }
+                            }
+                        }
+                        if (i轮 == 0) try { if (o文档 != null) o文档.ForceRebuild3(false); } catch { }
                     }
                 }
                 if (选项.b锁定列宽)
@@ -558,6 +608,9 @@ namespace DpCostSw
                     if (s失败.Length > 0) throw new Exception(s失败);
                 }
                 // 列宽调整后再校准全部行高：显式改行高的行写入目标值，其余行恢复到应用前列宽变化前的原行高。
+                // 第一轮若 SW 在重排过程中返回更大行高，不立即接受实际值；ForceRebuild 后再用原始目标重试一轮，
+                // 否则会把「首轮暂时撑高」当成最终目标，表现为第一次应用变高、第二次应用才正常。
+                bool[] l已计动作 = new bool[i行];
                 for (int i轮 = 0; i轮 < 2; i轮++)
                 {
                     for (int rr = 0; rr < i行; rr++)
@@ -576,21 +629,36 @@ namespace DpCostSw
                             o表.SetRowHeight(rr, n目标 / 1000.0, (int)swTableRowColSizeChangeBehavior_e.swTableRowColChange_TableSizeCanChange);
                             double n读高 = 0;
                             try { n读高 = o表.GetRowHeight(rr) * 1000.0; } catch { }
-                            if (Math.Abs(n读高 - n目标) > 0.05)
+                            if (Math.Abs(n读高 - n目标) <= 0.05)
                             {
-                                if (n读高 > n目标 + 0.05)
+                                if (!l已计动作[rr]) { i动作++; l已计动作[rr] = true; }
+                            }
+                            else if (n读高 > n目标 + 0.05)
+                            {
+                                if (!l已计动作[rr]) { i动作++; l已计动作[rr] = true; }
+                                if (i轮 == 0)
                                 {
-                                    // SolidWorks 按内容换行保留更大的最小行高，缩小到目标会被其拒绝；
-                                    // 接受 SW 实际行高并把它作为后续轮次目标，应用完成后预览会按实际值刷新。
+                                    DpCostLog.写("表格第 " + (rr + 1) + " 行行高首轮重排暂返回较大值：目标 "
+                                        + n目标.ToString("0.###") + " mm，实际 " + n读高.ToString("0.###")
+                                        + " mm；重建后用原目标重试。");
+                                }
+                                else
+                                {
+                                    // 第二轮仍被 SW 按内容最小高度拒绝时，才接受实际行高；应用后回读校准会按实际值刷新预览。
                                     l最终行高[rr] = n读高;
-                                    if (i轮 == 0) i动作++;
                                     DpCostLog.写("表格第 " + (rr + 1) + " 行行高受内容最小高度限制：目标 "
                                         + n目标.ToString("0.###") + " mm，实际 " + n读高.ToString("0.###") + " mm。");
                                 }
-                                else
-                                    s失败 = "设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。";
                             }
-                            else if (i轮 == 0) i动作++;
+                            else if (i轮 == 0)
+                            {
+                                if (!l已计动作[rr]) { i动作++; l已计动作[rr] = true; }
+                                DpCostLog.写("表格第 " + (rr + 1) + " 行行高首轮重排返回不同值：目标 "
+                                    + n目标.ToString("0.###") + " mm，实际 " + n读高.ToString("0.###")
+                                    + " mm；重建后用原目标重试。");
+                            }
+                            else
+                                s失败 = "设置第 " + (rr + 1) + " 行行高未生效（当前 " + n读高.ToString("0.###") + " mm）。";
                         }
                         catch (Exception ex)
                         {
@@ -605,7 +673,7 @@ namespace DpCostSw
                         }
                         if (s失败.Length > 0) throw new Exception(s失败);
                     }
-                    if (i轮 == 0) try { if (i动作 > 0 && o文档 != null) o文档.ForceRebuild3(false); } catch { }
+                    if (i轮 == 0) try { if (o文档 != null) o文档.ForceRebuild3(false); } catch { }
                 }
                 r.b成功 = true;
                 r.i修改数 = i动作;

@@ -2406,6 +2406,19 @@ namespace DpCostSw
             刷新Reo调度(根);
             真("Reo 按数量插入列", ws.ColumnCount == 6 && 取文本(根, "GridHintText").Contains("插入 2 列")
                 && 取文本(根, "FooterStatusText").Contains("2 列"));
+            {
+                FieldInfo o边f = typeof(Cell).GetField("bounds", BindingFlags.Instance | BindingFlags.NonPublic);
+                object o边 = o边f == null ? null : o边f.GetValue(ws.GetCell(0, 5));
+                double nX = 0;
+                if (o边 != null)
+                {
+                    object vx = o边.GetType().GetField("X").GetValue(o边);
+                    nX = Convert.ToDouble(vx);
+                }
+                double n期望X = 0;
+                for (int c = 0; c < 5; c++) n期望X += ws.GetColumnWidth(c);
+                真("Reo 插入列后单元格文本边界同步刷新", o边 != null && Math.Abs(nX - n期望X) <= 0.5);
+            }
             点按钮(根, "RevertButton");
             刷新Reo调度(根);
             ws = 窗.测试工作表;
@@ -2422,6 +2435,43 @@ namespace DpCostSw
                 && 取文本(根, "FooterStatusText").Contains("跳过只读表头"));
             点按钮(根, "RevertButton");
             刷新Reo调度(根);
+
+            // 表头单击/拖拽范围多选与安全文本剪贴板
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            ws.SelectRange(0, 0, 1, 1);
+            窗.测试选择表头列范围(0, 2);
+            RangePosition 拖选列 = ws.SelectionRange;
+            真("Reo 表头拖选跨列多选", 拖选列.Col == 0 && 拖选列.Cols == 3 && 拖选列.Row == 0 && 拖选列.Rows == ws.RowCount);
+            窗.测试选择表头行范围(0, 1);
+            RangePosition 拖选行 = ws.SelectionRange;
+            真("Reo 表头拖选跨行多选", 拖选行.Row == 0 && 拖选行.Rows == 2 && 拖选行.Col == 0 && 拖选行.Cols == ws.ColumnCount);
+            string s复制11 = 取Reo文本(ws, 1, 1), s复制12 = 取Reo文本(ws, 1, 2);
+            string s复制21 = 取Reo文本(ws, 2, 1), s复制22 = 取Reo文本(ws, 2, 2);
+            ws.SelectRange(1, 1, 2, 2);
+            真("Reo 选区复制文本为 TSV", 窗.测试选区剪贴板文本() == (s复制11 + "\t" + s复制12 + "\r\n" + s复制21 + "\t" + s复制22));
+            ws.SelectRange(1, 0, 1, 1);
+            int i粘贴跳过 = 0;
+            int i粘贴数 = 窗.测试粘贴文本("A\r\nD", out i粘贴跳过);
+            刷新Reo调度(根);
+            真("Reo 文本粘贴按矩阵写入", i粘贴数 == 2 && i粘贴跳过 == 0
+                && 取Reo文本(ws, 1, 0) == "A" && 取Reo文本(ws, 2, 0) == "D");
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+
+            // 应用后回读校准：模拟 SolidWorks 最终把行高撑大，预览必须刷新为实际值而不是停留在目标值
+            宿主.b模拟应用后行高被撑高 = true;
+            窗.测试设置行高mm(new int[] { 1 }, 7.5);
+            刷新Reo调度(根);
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            真("Reo 应用后回读校准预览跟随SW实际行高", 宿主.l表[0].l行高mm[1] > 8.8
+                && Math.Abs(ws.GetRowHeight(1) - 宿主.l表[0].l行高mm[1] * 96.0 / 25.4) <= 1.0
+                && 取文本(根, "FooterStatusText").Contains("已回读"));
+            宿主.b模拟应用后行高被撑高 = false;
 
             // 材料明细表：只读，不能编辑，但可整理格式
             ComboBox 表选择 = 根.FindName("TableCombo") as ComboBox;
@@ -2994,6 +3044,7 @@ namespace DpCostSw
             public int i写回次数 = 0, i整理次数 = 0, i最后格式索引 = -1;
             public int i行列尺寸次数 = 0;
             public Dp表格尺寸调整 o最后行列尺寸;
+            public bool b模拟应用后行高被撑高 = false;
             public int i插入行次数 = 0, i插入列次数 = 0, i删除行次数 = 0, i删除列次数 = 0, i合并次数 = 0, i拆分次数 = 0;
             public IList<Dp表格单元格修改> l最后修改;
             public Dp表格格式选项 o最后格式;
@@ -3316,6 +3367,14 @@ namespace DpCostSw
                 r.b成功 = true;
                 r.i修改数 = n;
                 r.s摘要 = "已调整行列尺寸：" + (调整 == null ? "" : 调整.摘要());
+                if (b模拟应用后行高被撑高 && 调整 != null && 调整.l改行高 != null)
+                {
+                    for (int rr = 0; rr < 表.行数 && rr < 调整.l改行高.Count; rr++)
+                    {
+                        if (!调整.l改行高[rr]) continue;
+                        if (rr < 表.l行高mm.Count) 表.l行高mm[rr] += 1.5;
+                    }
+                }
                 return r;
             }
         }
