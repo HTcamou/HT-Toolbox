@@ -19,6 +19,17 @@ namespace DpCostSw
             this.o应用 = o应用;
         }
 
+        // 原生表格面板直接操作后让 SolidWorks 刷新当前工程图视图（不保存文档）。
+        public void 刷新视图()
+        {
+            try
+            {
+                IModelDoc2 o文档 = o应用 == null ? null : o应用.ActiveDoc as IModelDoc2;
+                if (o文档 != null) o文档.ForceRebuild3(false);
+            }
+            catch { }
+        }
+
         public Dp表格清单 读取清单()
         {
             Dp表格清单 r = new Dp表格清单();

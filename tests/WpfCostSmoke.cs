@@ -49,6 +49,7 @@ namespace DpCostSw
             if (s模式 == "table") return 运行表格烟测(s模式, s根);
             if (s模式 == "tableexcel") return 运行表格编辑烟测(s模式, s根);
             if (s模式 == "reotable") return 运行Reo表格烟测(s模式, s根);
+            if (s模式 == "tablepanel") return 运行原生表格面板烟测(s模式, s根);
             DpWpfCostWindow 成本窗实例 = null;
             DpWpfCostSettingsWindow 设置窗实例 = null;
             try
@@ -1822,6 +1823,150 @@ namespace DpCostSw
                 窗实例2 = new DpReoTableWindow(宿主);
                 using (窗实例2)
                     窗实例2.ShowDialog();
+                Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
+                Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
+                try { Directory.Delete(s根, true); } catch { }
+                return i失败 == 0 ? 0 : 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("结果：失败\r\n" + ex);
+                return 1;
+            }
+        }
+
+        static int 运行原生表格面板烟测(string s模式, string s根)
+        {
+            i通过 = 0;
+            i失败 = 0;
+            模拟表格宿主 宿主 = new 模拟表格宿主();
+            DpNativeTableWindow 窗实例 = null;
+            try
+            {
+                Application o应用 = new Application();
+                o应用.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                DispatcherTimer o计时 = new DispatcherTimer();
+                o计时.Interval = TimeSpan.FromMilliseconds(1400);
+                o计时.Tick += delegate
+                {
+                    o计时.Stop();
+                    try
+                    {
+                        if (Application.Current.Windows.Count == 0) { 失败("原生表格面板没有窗口"); return; }
+                        Window w = Application.Current.Windows[0];
+                        ReoTablePanelTestApi api = 窗实例.测试接口;
+                        Grid 根 = api.Root;
+                        try { w.UpdateLayout(); } catch { }
+                        存截图(w, Environment.GetEnvironmentVariable("DPCOST_SHOT"));
+                        真("原生面板 初始读取普通表格", api.当前数据 != null && api.当前索引 == 0
+                            && api.当前数据.信息.s类型名 == "普通表格");
+                        ComboBox 表选择 = 根.FindName("TableCombo") as ComboBox;
+                        真("原生面板 表格清单列出两个表", 表选择 != null && 表选择.Items.Count == 2);
+                        真("原生面板 初始普通表可操作", (根.FindName("InsertRowAboveButton") as Button).IsEnabled
+                            && (根.FindName("FormatButton") as Button).IsEnabled);
+                        真("原生面板 文档标题与范围提示", 取文本(根, "DocTitleText").Contains("DP装配体")
+                            && 取文本(根, "RangeHintText").Contains("第 1 行、第 1 列"));
+
+                        // 切到材料明细表：只读自动表只能整理格式，结构/文本按钮禁用
+                        表选择.SelectedIndex = 1;
+                        真("原生面板 材料明细表只读", api.当前索引 == 1 && 取文本(根, "TableInfoText").Contains("材料明细表")
+                            && !(根.FindName("InsertRowAboveButton") as Button).IsEnabled
+                            && !(根.FindName("PasteButton") as Button).IsEnabled
+                            && (根.FindName("FormatButton") as Button).IsEnabled);
+                        表选择.SelectedIndex = 0;
+
+                        // 插入行（第2行下方）
+                        (根.FindName("StartRowBox") as TextBox).Text = "2";
+                        (根.FindName("StartColBox") as TextBox).Text = "1";
+                        (根.FindName("RowCountBox") as TextBox).Text = "1";
+                        (根.FindName("ColCountBox") as TextBox).Text = "1";
+                        点按钮(根, "InsertRowBelowButton");
+                        真("原生面板 插入行写回宿主", 宿主.i插入行次数 == 1 && 宿主.l表[0].行数 == 4
+                            && 取文本(根, "FooterStatusText").Contains("插入 1 行"));
+
+                        // 插入列（第1列右侧）
+                        (根.FindName("StartRowBox") as TextBox).Text = "1";
+                        (根.FindName("StartColBox") as TextBox).Text = "1";
+                        点按钮(根, "InsertColRightButton");
+                        真("原生面板 插入列写回宿主", 宿主.i插入列次数 == 1 && 宿主.l表[0].列数 == 5
+                            && 取文本(根, "FooterStatusText").Contains("插入 1 列"));
+
+                        // 合并第2行第1~2列，再取消合并
+                        (根.FindName("StartRowBox") as TextBox).Text = "2";
+                        (根.FindName("StartColBox") as TextBox).Text = "1";
+                        (根.FindName("RowCountBox") as TextBox).Text = "1";
+                        (根.FindName("ColCountBox") as TextBox).Text = "2";
+                        点按钮(根, "MergeCellsButton");
+                        真("原生面板 合并写回宿主", 宿主.i合并次数 == 1 && 宿主.l表[0].l合并.Count >= 1
+                            && 取文本(根, "FooterStatusText").Contains("合并"));
+                        (根.FindName("ColCountBox") as TextBox).Text = "1";
+                        点按钮(根, "UnmergeCellsButton");
+                        真("原生面板 取消合并写回宿主", 宿主.i拆分次数 == 1);
+
+                        // 查找替换
+                        (根.FindName("FindBox") as TextBox).Text = "M6螺母";
+                        (根.FindName("ReplaceBox") as TextBox).Text = "M6螺帽";
+                        int 写回前 = 宿主.i写回次数;
+                        点按钮(根, "ReplaceButton");
+                        真("原生面板 查找替换写回", 宿主.i写回次数 > 写回前 && 宿主.l表[0].文本(1, 2) == "M6螺帽"
+                            && 取文本(根, "FooterStatusText").Contains("替换"));
+
+                        // 粘贴多格到起始格（第2行第2列；测试直接注入 TSV 文本，避免依赖系统剪贴板）
+                        (根.FindName("StartRowBox") as TextBox).Text = "2";
+                        (根.FindName("StartColBox") as TextBox).Text = "2";
+                        (根.FindName("RowCountBox") as TextBox).Text = "1";
+                        (根.FindName("ColCountBox") as TextBox).Text = "1";
+                        写回前 = 宿主.i写回次数;
+                        api.粘贴文本("P1\tP2\r\nQ1\tQ2");
+                        真("原生面板 多格粘贴写回", 宿主.i写回次数 > 写回前
+                            && 宿主.l表[0].文本(1, 1) == "P1" && 宿主.l表[0].文本(2, 2) == "Q2");
+
+                        // 一键整理格式
+                        (根.FindName("RowHeightBox") as TextBox).Text = "7.5";
+                        (根.FindName("ColWidthBox") as TextBox).Text = "25";
+                        (根.FindName("LastColWidthBox") as TextBox).Text = "18";
+                        点按钮(根, "FormatButton");
+                        真("原生面板 一键整理格式", 宿主.o最后格式 != null && 宿主.o最后格式.b设置行高
+                            && Math.Abs(宿主.o最后格式.n行高mm - 7.5) < 1e-9
+                            && 宿主.o最后格式.b设置末列宽 && Math.Abs(宿主.o最后格式.n末列宽mm - 18) < 1e-9
+                            && Math.Abs(宿主.l表[0].l列宽mm[宿主.l表[0].列数 - 1] - 18) < 1e-9
+                            && 取文本(根, "FooterStatusText").Contains("整理格式"));
+
+                        // 只设置选区行高
+                        (根.FindName("StartRowBox") as TextBox).Text = "2";
+                        (根.FindName("RowCountBox") as TextBox).Text = "1";
+                        (根.FindName("RowHeightBox") as TextBox).Text = "8.5";
+                        int 尺寸前 = 宿主.i行列尺寸次数;
+                        点按钮(根, "SetRowHeightButton");
+                        真("原生面板 选区行高写回", 宿主.i行列尺寸次数 > 尺寸前
+                            && Math.Abs(宿主.l表[0].l行高mm[1] - 8.5) < 1e-9
+                            && 取文本(根, "FooterStatusText").Contains("设置选区行高"));
+
+                        // 按内容适应列宽/行高
+                        (根.FindName("StartRowBox") as TextBox).Text = "2";
+                        (根.FindName("StartColBox") as TextBox).Text = "1";
+                        (根.FindName("RowCountBox") as TextBox).Text = "1";
+                        (根.FindName("ColCountBox") as TextBox).Text = "1";
+                        尺寸前 = 宿主.i行列尺寸次数;
+                        点按钮(根, "FitColButton");
+                        真("原生面板 适应列宽写回", 宿主.i行列尺寸次数 > 尺寸前
+                            && 取文本(根, "FooterStatusText").Contains("适应列宽"));
+                        尺寸前 = 宿主.i行列尺寸次数;
+                        点按钮(根, "FitRowButton");
+                        真("原生面板 适应行高写回", 宿主.i行列尺寸次数 > 尺寸前
+                            && 取文本(根, "FooterStatusText").Contains("适应行高"));
+                    }
+                    catch (Exception ex)
+                    {
+                        失败("原生表格面板烟测回调异常：" + ex.GetType().FullName + " / " + ex.Message);
+                    }
+                    try { if (Application.Current.Windows.Count > 0) Application.Current.Windows[0].Close(); }
+                    catch { }
+                };
+                o计时.Start();
+                窗实例 = new DpNativeTableWindow(宿主);
+                using (窗实例)
+                    窗实例.ShowDialog();
                 Console.WriteLine("断言：通过 " + i通过 + " 项，失败 " + i失败 + " 项");
                 Console.WriteLine(i失败 == 0 ? "结果：通过" : "结果：失败");
                 try { Directory.Delete(s根, true); } catch { }

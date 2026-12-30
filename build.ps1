@@ -70,6 +70,8 @@ $表格界面资源 = Join-Path $插件根 "src\core\WpfTableWindow.xaml"
 if (-not (Test-Path -LiteralPath $表格界面资源)) { throw "找不到 WPF 工程图表格界面资源：$表格界面资源" }
 $Reo表格界面资源 = Join-Path $插件根 "src\core\WpfReoTableWindow.xaml"
 if (-not (Test-Path -LiteralPath $Reo表格界面资源)) { throw "找不到 WPF ReoGrid 表格界面资源：$Reo表格界面资源" }
+$原生表格界面资源 = Join-Path $插件根 "src\core\WpfNativeTableWindow.xaml"
+if (-not (Test-Path -LiteralPath $原生表格界面资源)) { throw "找不到 WPF 原生表格面板界面资源：$原生表格界面资源" }
 $应用图标资源 = Join-Path $插件根 "src\core\appicon.png"
 if (-not (Test-Path -LiteralPath $应用图标资源)) { throw "找不到窗口品牌图标：$应用图标资源" }
 
@@ -111,6 +113,7 @@ $界面嵌入 = @(
     "/resource:$更新界面资源,WpfUpdateWindow.xaml",
     "/resource:$表格界面资源,WpfTableWindow.xaml",
     "/resource:$Reo表格界面资源,WpfReoTableWindow.xaml",
+    "/resource:$原生表格界面资源,WpfNativeTableWindow.xaml",
     "/resource:$应用图标资源,DpCostSw.appicon.png"
 )
 
