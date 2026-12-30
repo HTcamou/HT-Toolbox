@@ -260,6 +260,41 @@
       </Setter>
     </Style>
 
+    <Style x:Key="RibbonToggle" TargetType="{x:Type ToggleButton}">
+      <Setter Property="Width" Value="25"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#3D5470"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="#D3DEEA"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ToggleButton}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#EDF5FF"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#DCEBFF"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#8FB8EF"/>
+                <Setter Property="Foreground" Value="#1F5FBF"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.42"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="RibbonGroupLabel" TargetType="{x:Type TextBlock}">
       <Setter Property="FontSize" Value="10"/>
       <Setter Property="Foreground" Value="#93A2B4"/>
@@ -501,12 +536,13 @@
                 </StackPanel>
                 <Button x:Name="HelpButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
                         Content="ⓘ 操作说明" Style="{StaticResource WpsLinkButton}"
-                        ToolTip="鼠标拖选、Shift/Ctrl 扩展、点行列头选整行整列、双击列头/行头分隔线自动适应内容（行高只自动增高不压缩）、拖拽填充柄、直接输入/双击编辑、Enter/Tab/方向键导航、Ctrl+C/X/V、Delete 清除、Ctrl+Z/Y 撤销重做、行列宽高拖拽、合并/取消合并、插入/删除行列、右键菜单提供剪切复制/插入/删除/行高列宽/最适合尺寸/清除内容/设置单元格格式。插入行/列、删除行/列与合并/取消合并以当前选区为准；仅普通表格可批量编辑，材料明细表等只读（可调行列尺寸与一键整理格式）；所有修改仍暂存在窗口，点击「应用到表格」才一次性写回 SolidWorks，不自动保存。"/>
+                        ToolTip="鼠标拖选、Shift/Ctrl 扩展、点行列头选整行整列（Ctrl+单击可多选不连续列/行）、双击列头/行头分隔线自动适应内容（行高只自动增高不压缩）、字体组可改字体/字号（整数磅）/加粗/斜体/下划线/删除线，Ctrl+B/I/U 快捷切换；拖拽填充柄、直接输入/双击编辑、Enter/Tab/方向键导航、Ctrl+C/X/V、Delete 清除、Ctrl+Z/Y 撤销重做、行列宽高拖拽、合并/取消合并、插入/删除行列、右键菜单提供剪切复制/插入/删除/行高列宽/最适合尺寸/清除内容/设置单元格格式。插入行/列、删除行/列与合并/取消合并以当前选区为准；仅普通表格可批量编辑并修改字体，材料明细表等只读（可调行列尺寸与一键整理格式）；所有修改仍暂存在窗口，点击「应用到表格」才一次性写回 SolidWorks，不自动保存。"/>
               </Grid>
             </Border>
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Height="84">
               <Grid Height="80" Margin="4,2,4,0">
                 <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
@@ -526,7 +562,33 @@
                   </Grid>
                 </Border>
 
-                <Border Grid.Column="1" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
+                <Border Grid.Column="1" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="6,2,6,0">
+                  <Grid Width="280">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                      <ComboBox x:Name="FontNameCombo" Width="112" Height="24" FontFamily="Microsoft YaHei UI" FontSize="11.5"
+                                IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
+                                ToolTip="字体（可从列表选择，也可直接输入字体名后回车）"/>
+                      <ComboBox x:Name="FontSizeCombo" Width="48" Height="24" Margin="4,0,0,0" FontFamily="Microsoft YaHei UI" FontSize="11.5"
+                                IsEditable="True" IsTextSearchEnabled="False" ToolTip="字号（1～500 的整数磅，回车确认）"/>
+                      <ToggleButton x:Name="BoldToggle" Style="{StaticResource RibbonToggle}" Margin="6,0,0,0" ToolTip="加粗 (Ctrl+B)">
+                        <TextBlock Text="B" FontFamily="Segoe UI" FontSize="12" FontWeight="Bold"/>
+                      </ToggleButton>
+                      <ToggleButton x:Name="ItalicToggle" Style="{StaticResource RibbonToggle}" Margin="2,0,0,0" ToolTip="斜体 (Ctrl+I)">
+                        <TextBlock Text="I" FontFamily="Segoe UI" FontSize="12" FontStyle="Italic"/>
+                      </ToggleButton>
+                      <ToggleButton x:Name="UnderlineToggle" Style="{StaticResource RibbonToggle}" Margin="2,0,0,0" ToolTip="下划线 (Ctrl+U)">
+                        <TextBlock Text="U" FontFamily="Segoe UI" FontSize="12" TextDecorations="Underline"/>
+                      </ToggleButton>
+                      <ToggleButton x:Name="StrikeToggle" Style="{StaticResource RibbonToggle}" Margin="2,0,0,0" ToolTip="删除线">
+                        <TextBlock Text="S" FontFamily="Segoe UI" FontSize="12" TextDecorations="Strikethrough"/>
+                      </ToggleButton>
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Text="字体" Style="{StaticResource RibbonGroupLabel}"/>
+                  </Grid>
+                </Border>
+
+                <Border Grid.Column="2" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
                   <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
                     <UniformGrid Grid.Row="0" Rows="2" Columns="3" Width="234" VerticalAlignment="Center">
@@ -541,7 +603,7 @@
                   </Grid>
                 </Border>
 
-                <Border Grid.Column="2" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
+                <Border Grid.Column="3" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
                   <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
                     <UniformGrid Grid.Row="0" Rows="2" Columns="2" Width="176" VerticalAlignment="Center">
@@ -554,7 +616,7 @@
                   </Grid>
                 </Border>
 
-                <Border Grid.Column="3" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
+                <Border Grid.Column="4" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
                   <Grid Width="246">
                     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" VerticalAlignment="Center">
@@ -577,7 +639,7 @@
                   </Grid>
                 </Border>
 
-                <Border Grid.Column="4" Padding="8,2,4,0">
+                <Border Grid.Column="5" Padding="8,2,4,0">
                   <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
                     <UniformGrid Grid.Row="0" Rows="2" Columns="2" Width="144" VerticalAlignment="Center">

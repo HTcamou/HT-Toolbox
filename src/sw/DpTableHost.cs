@@ -344,6 +344,66 @@ namespace DpCostSw
                 return r;
             }
         }
+        // 字体格式写回：逐个可编辑普通表格单元格设置字体名/字号/粗斜下划删除线，失败时回滚。
+        // 表头等只读文本单元格也允许改字体，因此这里不按 IsCellTextEditable 过滤，只跳过合并覆盖格。
+        public Dp表格写回结果 写回字体格式(int i索引, Dp表格数据 目标)
+        {
+            Dp表格写回结果 r = new Dp表格写回结果();
+            string s错误;
+            ITableAnnotation o表 = 取可编辑表(i索引, out s错误);
+            if (o表 == null) { r.s错误 = s错误; return r; }
+            if (目标 == null) { r.s错误 = "没有目标表格数据。"; return r; }
+            List<int> l已写行 = new List<int>();
+            List<int> l已写列 = new List<int>();
+            List<Dp表格字体> l旧字体 = new List<Dp表格字体>();
+            Dp表格字体 表级 = new Dp表格字体();
+            try
+            {
+                int i行 = o表.RowCount; int i列 = o表.ColumnCount;
+                if (i行 != 目标.行数 || i列 != 目标.列数)
+                    throw new Exception("表格行列数与本地工作数据不一致（SW " + i行 + "×" + i列 + "，本地 " + 目标.行数 + "×" + 目标.列数 + "）。");
+                ITextFormat o表级格式 = null;
+                try { o表级格式 = o表.GetTextFormat() as ITextFormat; } catch { }
+                表级 = 解析表格字体(o表级格式) ?? new Dp表格字体();
+                for (int rr = 0; rr < i行; rr++)
+                {
+                    for (int c = 0; c < i列; c++)
+                    {
+                        if (目标.l合并 != null)
+                        {
+                            Dp表格合并区域 区 = DpTableCore.取合并区域(目标, rr, c);
+                            if (区 != null && (rr != 区.i起始行 || c != 区.i起始列)) continue;
+                        }
+                        Dp表格字体 目标字 = Dp表格字体.规范化(目标.取字体(rr, c));
+                        Dp表格字体 当前字 = 取有效单元格字体(o表, 表级, rr, c);
+                        if (当前字 != null && Dp表格字体.相同(当前字, 目标字)) continue;
+                        写单元格字体(o表, 表级, rr, c, 目标字);
+                        l已写行.Add(rr); l已写列.Add(c);
+                        l旧字体.Add(当前字 ?? new Dp表格字体());
+                    }
+                }
+                r.b成功 = true;
+                r.i修改数 = l已写行.Count;
+                r.s摘要 = "写回字体 " + l已写行.Count + " 格";
+                if (l已写行.Count > 0)
+                    DpCostLog.写("字体写回：表格 " + (i索引 + 1) + "，修改 " + l已写行.Count + " 个单元格字体（不自动保存）。");
+                return r;
+            }
+            catch (Exception ex)
+            {
+                bool b回滚 = true;
+                for (int i = l已写行.Count - 1; i >= 0; i--)
+                {
+                    try { 写单元格字体(o表, 表级, l已写行[i], l已写列[i], l旧字体[i]); }
+                    catch { b回滚 = false; }
+                }
+                r.b成功 = false; r.i修改数 = 0;
+                r.s错误 = "写回字体格式失败：" + ex.Message + (b回滚 ? "（已回滚本次字体修改）" : "（回滚未全部完成，请检查表格）");
+                DpCostLog.写("写回字体格式失败：" + r.s错误);
+                return r;
+            }
+        }
+
         public Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项)
         {
             Dp表格写回结果 r = new Dp表格写回结果();
@@ -1081,6 +1141,62 @@ namespace DpCostSw
             try { o字体.b下划线 = o格式.Underline; b读到 = true; } catch { }
             try { o字体.b删除线 = o格式.Strikeout; b读到 = true; } catch { }
             return b读到 ? o字体 : null;
+        }
+
+        static Dp表格字体 取有效单元格字体(ITableAnnotation o表, Dp表格字体 表级, int r, int c)
+        {
+            ITextFormat o格式 = null;
+            try { o格式 = o表.GetCellTextFormat(r, c) as ITextFormat; } catch { }
+            Dp表格字体 字 = 解析表格字体(o格式);
+            Dp表格字体 续 = 表级 ?? new Dp表格字体();
+            if (字 == null) return Dp表格字体.规范化(续);
+            字 = 字.克隆();
+            if (string.IsNullOrWhiteSpace(字.s字体名)) 字.s字体名 = 续.s字体名 ?? "";
+            if (字.n字号pt <= 0.1) 字.n字号pt = 续.n字号pt;
+            return Dp表格字体.规范化(字);
+        }
+
+        static void 写单元格字体(ITableAnnotation o表, Dp表格字体 表级, int r, int c, Dp表格字体 目标字)
+        {
+            Dp表格字体 字 = Dp表格字体.规范化(目标字);
+            TextFormat o格式 = null;
+            try { o格式 = o表.GetCellTextFormat(r, c); } catch { }
+            if (o格式 == null)
+            {
+                try { o格式 = o表.GetTextFormat(); } catch { }
+            }
+            if (o格式 == null) throw new Exception("无法获取第 " + (r + 1) + " 行第 " + (c + 1) + " 列的文本格式对象。");
+            try { o格式.TypeFaceName = 字.s字体名; }
+            catch (Exception ex) { throw new Exception("设置第 " + (r + 1) + " 行第 " + (c + 1) + " 列字体名失败：" + ex.Message); }
+            int iPts = (int)Math.Round(字.n字号pt);
+            try { o格式.CharHeightInPts = iPts; }
+            catch
+            {
+                try { o格式.CharHeight = iPts * 25.4 / 72.0 / 1000.0; }
+                catch (Exception ex) { throw new Exception("设置第 " + (r + 1) + " 行第 " + (c + 1) + " 列字号失败：" + ex.Message); }
+            }
+            try
+            {
+                o格式.Bold = 字.b粗体;
+                o格式.Italic = 字.b斜体;
+                o格式.Underline = 字.b下划线;
+                o格式.Strikeout = 字.b删除线;
+            }
+            catch (Exception ex) { throw new Exception("设置第 " + (r + 1) + " 行第 " + (c + 1) + " 列字形失败：" + ex.Message); }
+            bool b成 = false;
+            try { b成 = o表.SetCellTextFormat(r, c, false, o格式); }
+            catch (Exception ex) { throw new Exception("写入第 " + (r + 1) + " 行第 " + (c + 1) + " 列字体格式失败：" + ex.Message); }
+            if (!b成) throw new Exception("SolidWorks 拒绝设置第 " + (r + 1) + " 行第 " + (c + 1) + " 列的字体格式。");
+            Dp表格字体 回 = 取有效单元格字体(o表, 表级, r, c);
+            if (回 != null)
+            {
+                if (Math.Abs(回.n字号pt - iPts) > 0.51)
+                    throw new Exception("第 " + (r + 1) + " 行第 " + (c + 1) + " 列字号回读不一致（目标 " + iPts + " pt，实际 " + 回.n字号pt.ToString("0.##") + " pt）。");
+                if (回.b粗体 != 字.b粗体 || 回.b斜体 != 字.b斜体 || 回.b下划线 != 字.b下划线 || 回.b删除线 != 字.b删除线)
+                    throw new Exception("第 " + (r + 1) + " 行第 " + (c + 1) + " 列字形回读不一致。");
+                if (!string.Equals(回.s字体名, 字.s字体名, StringComparison.OrdinalIgnoreCase))
+                    DpCostLog.写("字体回读与目标不同（可能被 SolidWorks 替换）：第 " + (r + 1) + " 行第 " + (c + 1) + " 列，目标「" + 字.s字体名 + "」，实际「" + 回.s字体名 + "」。");
+            }
         }
 
         static Dp表格信息 生成信息(int i索引, ITableAnnotation o表)

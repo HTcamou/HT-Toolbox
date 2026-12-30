@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
@@ -49,6 +50,10 @@ namespace DpCostSw
             FillDownButton, FillRightButton, UndoButton, RedoButton;
         readonly TextBox FindBox, ReplaceBox, RowHeightBox, ColWidthBox, LastColWidthBox;
         readonly CheckBox CaseCheckBox, LockRowCheck, LockColCheck, CenterHCheck, CenterVCheck;
+        readonly ComboBox FontNameCombo, FontSizeCombo;
+        readonly ToggleButton BoldToggle, ItalicToggle, UnderlineToggle, StrikeToggle;
+        bool b同步字体栏 = false;
+        string s已同步字体名 = "", s已同步字号 = "";
         readonly ReoGridControl ReoGrid;
         readonly ContextMenu 右键菜单, 列头菜单, 行头菜单;
         Worksheet o已挂载WS;
@@ -129,6 +134,12 @@ namespace DpCostSw
             LockColCheck = 查找<CheckBox>("LockColCheck");
             CenterHCheck = 查找<CheckBox>("CenterHCheck");
             CenterVCheck = 查找<CheckBox>("CenterVCheck");
+            FontNameCombo = 查找<ComboBox>("FontNameCombo");
+            FontSizeCombo = 查找<ComboBox>("FontSizeCombo");
+            BoldToggle = 查找<ToggleButton>("BoldToggle");
+            ItalicToggle = 查找<ToggleButton>("ItalicToggle");
+            UnderlineToggle = 查找<ToggleButton>("UnderlineToggle");
+            StrikeToggle = 查找<ToggleButton>("StrikeToggle");
 
             窗 = new Window();
             窗.Title = DpBrand.窗口标题("工程图表格");
@@ -235,6 +246,7 @@ namespace DpCostSw
                 int i = TableCombo.SelectedIndex;
                 if (i >= 0 && i < l表.Count) 载入表格(i, true);
             };
+            初始化字体栏();
 
             ReoHost.SizeChanged += delegate { if (!b加载中) 更新显示比例(); };
             窗.Loaded += delegate
@@ -267,6 +279,9 @@ namespace DpCostSw
             if (e.Key == Key.C) { 复制选区(); e.Handled = true; }
             else if (e.Key == Key.X) { 剪切选区(); e.Handled = true; }
             else if (e.Key == Key.V) { 粘贴剪贴板(); e.Handled = true; }
+            else if (e.Key == Key.B) { 切换字体样式(PlainStyleFlag.FontStyleBold, "加粗"); e.Handled = true; }
+            else if (e.Key == Key.I) { 切换字体样式(PlainStyleFlag.FontStyleItalic, "斜体"); e.Handled = true; }
+            else if (e.Key == Key.U) { 切换字体样式(PlainStyleFlag.FontStyleUnderline, "下划线"); e.Handled = true; }
         }
 
         bool 处理Esc按键()
@@ -309,6 +324,269 @@ namespace DpCostSw
             if (t == null) throw new InvalidOperationException("表格窗口缺少控件：" + s名称);
             return t;
         }
+
+        void 初始化字体栏()
+        {
+            b同步字体栏 = true;
+            try
+            {
+                SortedSet<string> o字体集 = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string s预置 in new string[] { "宋体", "仿宋", "黑体", "楷体", "微软雅黑", "等线", "Arial", "Times New Roman", "Calibri", "Consolas" })
+                    o字体集.Add(s预置);
+                try
+                {
+                    foreach (FontFamily ff in Fonts.SystemFontFamilies)
+                    {
+                        try
+                        {
+                            if (!string.IsNullOrWhiteSpace(ff.Source)) o字体集.Add(ff.Source.Trim());
+                            foreach (string s本地 in ff.FamilyNames.Values)
+                                if (!string.IsNullOrWhiteSpace(s本地)) o字体集.Add(s本地.Trim());
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                FontNameCombo.ItemsSource = new List<string>(o字体集);
+                FontNameCombo.Text = "宋体";
+                FontSizeCombo.ItemsSource = new List<string>(new string[] { "6", "7", "7.5", "8", "9", "10", "10.5", "11", "12", "14", "16", "18", "20", "22", "24", "28", "32", "36", "48", "72" });
+                FontSizeCombo.Text = "10.5";
+            }
+            finally { b同步字体栏 = false; }
+            FontNameCombo.SelectionChanged += delegate(object o发送者, SelectionChangedEventArgs e)
+            {
+                if (b同步字体栏) return;
+                提交字体名();
+            };
+            FontNameCombo.LostFocus += delegate { if (!b同步字体栏) 提交字体名(); };
+            FontNameCombo.KeyDown += delegate(object o发送者, KeyEventArgs e)
+            {
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                提交字体名();
+                try { ReoGrid.Focus(); } catch { }
+            };
+            FontSizeCombo.SelectionChanged += delegate(object o发送者, SelectionChangedEventArgs e)
+            {
+                if (b同步字体栏) return;
+                提交字号();
+            };
+            FontSizeCombo.LostFocus += delegate { if (!b同步字体栏) 提交字号(); };
+            FontSizeCombo.KeyDown += delegate(object o发送者, KeyEventArgs e)
+            {
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                提交字号();
+                try { ReoGrid.Focus(); } catch { }
+            };
+            BoldToggle.Click += delegate { 切换字体样式(PlainStyleFlag.FontStyleBold, "加粗"); };
+            ItalicToggle.Click += delegate { 切换字体样式(PlainStyleFlag.FontStyleItalic, "斜体"); };
+            UnderlineToggle.Click += delegate { 切换字体样式(PlainStyleFlag.FontStyleUnderline, "下划线"); };
+            StrikeToggle.Click += delegate { 切换字体样式(PlainStyleFlag.FontStyleStrikethrough, "删除线"); };
+        }
+
+        void SetFontControlsEnabled(bool b启用)
+        {
+            foreach (Control o控 in new Control[] { FontNameCombo, FontSizeCombo, BoldToggle, ItalicToggle, UnderlineToggle, StrikeToggle })
+                if (o控 != null) o控.IsEnabled = b启用;
+        }
+
+        static Dp表格字体 取样式字体(WorksheetRangeStyle 样式)
+        {
+            Dp表格字体 字体 = new Dp表格字体();
+            if (样式 != null)
+            {
+                if (!string.IsNullOrWhiteSpace(样式.FontName)) 字体.s字体名 = 样式.FontName.Trim();
+                if (样式.FontSize > 0.1f && 样式.FontSize < 500f) 字体.n字号pt = 样式.FontSize;
+                字体.b粗体 = 样式.Bold;
+                字体.b斜体 = 样式.Italic;
+                字体.b下划线 = 样式.Underline;
+                字体.b删除线 = 样式.Strikethrough;
+            }
+            return Dp表格字体.规范化(字体);
+        }
+
+        Dp表格字体 取工作表单格字体(Worksheet ws, int r, int c)
+        {
+            WorksheetRangeStyle 样式 = null;
+            try { 样式 = ws.GetCellStyles(r, c); } catch { }
+            return 取样式字体(样式);
+        }
+
+        void 同步字体栏状态()
+        {
+            if (b同步字体栏 || FontNameCombo == null || FontSizeCombo == null || BoldToggle == null) return;
+            Worksheet ws = 当前WS();
+            if (ws == null || o原始数据 == null) return;
+            RangePosition 选 = ws.SelectionRange;
+            CellPosition 焦点 = ws.FocusPos;
+            int r = 选.IsEmpty ? 焦点.Row : 选.Row;
+            int c = 选.IsEmpty ? 焦点.Col : 选.Col;
+            if (r < 0 || c < 0 || r >= ws.RowCount || c >= ws.ColumnCount)
+            {
+                r = Math.Max(0, Math.Min(ws.RowCount - 1, 焦点.Row));
+                c = Math.Max(0, Math.Min(ws.ColumnCount - 1, 焦点.Col));
+            }
+            if (r < 0 || c < 0 || r >= ws.RowCount || c >= ws.ColumnCount) return;
+            Dp表格字体 字体 = 取工作表单格字体(ws, r, c);
+            string s字号 = 尺寸文本(字体.n字号pt);
+            b同步字体栏 = true;
+            try
+            {
+                FontNameCombo.Text = 字体.s字体名;
+                FontSizeCombo.Text = s字号;
+                BoldToggle.IsChecked = 字体.b粗体;
+                ItalicToggle.IsChecked = 字体.b斜体;
+                UnderlineToggle.IsChecked = 字体.b下划线;
+                StrikeToggle.IsChecked = 字体.b删除线;
+                s已同步字体名 = 字体.s字体名;
+                s已同步字号 = s字号;
+            }
+            finally { b同步字体栏 = false; }
+        }
+
+        void 提交字体名()
+        {
+            if (b同步字体栏 || b执行中 || b加载中 || b初始化中) return;
+            string s名 = (FontNameCombo.Text ?? "").Trim();
+            if (s名.Length == 0 || s名 == s已同步字体名) { 同步字体栏状态(); return; }
+            if (s名.Length > 100)
+            {
+                设页脚("字体名称过长，请重新输入。", true);
+                同步字体栏状态();
+                return;
+            }
+            设置字体名(s名);
+        }
+
+        void 提交字号()
+        {
+            if (b同步字体栏 || b执行中 || b加载中 || b初始化中) return;
+            string s文 = (FontSizeCombo.Text ?? "").Trim();
+            if (s文.Length == 0 || s文 == s已同步字号) { 同步字体栏状态(); return; }
+            设置字号(s文);
+        }
+
+        bool 检查字体可编辑()
+        {
+            if (b执行中 || b加载中 || b初始化中 || o原始数据 == null) return false;
+            if (!b表可编辑)
+            {
+                设页脚("当前表格为只读（自动生成），不能修改字体格式。", true);
+                return false;
+            }
+            return true;
+        }
+
+        List<RangePosition> 取字体作用区域(Worksheet ws)
+        {
+            List<RangePosition> l = new List<RangePosition>();
+            if (ws == null) return l;
+            HashSet<string> o已加 = new HashSet<string>();
+            Action<int, int, int, int> 加 = delegate(int r, int c, int rows, int cols)
+            {
+                if (r < 0 || c < 0 || rows <= 0 || cols <= 0) return;
+                int i末行 = Math.Min(ws.RowCount, r + rows), i末列 = Math.Min(ws.ColumnCount, c + cols);
+                if (i末行 <= r || i末列 <= c) return;
+                string s键 = r + "," + c + "," + (i末行 - r) + "," + (i末列 - c);
+                if (!o已加.Add(s键)) return;
+                l.Add(new RangePosition(r, c, i末行 - r, i末列 - c));
+            };
+            RangePosition 选 = ws.SelectionRange;
+            if (!选.IsEmpty) 加(选.Row, 选.Col, 选.Rows, 选.Cols);
+            foreach (int c in l附加选中列) if (c >= 0 && c < ws.ColumnCount) 加(0, c, ws.RowCount, 1);
+            foreach (int r in l附加选中行) if (r >= 0 && r < ws.RowCount) 加(r, 0, 1, ws.ColumnCount);
+            return l;
+        }
+
+        void 应用字体样式(WorksheetRangeStyle 样式, string s操作说明)
+        {
+            if (!检查字体可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null || 样式 == null) return;
+            List<RangePosition> l区 = 取字体作用区域(ws);
+            if (l区.Count == 0)
+            {
+                设页脚("请先选中要修改字体的单元格或行列。", true);
+                return;
+            }
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            try
+            {
+                if (l区.Count == 1) ReoGrid.DoAction(ws, new SetRangeStyleAction(l区[0], 样式));
+                else
+                {
+                    WorksheetActionGroup 组 = new WorksheetActionGroup();
+                    for (int i = 0; i < l区.Count; i++) 组.Actions.Add(new SetRangeStyleAction(l区[i], 样式));
+                    ReoGrid.DoAction(ws, 组);
+                }
+                刷新网格显示(ws);
+                同步字体栏状态();
+                设页脚(s操作说明 + "（未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("设置字体格式失败：" + ex.Message, true); }
+        }
+
+        void 设置字体名(string s名)
+        {
+            if (!检查字体可编辑()) return;
+            s名 = (s名 ?? "").Trim();
+            if (s名.Length == 0 || s名.Length > 100) { 同步字体栏状态(); return; }
+            WorksheetRangeStyle 样式 = new WorksheetRangeStyle();
+            样式.Flag = PlainStyleFlag.FontName;
+            样式.FontName = s名;
+            应用字体样式(样式, "字体已设为「" + s名 + "」");
+        }
+
+        void 设置字号(string s文)
+        {
+            if (!检查字体可编辑()) return;
+            double n;
+            if (!double.TryParse((s文 ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out n)) n = 0;
+            if (n < 1.0 || n > 500.0 || Math.Abs(n - Math.Round(n)) > 0.01)
+            {
+                设页脚("字号请输入 1～500 的整数磅值（SolidWorks 表格按整数磅保存）。", true);
+                同步字体栏状态();
+                return;
+            }
+            int iPts = (int)Math.Round(n);
+            WorksheetRangeStyle 样式 = new WorksheetRangeStyle();
+            样式.Flag = PlainStyleFlag.FontSize;
+            样式.FontSize = iPts;
+            应用字体样式(样式, "字号已设为 " + iPts + " pt");
+        }
+
+        void 切换字体样式(PlainStyleFlag 标志, string s名称)
+        {
+            if (!检查字体可编辑()) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            RangePosition 选 = ws.SelectionRange;
+            int r = 选.IsEmpty ? ws.FocusPos.Row : 选.Row;
+            int c = 选.IsEmpty ? ws.FocusPos.Col : 选.Col;
+            if (r < 0 || c < 0 || r >= ws.RowCount || c >= ws.ColumnCount) return;
+            Dp表格字体 当前 = 取工作表单格字体(ws, r, c);
+            bool b原 = false;
+            WorksheetRangeStyle 样式 = new WorksheetRangeStyle();
+            样式.Flag = 标志;
+            if (标志 == PlainStyleFlag.FontStyleBold) { b原 = 当前.b粗体; 样式.Bold = !b原; }
+            else if (标志 == PlainStyleFlag.FontStyleItalic) { b原 = 当前.b斜体; 样式.Italic = !b原; }
+            else if (标志 == PlainStyleFlag.FontStyleUnderline) { b原 = 当前.b下划线; 样式.Underline = !b原; }
+            else if (标志 == PlainStyleFlag.FontStyleStrikethrough) { b原 = 当前.b删除线; 样式.Strikethrough = !b原; }
+            else return;
+            应用字体样式(样式, "已" + (!b原 ? "设置" : "取消") + s名称);
+        }
+
+        internal void 测试设置字体名(string s名) { b同步字体栏 = false; 设置字体名(s名); }
+        internal void 测试设置字号(string s文) { b同步字体栏 = false; 设置字号(s文); }
+        internal void 测试切换字体样式(PlainStyleFlag 标志, string s名称) { b同步字体栏 = false; 切换字体样式(标志, s名称); }
+        internal string 测试字体栏字体名 { get { return FontNameCombo.Text; } }
+        internal string 测试字体栏字号 { get { return FontSizeCombo.Text; } }
+        internal bool? 测试字体栏粗体 { get { return BoldToggle.IsChecked; } }
+        internal bool? 测试字体栏斜体 { get { return ItalicToggle.IsChecked; } }
+        internal bool? 测试字体栏下划线 { get { return UnderlineToggle.IsChecked; } }
+        internal bool? 测试字体栏删除线 { get { return StrikeToggle.IsChecked; } }
+        internal bool 测试字体控件可用 { get { return FontNameCombo.IsEnabled && FontSizeCombo.IsEnabled && BoldToggle.IsEnabled; } }
 
         static bool 表可编辑(Dp表格信息 信息)
         {
@@ -506,6 +784,7 @@ namespace DpCostSw
             加载到ReoGrid();
             更新操作按钮();
             更新状态提示();
+            同步字体栏状态();
         }
 
         // 按 96 DPI 将毫米换算为 WPF/ReoGrid 逻辑像素（1 mm = 96/25.4 DIP），
@@ -805,6 +1084,7 @@ namespace DpCostSw
             UndoButton.IsEnabled = false;
             RedoButton.IsEnabled = false;
             设置结构按钮可用(false);
+            SetFontControlsEnabled(false);
         }
 
         void 设置结构按钮可用(bool b可用)
@@ -837,6 +1117,7 @@ namespace DpCostSw
             FillRightButton.IsEnabled = b编;
             UndoButton.IsEnabled = b编 && i撤销数 > 0;
             RedoButton.IsEnabled = b编 && i重做数 > 0;
+            SetFontControlsEnabled(b编);
             SetFormatInputsEnabled(o原始数据 != null && 表可整理格式(o原始数据.信息));
             ApplyButton.IsEnabled = b有 && (b编 || (表可整理格式(o原始数据 != null ? o原始数据.信息 : null) && 有待应用修改()));
         }
@@ -888,6 +1169,7 @@ namespace DpCostSw
             if (b加载中 || b初始化中) return;
             调度计数更新();
             try { 更新状态提示(); } catch { }
+            try { 同步字体栏状态(); } catch { }
             try { if (!b自适应计算中 && 动作含列宽变化(e.Action)) 安排列宽变化后增高行高(); } catch { }
         }
 
@@ -897,6 +1179,7 @@ namespace DpCostSw
             b刚撤销 = true; b刚重做 = false;
             调度计数更新();
             try { 更新状态提示(); } catch { }
+            try { 同步字体栏状态(); } catch { }
             延迟刷新网格显示(当前WS());
             try { if (!b自适应计算中 && 动作含列宽变化(e.Action)) 安排列宽变化后增高行高(); } catch { }
         }
@@ -907,6 +1190,7 @@ namespace DpCostSw
             b刚重做 = true; b刚撤销 = false;
             调度计数更新();
             try { 更新状态提示(); } catch { }
+            try { 同步字体栏状态(); } catch { }
             延迟刷新网格显示(当前WS());
             try { if (!b自适应计算中 && 动作含列宽变化(e.Action)) 安排列宽变化后增高行高(); } catch { }
         }
@@ -967,12 +1251,13 @@ namespace DpCostSw
             if (ws == null) return;
             ws.SelectionRangeChanged += delegate(object s, RangeEventArgs e)
             {
-                if (b正在设置表头选区 || b加载中 || b初始化中) return;
-                if (l附加选中列.Count > 0 || l附加选中行.Count > 0)
+                if (b加载中 || b初始化中) return;
+                if (!b正在设置表头选区 && (l附加选中列.Count > 0 || l附加选中行.Count > 0))
                 {
                     清除附加表头选中();
                     try { 更新状态提示(); } catch { }
                 }
+                try { 同步字体栏状态(); } catch { }
             };
             ws.RowsInserted += delegate(object s, RowsInsertedEventArgs e) { 记录结构变化(false, false, e.Row, e.Count); };
             ws.RowsDeleted += delegate(object s, RowsDeletedEventArgs e) { 记录结构变化(false, true, e.Row, e.Count); };
@@ -2747,6 +3032,7 @@ namespace DpCostSw
                 List<bool> l编 = new List<bool>();
                 List<int> l水 = new List<int>();
                 List<int> l垂 = new List<int>();
+                List<Dp表格字体> l字 = new List<Dp表格字体>();
                 for (int c = 0; c < i列; c++)
                 {
                     l文.Add(取单元文本(ws, r, c));
@@ -2754,19 +3040,22 @@ namespace DpCostSw
                     b可编 = !取只读(ws, r, c);
                     l编.Add(b可编);
                     int iH = 0, iV = 1;
+                    WorksheetRangeStyle st = null;
                     try
                     {
-                        WorksheetRangeStyle st = ws.GetCellStyles(r, c);
+                        st = ws.GetCellStyles(r, c);
                         iH = 转水平代码(st.HAlign);
                         iV = 转垂直代码(st.VAlign);
                     }
                     catch { }
                     l水.Add(iH); l垂.Add(iV);
+                    l字.Add(取样式字体(st));
                 }
                 数据.l文本.Add(l文);
                 数据.l可编辑.Add(l编);
                 数据.l水平对齐.Add(l水);
                 数据.l垂直对齐.Add(l垂);
+                数据.l字体.Add(l字);
                 数据.l行高mm.Add(r < o原始数据.l行高mm.Count ? o原始数据.l行高mm[r] : 6);
                 数据.l锁定行高.Add(false);
             }
@@ -2909,6 +3198,23 @@ namespace DpCostSw
             return o;
         }
 
+        int 统计字体变化(Worksheet ws)
+        {
+            if (ws == null || o原始数据 == null) return 0;
+            if (ws.RowCount != o原始数据.行数 || ws.ColumnCount != o原始数据.列数) return 0;
+            int n = 0;
+            for (int r = 0; r < o原始数据.行数; r++)
+            {
+                for (int c = 0; c < o原始数据.列数; c++)
+                {
+                    Dp表格合并区域 区 = DpTableCore.取合并区域(o原始数据, r, c);
+                    if (区 != null && (r != 区.i起始行 || c != 区.i起始列)) continue;
+                    if (!Dp表格字体.相同(取工作表单格字体(ws, r, c), o原始数据.取字体(r, c))) n++;
+                }
+            }
+            return n;
+        }
+
         bool 有待应用修改()
         {
             if (o原始数据 == null) return false;
@@ -2934,6 +3240,7 @@ namespace DpCostSw
                     if (!string.Equals(s新, s旧, StringComparison.Ordinal)) return true;
                 }
             }
+            if (统计字体变化(ws) > 0) return true;
             return false;
         }
 
@@ -2975,6 +3282,8 @@ namespace DpCostSw
                         }
                 }
                 if (n文本 > 0) l.Add(n文本 + " 格文本");
+                int n字体 = 统计字体变化(ws);
+                if (n字体 > 0) l.Add("字体 " + n字体 + " 格");
                 Dp表格尺寸调整 o尺寸 = 计算尺寸调整(ws);
                 if (o尺寸.改行高数量 > 0) l.Add("行高 " + o尺寸.改行高数量 + " 行");
                 if (o尺寸.改列宽数量 > 0) l.Add("列宽 " + o尺寸.改列宽数量 + " 列");
@@ -4054,6 +4363,9 @@ namespace DpCostSw
                     Dp表格写回结果 文 = o宿主.写回整表文本(i索引, 最终);
                     if (文 == null || !文.b成功) throw new Exception(文 == null ? "写回文本宿主没有返回结果。" : 文.s错误);
                     if (文.i修改数 > 0) l摘要.Add("文本 " + 文.i修改数 + " 格");
+                    Dp表格写回结果 字 = o宿主.写回字体格式(i索引, 最终);
+                    if (字 == null || !字.b成功) throw new Exception(字 == null ? "写回字体宿主没有返回结果。" : 字.s错误);
+                    if (字.i修改数 > 0) l摘要.Add("字体 " + 字.i修改数 + " 格");
                 }
 
                 if (o待应用格式 != null)
@@ -4073,7 +4385,7 @@ namespace DpCostSw
                 b执行中 = false;
                 bool b已校准 = 回读校准当前表(i索引);
                 if (!b已校准) { try { 刷新清单(false); } catch { } }
-                设页脚(s摘要 + (b已校准 ? " 已回读 SolidWorks 实际行列尺寸校准预览。" : ""), false, true);
+                设页脚(s摘要 + (b已校准 ? " 已回读 SolidWorks 实际行列尺寸和字体校准预览。" : ""), false, true);
             }
             catch (Exception ex)
             {

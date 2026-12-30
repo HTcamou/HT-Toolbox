@@ -33,6 +33,8 @@ namespace DpCostSw
     // 单元格字体（取自 SolidWorks 单元格文本格式，预览按相同字体/字号/字形显示）。
     public class Dp表格字体
     {
+        public const string 默认字体名 = "Microsoft YaHei UI";
+        public const double 默认字号pt = 10.5;
         public string s字体名 = "";
         public double n字号pt = 10.5;
         public bool b粗体;
@@ -51,6 +53,24 @@ namespace DpCostSw
                 b下划线 = b下划线,
                 b删除线 = b删除线
             };
+        }
+
+        public static Dp表格字体 规范化(Dp表格字体 源)
+        {
+            Dp表格字体 f = 源 == null ? new Dp表格字体() : 源.克隆();
+            f.s字体名 = string.IsNullOrWhiteSpace(f.s字体名) ? 默认字体名 : f.s字体名.Trim();
+            if (double.IsNaN(f.n字号pt) || double.IsInfinity(f.n字号pt) || f.n字号pt <= 0.1 || f.n字号pt >= 500.0)
+                f.n字号pt = 默认字号pt;
+            return f;
+        }
+
+        public static bool 相同(Dp表格字体 a, Dp表格字体 b)
+        {
+            Dp表格字体 x = 规范化(a), y = 规范化(b);
+            return string.Equals(x.s字体名, y.s字体名, StringComparison.OrdinalIgnoreCase)
+                && Math.Abs(x.n字号pt - y.n字号pt) < 0.01
+                && x.b粗体 == y.b粗体 && x.b斜体 == y.b斜体
+                && x.b下划线 == y.b下划线 && x.b删除线 == y.b删除线;
         }
     }
 
@@ -289,6 +309,7 @@ namespace DpCostSw
         Dp表格读取结果 读取表格(int i索引);
         Dp表格写回结果 写回修改(int i索引, IList<Dp表格单元格修改> l修改);
         Dp表格写回结果 写回整表文本(int i索引, Dp表格数据 目标);
+        Dp表格写回结果 写回字体格式(int i索引, Dp表格数据 目标);
         Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项);
         Dp表格写回结果 设置行列尺寸(int i索引, Dp表格尺寸调整 调整);
         Dp表格写回结果 插入行(int i索引, int i参考行, bool b之后);

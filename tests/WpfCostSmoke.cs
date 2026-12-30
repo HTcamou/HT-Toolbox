@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -2068,6 +2069,54 @@ namespace DpCostSw
             Button 整理钮 = 根.FindName("FormatButton") as Button;
             真("Reo 初始撤销重做禁用", 撤销钮 != null && !撤销钮.IsEnabled && 重做钮 != null && !重做钮.IsEnabled);
             真("Reo 初始应用整理可用", 应用钮 != null && 应用钮.IsEnabled && 整理钮 != null && 整理钮.IsEnabled);
+
+            // WPS 风格字体组：字体名/字号/粗体/斜体/下划线/删除线，支持撤销和待应用提示
+            真("Reo 字体栏控件齐全且可用", 窗.测试字体控件可用
+                && 根.FindName("FontNameCombo") is ComboBox && 根.FindName("FontSizeCombo") is ComboBox
+                && 根.FindName("BoldToggle") is ToggleButton && 根.FindName("ItalicToggle") is ToggleButton
+                && 根.FindName("UnderlineToggle") is ToggleButton && 根.FindName("StrikeToggle") is ToggleButton);
+            ws.SelectRange(1, 1, 1, 1);
+            ws.FocusPos = new CellPosition(1, 1);
+            刷新Reo调度(根);
+            真("Reo 字体栏同步当前单元格", 窗.测试字体栏字体名 == "宋体" && 窗.测试字体栏字号 == "9.5"
+                && 窗.测试字体栏粗体 == false && 窗.测试字体栏斜体 == false
+                && 窗.测试字体栏下划线 == false && 窗.测试字体栏删除线 == false);
+            窗.测试设置字体名("微软雅黑");
+            窗.测试设置字号("14");
+            窗.测试切换字体样式(PlainStyleFlag.FontStyleBold, "加粗");
+            窗.测试切换字体样式(PlainStyleFlag.FontStyleItalic, "斜体");
+            窗.测试切换字体样式(PlainStyleFlag.FontStyleUnderline, "下划线");
+            窗.测试切换字体样式(PlainStyleFlag.FontStyleStrikethrough, "删除线");
+            刷新Reo调度(根);
+            WorksheetRangeStyle 改字 = ws.GetCellStyles(1, 1);
+            真("Reo 字体组修改字体名/字号/字形", 改字.FontName == "微软雅黑" && Math.Abs(改字.FontSize - 14f) < 0.01f
+                && 改字.Bold && 改字.Italic && 改字.Underline && 改字.Strikethrough);
+            真("Reo 字体栏同步修改结果", 窗.测试字体栏字体名 == "微软雅黑" && 窗.测试字体栏字号 == "14"
+                && 窗.测试字体栏粗体 == true && 窗.测试字体栏斜体 == true
+                && 窗.测试字体栏下划线 == true && 窗.测试字体栏删除线 == true);
+            真("Reo 字体修改待应用提示", 取文本(根, "GridHintText").Contains("字体 1 格") && 应用钮.IsEnabled);
+            真("Reo 字体修改不破坏其他格", ws.GetCellStyles(1, 2).FontName == "宋体"
+                && Math.Abs(ws.GetCellStyles(1, 2).FontSize - 9.5f) < 0.01f && !ws.GetCellStyles(1, 2).Bold);
+            // 表头默认只读，也允许改字体（格式与文本可编辑是两件事）
+            ws.SelectRange(0, 0, 1, 1);
+            刷新Reo调度(根);
+            窗.测试设置字体名("微软雅黑");
+            刷新Reo调度(根);
+            真("Reo 字体组可改只读表头字体", ws.GetCellStyles(0, 0).FontName == "微软雅黑"
+                && 窗.测试字体栏字体名 == "微软雅黑" && 取文本(根, "GridHintText").Contains("字体 2 格"));
+            窗.测试设置字号("10");
+            窗.测试设置字号("10x");
+            真("Reo 字体栏拒绝非法字号", 取文本(根, "FooterStatusText").Contains("整数磅")
+                && 窗.测试字体栏字号 == "10");
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            真("Reo 还原恢复原字体", ws.GetCellStyles(1, 1).FontName == "宋体"
+                && Math.Abs(ws.GetCellStyles(1, 1).FontSize - 9.5f) < 0.01f
+                && !ws.GetCellStyles(1, 1).Bold && ws.GetCellStyles(0, 0).FontName == "黑体"
+                && 取文本(根, "GridHintText").Contains("未修改"));
+
             真("Reo 右键菜单齐全", 控件.CellsContextMenu != null && 控件.CellsContextMenu.Items.Count >= 15);
             真("Reo WPS 功能区样式资源齐全", 根.TryFindResource("RibbonBigButton") is Style
                 && 根.TryFindResource("WpsContextMenuStyle") is Style
@@ -2508,6 +2557,31 @@ namespace DpCostSw
                 && Math.Abs(ws.GetRowHeight(1) - 宿主.l表[0].l行高mm[1] * 96.0 / 25.4) <= 1.0
                 && 取文本(根, "FooterStatusText").Contains("已回读"));
             宿主.b模拟应用后行高被撑高 = false;
+
+            // 字体格式写回：普通表格可写回字体/字号/字形，应用后回读校准；只读表自动生成仍禁止字体编辑
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            ws.SelectRange(1, 1, 1, 1);
+            ws.FocusPos = new CellPosition(1, 1);
+            刷新Reo调度(根);
+            int i字体次数前 = 宿主.i字体写回次数;
+            窗.测试设置字体名("黑体");
+            窗.测试设置字号("12");
+            窗.测试切换字体样式(PlainStyleFlag.FontStyleBold, "加粗");
+            刷新Reo调度(根);
+            点按钮(根, "ApplyButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            真("Reo 字体写回宿主", 宿主.i字体写回次数 == i字体次数前 + 1 && 宿主.i最后字体修改数 == 1
+                && 宿主.l表[0].取字体(1, 1).s字体名 == "黑体"
+                && Math.Abs(宿主.l表[0].取字体(1, 1).n字号pt - 12) < 0.01
+                && 宿主.l表[0].取字体(1, 1).b粗体);
+            真("Reo 字体应用摘要与回读", 取文本(根, "FooterStatusText").Contains("字体 1 格")
+                && 取文本(根, "FooterStatusText").Contains("已回读")
+                && 取文本(根, "GridHintText").Contains("未修改")
+                && ws.GetCellStyles(1, 1).FontName == "黑体"
+                && Math.Abs(ws.GetCellStyles(1, 1).FontSize - 12f) < 0.01f
+                && ws.GetCellStyles(1, 1).Bold);
 
             // 材料明细表：只读，不能编辑，但可整理格式
             ComboBox 表选择 = 根.FindName("TableCombo") as ComboBox;
@@ -3078,6 +3152,7 @@ namespace DpCostSw
         {
             public List<Dp表格数据> l表 = new List<Dp表格数据>();
             public int i写回次数 = 0, i整理次数 = 0, i最后格式索引 = -1;
+            public int i字体写回次数 = 0, i最后字体修改数 = 0;
             public int i行列尺寸次数 = 0;
             public Dp表格尺寸调整 o最后行列尺寸;
             public bool b模拟应用后行高被撑高 = false;
@@ -3337,6 +3412,37 @@ namespace DpCostSw
                 }
                 r.b成功 = true; r.i修改数 = n;
                 r.s摘要 = "写回文本 " + n + " 格";
+                return r;
+            }
+
+            public Dp表格写回结果 写回字体格式(int i索引, Dp表格数据 目标)
+            {
+                i字体写回次数++;
+                Dp表格写回结果 r = new Dp表格写回结果();
+                if (i索引 < 0 || i索引 >= l表.Count) { r.s错误 = "找不到表格"; return r; }
+                if (目标 == null) { r.s错误 = "没有目标数据"; return r; }
+                Dp表格数据 表 = l表[i索引];
+                if (!表.信息.b可批量编辑) { r.s错误 = "只读表格不能修改字体"; return r; }
+                if (表.行数 != 目标.行数 || 表.列数 != 目标.列数) { r.s错误 = "行列数不一致"; return r; }
+                表.确保对齐数组();
+                int n = 0;
+                for (int rr = 0; rr < 表.行数; rr++)
+                {
+                    for (int c = 0; c < 表.列数; c++)
+                    {
+                        Dp表格合并区域 区 = DpTableCore.取合并区域(目标, rr, c);
+                        if (区 != null && (rr != 区.i起始行 || c != 区.i起始列)) continue;
+                        Dp表格字体 新字 = Dp表格字体.规范化(目标.取字体(rr, c));
+                        if (!Dp表格字体.相同(表.取字体(rr, c), 新字))
+                        {
+                            表.l字体[rr][c] = 新字.克隆();
+                            n++;
+                        }
+                    }
+                }
+                i最后字体修改数 = n;
+                r.b成功 = true; r.i修改数 = n;
+                r.s摘要 = "写回字体 " + n + " 格";
                 return r;
             }
             public Dp表格写回结果 整理格式(int i索引, Dp表格格式选项 选项)
