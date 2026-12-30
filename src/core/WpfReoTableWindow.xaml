@@ -180,6 +180,200 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
+    <Geometry x:Key="IcPaste">M8,5 H16 V8 H8 Z M6,7 H5 V21 H19 V7 H18 M8,5 V3 H16 V5</Geometry>
+    <Geometry x:Key="IcCut">M5,5 L19,19 M19,5 L5,19 M4,18 L7,15 M20,18 L17,15 M5,20 L8,16 L10,18 Z M19,20 L16,16 L14,18 Z</Geometry>
+    <Geometry x:Key="IcCopy">M8,8 H19 V21 H8 Z M5,16 V3 H16 V6</Geometry>
+    <Geometry x:Key="IcRowInsert">M4,4 H20 V20 H4 Z M4,10 H20 M10,4 V20 M16,14 V19 M13.5,16.5 H18.5</Geometry>
+    <Geometry x:Key="IcRowDelete">M4,4 H20 V20 H4 Z M4,10 H20 M10,4 V20 M14,14 L19,19 M19,14 L14,19</Geometry>
+    <Geometry x:Key="IcColInsert">M4,4 H20 V20 H4 Z M4,10 H20 M10,4 V20 M14,16 H19 M16.5,13.5 V18.5</Geometry>
+    <Geometry x:Key="IcColDelete">M4,4 H20 V20 H4 Z M4,10 H20 M10,4 V20 M14,14 L19,19 M19,14 L14,19</Geometry>
+    <Geometry x:Key="IcMerge">M4,6 H20 V18 H4 Z M12,6 V18 M7,9 L10,12 L7,15 M17,9 L14,12 L17,15</Geometry>
+    <Geometry x:Key="IcUnmerge">M4,6 H20 V18 H4 Z M12,6 V18 M10,9 L7,12 L10,15 M14,9 L17,12 L14,15</Geometry>
+    <Geometry x:Key="IcFillDown">M12,4 V19 M7,14 L12,19 L17,14 M5,5 H19</Geometry>
+    <Geometry x:Key="IcFillRight">M4,12 H19 M14,7 L19,12 L14,17 M5,5 V19</Geometry>
+    <Geometry x:Key="IcUndo">M5,9 H15 V18 H8 M5,9 L9,5 M5,9 L9,13</Geometry>
+    <Geometry x:Key="IcRedo">M19,9 H9 V18 H16 M19,9 L15,5 M19,9 L15,13</Geometry>
+    <Geometry x:Key="IcRevert">M4,12 H19 M9,7 L4,12 L9,17 M5,5 V19</Geometry>
+    <Geometry x:Key="IcDelete">M5,7 H19 M9,7 V4 H15 V7 M7,7 L8,20 H16 L17,7 M10,11 V16 M14,11 V16</Geometry>
+    <Geometry x:Key="IcWidth">M4,8 H20 M4,16 H20 M8,12 H16 M5,5 L2,8 L5,11 M19,5 L22,8 L19,11</Geometry>
+    <Geometry x:Key="IcHeight">M4,8 H20 M4,16 H20 M12,5 V19 M9,2 L12,5 L15,2 M9,22 L12,19 L15,22</Geometry>
+    <Geometry x:Key="IcClear">M6,7 H14 L18,11 V18 H6 Z M9,7 V4 H14 V7 M9,12 H14 M9,15 H12 M4,4 L20,20</Geometry>
+    <Geometry x:Key="IcFormat">M5,18 L12,6 L19,18 M8,14 H16</Geometry>
+    <Geometry x:Key="IcFit">M4,5 H20 V19 H4 Z M8,9 H16 M8,13 H12 M14,12 L18,16 M18,12 L14,16</Geometry>
+
+    <Style x:Key="RibbonBigButton" TargetType="{x:Type Button}">
+      <Setter Property="Width" Value="52"/>
+      <Setter Property="Height" Value="60"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="#3D5470"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="5" Padding="2,3,2,2">
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Path Width="21" Height="21" Stretch="Uniform" Stroke="#4B6280" StrokeThickness="1.5"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+                <TextBlock Text="{TemplateBinding Content}" FontSize="11" Foreground="{TemplateBinding Foreground}"
+                           HorizontalAlignment="Center" Margin="0,4,0,0"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#EDF5FF"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="#E2EEFF"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="RibbonSmallButton" TargetType="{x:Type Button}">
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="#3D5470"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="5,0">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#526B88" StrokeThickness="1.5"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+                <TextBlock Text="{TemplateBinding Content}" FontSize="11" Foreground="{TemplateBinding Foreground}"
+                           Margin="5,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#EDF5FF"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="#E2EEFF"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="RibbonGroupLabel" TargetType="{x:Type TextBlock}">
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="Foreground" Value="#93A2B4"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Bottom"/>
+      <Setter Property="Margin" Value="0,0,0,2"/>
+    </Style>
+
+    <Style x:Key="WpsLinkButton" TargetType="{x:Type Button}">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="#7C8DA3"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="6,2"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#EDF5FF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="WpsContextMenuStyle" TargetType="{x:Type ContextMenu}">
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="BorderBrush" Value="#E1E8F1"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="4"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ContextMenu}">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <Border.Effect>
+                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.16" Color="#1E3A60"/>
+              </Border.Effect>
+              <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="WpsMenuItemStyle" TargetType="{x:Type MenuItem}">
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#2F4258"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type MenuItem}">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+              <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Bd" Property="Background" Value="#EDF5FF"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#A8B3C2"/><Setter Property="Opacity" Value="0.65"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="WpsMenuSeparatorStyle" TargetType="{x:Type Separator}">
+      <Setter Property="Margin" Value="8,4"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Separator}">
+            <Border Height="1" Background="#EDF1F6"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="WpsMenuIconButtonStyle" TargetType="{x:Type Button}">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="4">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#EDF5FF"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="WpsMenuIconRowItemStyle" TargetType="{x:Type MenuItem}">
+      <Setter Property="IsHitTestVisible" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type MenuItem}">
+            <Border Background="Transparent" Padding="0">
+              <ContentPresenter ContentSource="Header"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="CardBorder" TargetType="{x:Type Border}">
       <Setter Property="Background" Value="#FFFFFF"/>
       <Setter Property="BorderBrush" Value="#DCE6F2"/>
@@ -296,90 +490,106 @@
           </Grid>
         </Border>
 
-        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,6,8">
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,6,8" Padding="0">
           <StackPanel>
-            <Grid Margin="0,0,0,5">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="140"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="140"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-              </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0" Text="查找" Style="{StaticResource LabelText}" Margin="0,0,6,0"/>
-              <TextBox x:Name="FindBox" Grid.Column="1" Style="{StaticResource FieldBox}" Margin="0,0,10,0"/>
-              <TextBlock Grid.Column="2" Text="替换为" Style="{StaticResource LabelText}" Margin="0,0,6,0"/>
-              <TextBox x:Name="ReplaceBox" Grid.Column="3" Style="{StaticResource FieldBox}" Margin="0,0,10,0"/>
-              <CheckBox x:Name="CaseCheckBox" Grid.Column="4" Content="区分大小写" Style="{StaticResource CheckText}" Margin="0,0,10,0"/>
-              <Button x:Name="ReplaceButton" Grid.Column="5" Content="替换全部" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="76" Padding="10,0" Margin="0,0,10,0"/>
-              <Button x:Name="PasteButton" Grid.Column="6" Content="粘贴多格" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="76" Padding="10,0" Margin="0,0,8,0"/>
-              <Button x:Name="RevertButton" Grid.Column="7" Content="还原初始" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="88" Padding="10,0"/>
-            </Grid>
-            <Grid Margin="0,2,0,4">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-              </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0" Text="结构操作" Style="{StaticResource LabelText}" Margin="0,0,8,0"/>
-              <Button x:Name="InsertRowAboveButton" Grid.Column="1" Content="上方插入行" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="InsertRowBelowButton" Grid.Column="2" Content="下方插入行" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="InsertColLeftButton" Grid.Column="3" Content="左侧插入列" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="InsertColRightButton" Grid.Column="4" Content="右侧插入列" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,12,0"/>
-              <Button x:Name="MergeCellsButton" Grid.Column="5" Content="合并单元格" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="88" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="UnmergeCellsButton" Grid.Column="6" Content="取消合并" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="78" Padding="10,0"/>
-            </Grid>
-            <Grid Margin="0,2,0,4">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-              </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0" Text="单元格操作" Style="{StaticResource LabelText}" Margin="0,0,8,0"/>
-              <Button x:Name="CopyButton" Grid.Column="1" Content="复制" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="CutButton" Grid.Column="2" Content="剪切" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="DeleteRowButton" Grid.Column="3" Content="删除行" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="68" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="DeleteColButton" Grid.Column="4" Content="删除列" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="68" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="FillDownButton" Grid.Column="5" Content="向下填充" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="82" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="FillRightButton" Grid.Column="6" Content="向右填充" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="82" Padding="10,0" Margin="0,0,10,0"/>
-              <Button x:Name="UndoButton" Grid.Column="7" Content="撤销" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="62" Padding="10,0" Margin="0,0,6,0"/>
-              <Button x:Name="RedoButton" Grid.Column="8" Content="重做" Style="{StaticResource SecondaryButton}"
-                      Height="28" MinWidth="62" Padding="10,0"/>
-            </Grid>
-            <TextBlock Text="类 Excel 编辑（ReoGrid）：鼠标拖选、Shift/Ctrl 扩展、点行列头选整行整列、拖拽填充柄、直接输入/双击编辑、Enter/Tab/方向键导航、Ctrl+C/X/V、Delete 清除、Ctrl+Z/Y 撤销重做、行列宽高拖拽、合并/取消合并、插入/删除行列、右键菜单提供复制剪切/插删行列/合并/填充/撤销重做。插入行/列、删除行/列与合并/取消合并以当前选区为准；仅普通表格可批量编辑，材料明细表等只读；所有修改仍暂存在窗口，点击「应用到表格」才一次性写回 SolidWorks，不自动保存。"
-                       Style="{StaticResource HintText}" TextWrapping="Wrap"/>
+            <Border Height="30" Background="#F7FAFD" BorderBrush="#E6EEF7" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0">
+              <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch" Margin="6,0,0,0">
+                  <Border Background="#FFFFFF" BorderBrush="#266FD3" BorderThickness="0,0,0,2" Padding="18,0,18,0">
+                    <TextBlock Text="开始" FontSize="12.5" FontWeight="SemiBold" Foreground="#266FD3" VerticalAlignment="Center"/>
+                  </Border>
+                </StackPanel>
+                <Button x:Name="HelpButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
+                        Content="ⓘ 操作说明" Style="{StaticResource WpsLinkButton}"
+                        ToolTip="鼠标拖选、Shift/Ctrl 扩展、点行列头选整行整列、双击列头/行头分隔线自动适应内容（行高只自动增高不压缩）、拖拽填充柄、直接输入/双击编辑、Enter/Tab/方向键导航、Ctrl+C/X/V、Delete 清除、Ctrl+Z/Y 撤销重做、行列宽高拖拽、合并/取消合并、插入/删除行列、右键菜单提供剪切复制/插入/删除/行高列宽/最适合尺寸/清除内容/设置单元格格式。插入行/列、删除行/列与合并/取消合并以当前选区为准；仅普通表格可批量编辑，材料明细表等只读（可调行列尺寸与一键整理格式）；所有修改仍暂存在窗口，点击「应用到表格」才一次性写回 SolidWorks，不自动保存。"/>
+              </Grid>
+            </Border>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Height="84">
+              <Grid Height="80" Margin="4,2,4,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="4,2,8,0">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button x:Name="PasteButton" Style="{StaticResource RibbonBigButton}" Tag="{StaticResource IcPaste}" Content="粘贴"/>
+                      <Button x:Name="CutButton" Style="{StaticResource RibbonBigButton}" Tag="{StaticResource IcCut}" Content="剪切"/>
+                      <Button x:Name="CopyButton" Style="{StaticResource RibbonBigButton}" Tag="{StaticResource IcCopy}" Content="复制"/>
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Text="剪贴板" Style="{StaticResource RibbonGroupLabel}"/>
+                  </Grid>
+                </Border>
+
+                <Border Grid.Column="1" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+                    <UniformGrid Grid.Row="0" Rows="2" Columns="3" Width="234" VerticalAlignment="Center">
+                      <Button x:Name="InsertRowAboveButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcRowInsert}" Content="上方插行"/>
+                      <Button x:Name="InsertRowBelowButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcRowInsert}" Content="下方插行"/>
+                      <Button x:Name="DeleteRowButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcRowDelete}" Content="删除行"/>
+                      <Button x:Name="InsertColLeftButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcColInsert}" Content="左侧插列"/>
+                      <Button x:Name="InsertColRightButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcColInsert}" Content="右侧插列"/>
+                      <Button x:Name="DeleteColButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcColDelete}" Content="删除列"/>
+                    </UniformGrid>
+                    <TextBlock Grid.Row="1" Text="行和列" Style="{StaticResource RibbonGroupLabel}"/>
+                  </Grid>
+                </Border>
+
+                <Border Grid.Column="2" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+                    <UniformGrid Grid.Row="0" Rows="2" Columns="2" Width="176" VerticalAlignment="Center">
+                      <Button x:Name="MergeCellsButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcMerge}" Content="合并居中"/>
+                      <Button x:Name="UnmergeCellsButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcUnmerge}" Content="取消合并"/>
+                      <Button x:Name="FillDownButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcFillDown}" Content="向下填充"/>
+                      <Button x:Name="FillRightButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcFillRight}" Content="向右填充"/>
+                    </UniformGrid>
+                    <TextBlock Grid.Row="1" Text="合并与填充" Style="{StaticResource RibbonGroupLabel}"/>
+                  </Grid>
+                </Border>
+
+                <Border Grid.Column="3" BorderBrush="#E7EEF7" BorderThickness="0,0,1,0" Padding="8,2,8,0">
+                  <Grid Width="246">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" VerticalAlignment="Center">
+                      <Grid Margin="0,0,0,5">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/><ColumnDefinition Width="94"/>
+                          <ColumnDefinition Width="Auto"/><ColumnDefinition Width="86"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="查找" Style="{StaticResource LabelText}" FontSize="11" Margin="0,0,5,0"/>
+                        <TextBox x:Name="FindBox" Grid.Column="1" Style="{StaticResource FieldBox}" Height="24" FontSize="11.5"/>
+                        <TextBlock Grid.Column="2" Text="替换为" Style="{StaticResource LabelText}" FontSize="11" Margin="8,0,5,0"/>
+                        <TextBox x:Name="ReplaceBox" Grid.Column="3" Style="{StaticResource FieldBox}" Height="24" FontSize="11.5"/>
+                      </Grid>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="CaseCheckBox" Content="区分大小写" Style="{StaticResource CheckText}" FontSize="10.5" Margin="0,0,8,0"/>
+                        <Button x:Name="ReplaceButton" Content="替换全部" Style="{StaticResource SecondaryButton}" Height="24" Padding="9,0" FontSize="11"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Text="查找与替换" Style="{StaticResource RibbonGroupLabel}"/>
+                  </Grid>
+                </Border>
+
+                <Border Grid.Column="4" Padding="8,2,4,0">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+                    <UniformGrid Grid.Row="0" Rows="2" Columns="2" Width="144" VerticalAlignment="Center">
+                      <Button x:Name="UndoButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcUndo}" Content="撤销"/>
+                      <Button x:Name="RedoButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcRedo}" Content="重做"/>
+                      <Button x:Name="RevertButton" Style="{StaticResource RibbonSmallButton}" Tag="{StaticResource IcRevert}" Content="还原初始"/>
+                    </UniformGrid>
+                    <TextBlock Grid.Row="1" Text="编辑" Style="{StaticResource RibbonGroupLabel}"/>
+                  </Grid>
+                </Border>
+              </Grid>
+            </ScrollViewer>
           </StackPanel>
         </Border>
 

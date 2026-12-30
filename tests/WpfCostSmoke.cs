@@ -1889,6 +1889,33 @@ namespace DpCostSw
             真("Reo 初始撤销重做禁用", 撤销钮 != null && !撤销钮.IsEnabled && 重做钮 != null && !重做钮.IsEnabled);
             真("Reo 初始应用整理可用", 应用钮 != null && 应用钮.IsEnabled && 整理钮 != null && 整理钮.IsEnabled);
             真("Reo 右键菜单齐全", 控件.CellsContextMenu != null && 控件.CellsContextMenu.Items.Count >= 15);
+            真("Reo WPS 功能区样式资源齐全", 根.TryFindResource("RibbonBigButton") is Style
+                && 根.TryFindResource("WpsContextMenuStyle") is Style
+                && 根.TryFindResource("WpsMenuItemStyle") is Style);
+            真("Reo 列头行头右键菜单齐全", 控件.ColumnHeaderContextMenu != null && 控件.ColumnHeaderContextMenu.Items.Count >= 10
+                && 控件.RowHeaderContextMenu != null && 控件.RowHeaderContextMenu.Items.Count >= 10);
+            string s列头全文 = 窗.测试表头菜单全文(true);
+            string s行头全文 = 窗.测试表头菜单全文(false);
+            真("Reo 列头菜单含 WPS 常用操作", s列头全文.Contains("删除列") && s列头全文.Contains("在左侧插入列")
+                && s列头全文.Contains("在右侧插入列") && s列头全文.Contains("列宽")
+                && s列头全文.Contains("最适合的列宽") && s列头全文.Contains("清除内容")
+                && s列头全文.Contains("设置单元格格式"));
+            真("Reo 行头菜单含 WPS 常用操作", s行头全文.Contains("删除行") && s行头全文.Contains("在上方插入行")
+                && s行头全文.Contains("在下方插入行") && s行头全文.Contains("行高")
+                && s行头全文.Contains("最适合的行高") && s行头全文.Contains("清除内容")
+                && s行头全文.Contains("设置单元格格式"));
+            真("Reo 插入数量解析限制 1-50", DpReoTableWindow.测试解析插入数量("3") == 3
+                && DpReoTableWindow.测试解析插入数量("0") == 1 && DpReoTableWindow.测试解析插入数量("99") == 50
+                && DpReoTableWindow.测试解析插入数量("abc") == 1);
+            真("Reo 可编辑表头菜单操作可用", 窗.测试表头菜单项状态(true, "删除列") == "可用"
+                && 窗.测试表头菜单项状态(true, "列宽") == "可用"
+                && 窗.测试表头菜单项状态(false, "删除行") == "可用");
+            窗.测试打开表头菜单(true);
+            刷新Reo调度(根);
+            真("Reo 列头菜单可正常展开渲染", 窗.测试列头菜单.IsOpen && 窗.测试列头菜单.ActualWidth > 180
+                && 窗.测试列头菜单.ActualHeight > 100);
+            窗.测试关闭表头菜单(true);
+            刷新Reo调度(根);
 
             // 原生动作编辑 + 撤销/重做
             控件.DoAction(ws, new SetCellDataAction(1, 1, "Reo改名"));
@@ -2067,6 +2094,124 @@ namespace DpCostSw
             点按钮(根, "RevertButton");
             刷新Reo调度(根);
 
+            // WPS 风格表头右键选中、双击自适应与行列尺寸设置
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            窗.测试选中表头列(2, false);
+            RangePosition 列选中 = ws.SelectionRange;
+            真("Reo 右键列头选中整列", 列选中.Row == 0 && 列选中.Rows == ws.RowCount
+                && 列选中.Col == 2 && 列选中.Cols == 1);
+            ws.SelectRange(0, 0, ws.RowCount, 2);
+            窗.测试选中表头列(1, true);
+            列选中 = ws.SelectionRange;
+            真("Reo 列头右键保留多选", 列选中.Col == 0 && 列选中.Cols == 2 && 列选中.Rows == ws.RowCount);
+            窗.测试选中表头行(1, false);
+            RangePosition 行选中 = ws.SelectionRange;
+            真("Reo 右键行头选中整行", 行选中.Row == 1 && 行选中.Rows == 1
+                && 行选中.Col == 0 && 行选中.Cols == ws.ColumnCount);
+            ws.SelectRange(0, 0, 2, ws.ColumnCount);
+            窗.测试选中表头行(1, true);
+            行选中 = ws.SelectionRange;
+            真("Reo 行头右键保留多选", 行选中.Row == 0 && 行选中.Rows == 2 && 行选中.Cols == ws.ColumnCount);
+
+            // 表头命中计算（列/行分隔线双击自适应与表头右键定位）
+            double n视左, n视上, n视比例, n滚X, n滚Y;
+            窗.测试取视口参数(out n视左, out n视上, out n视比例, out n滚X, out n滚Y);
+            bool b命中列 = false, b命中行 = false; int i命中 = -1;
+            double n列0右 = ws.GetColumnWidth(0);
+            double n列边X = n视左 + (n列0右 - n滚X) * n视比例;
+            double n列头Y = Math.Max(2, n视上 * 0.5);
+            真("Reo 列分隔线双击命中", 窗.测试命中表头点(n列边X, n列头Y, true, out b命中列, out b命中行, out i命中)
+                && b命中列 && !b命中行 && i命中 == 0);
+            double n列1心X = n视左 + (ws.GetColumnWidth(0) + ws.GetColumnWidth(1) * 0.5 - n滚X) * n视比例;
+            真("Reo 列头右键命中列", 窗.测试命中表头点(n列1心X, n列头Y, false, out b命中列, out b命中行, out i命中)
+                && b命中列 && !b命中行 && i命中 == 1);
+            double n行头X = Math.Max(2, n视左 * 0.5);
+            double n行0下Y = n视上 + (ws.GetRowHeight(0) - n滚Y) * n视比例;
+            真("Reo 行分隔线双击命中", 窗.测试命中表头点(n行头X, n行0下Y, true, out b命中列, out b命中行, out i命中)
+                && !b命中列 && b命中行 && i命中 == 0);
+            double n行1心Y = n视上 + (ws.GetRowHeight(0) + ws.GetRowHeight(1) * 0.5 - n滚Y) * n视比例;
+            真("Reo 行头右键命中行", 窗.测试命中表头点(n行头X, n行1心Y, false, out b命中列, out b命中行, out i命中)
+                && !b命中列 && b命中行 && i命中 == 1);
+
+            // 多列选中后自动适应列宽
+            double 原列宽0 = ws.GetColumnWidth(0), 原列宽1 = ws.GetColumnWidth(1);
+            ws.SelectRange(0, 0, ws.RowCount, 2);
+            窗.测试自动适应选中表头(true);
+            刷新Reo调度(根);
+            double 新列宽0 = ws.GetColumnWidth(0), 新列宽1 = ws.GetColumnWidth(1);
+            真("Reo 选中多列自适应列宽", (Math.Abs(新列宽0 - 原列宽0) > 0.5 || Math.Abs(新列宽1 - 原列宽1) > 0.5)
+                && 取文本(根, "FooterStatusText").Contains("自动适应")
+                && 取文本(根, "GridHintText").Contains("列宽"));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+
+            // 行高自适应只增不减：原行高大于内容适配高度时不压缩，小于时自动增高
+            double 原行高0 = ws.GetRowHeight(0);
+            控件.DoAction(ws, new SetRowsHeightAction(1, 1, 12));
+            刷新Reo调度(根);
+            窗.测试自动适应行(new int[] { 0, 1 });
+            刷新Reo调度(根);
+            double 新行高0 = ws.GetRowHeight(0), 新行高1 = ws.GetRowHeight(1);
+            真("Reo 行高自适应只增不减", Math.Abs(新行高0 - 原行高0) <= 1 && 新行高1 > 12);
+            真("Reo 行高自适应提示", 取文本(根, "FooterStatusText").Contains("自动适应")
+                && 取文本(根, "GridHintText").Contains("行高"));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+
+            // 右键「列宽/行高」批量设置
+            窗.测试设置列宽mm(new int[] { 1, 2 }, 25.0);
+            刷新Reo调度(根);
+            真("Reo 批量设置列宽", Math.Abs(ws.GetColumnWidth(1) - 25.0 * 96.0 / 25.4) <= 1
+                && Math.Abs(ws.GetColumnWidth(2) - 25.0 * 96.0 / 25.4) <= 1
+                && 取文本(根, "GridHintText").Contains("列宽 2 列")
+                && 取文本(根, "FooterStatusText").Contains("25"));
+            窗.测试设置行高mm(new int[] { 1 }, 7.5);
+            刷新Reo调度(根);
+            真("Reo 设置行高", Math.Abs(ws.GetRowHeight(1) - 7.5 * 96.0 / 25.4) <= 1
+                && 取文本(根, "GridHintText").Contains("行高 1 行")
+                && 取文本(根, "FooterStatusText").Contains("7.5"));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+
+            // 按数量插入行/列
+            ws.SelectRange(1, 0, 1, 1);
+            窗.测试插入行数量(true, 2);
+            刷新Reo调度(根);
+            真("Reo 按数量插入行", ws.RowCount == 5 && 取文本(根, "GridHintText").Contains("插入 2 行")
+                && 取文本(根, "FooterStatusText").Contains("2 行"));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            ws.SelectRange(0, 1, 1, 1);
+            窗.测试插入列数量(false, 2);
+            刷新Reo调度(根);
+            真("Reo 按数量插入列", ws.ColumnCount == 6 && 取文本(根, "GridHintText").Contains("插入 2 列")
+                && 取文本(根, "FooterStatusText").Contains("2 列"));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            // 模拟表头只读：整列清除时应跳过只读表头，仅清除正文
+            ws.GetCell(0, 1).IsReadOnly = false;
+            ws.SetCellData(0, 1, "表头保留");
+            ws.GetCell(0, 1).IsReadOnly = true;
+            ws.SelectRange(0, 1, ws.RowCount, 1);
+            窗.测试清除选区内容();
+            刷新Reo调度(根);
+            真("Reo 整列清除内容保留只读表头", 取Reo文本(ws, 0, 1) == "表头保留"
+                && 取Reo文本(ws, 1, 1) == "" && 取Reo文本(ws, 2, 1) == ""
+                && 取文本(根, "FooterStatusText").Contains("跳过只读表头"));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+
             // 材料明细表：只读，不能编辑，但可整理格式
             ComboBox 表选择 = 根.FindName("TableCombo") as ComboBox;
             表选择.SelectedIndex = 1;
@@ -2121,6 +2266,11 @@ namespace DpCostSw
                 && Math.Abs(宿主.l表[1].l列宽mm[2] - 18) < 1e-9);
             真("Reo BOM拖拽列宽摘要且文本未改", 取文本(根, "FooterStatusText").Contains("行列尺寸：列宽 1 列")
                 && 宿主.l表[1].文本(0, 0) == "序号");
+            真("Reo BOM表头菜单只开放尺寸类操作", 窗.测试表头菜单项状态(true, "删除列") == "禁用"
+                && 窗.测试表头菜单项状态(true, "列宽") == "可用"
+                && 窗.测试表头菜单项状态(true, "最适合的列宽") == "可用"
+                && 窗.测试表头菜单项状态(false, "清除内容") == "禁用"
+                && 窗.测试表头菜单项状态(false, "最适合的行高") == "可用");
         }
         static int 运行配置改名烟测(string s模式, string s根)
         {

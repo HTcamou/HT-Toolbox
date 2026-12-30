@@ -48,8 +48,10 @@ namespace DpCostSw
         readonly TextBox FindBox, ReplaceBox, RowHeightBox, ColWidthBox, LastColWidthBox;
         readonly CheckBox CaseCheckBox, LockRowCheck, LockColCheck, CenterHCheck, CenterVCheck;
         readonly ReoGridControl ReoGrid;
-        readonly ContextMenu 右键菜单;
+        readonly ContextMenu 右键菜单, 列头菜单, 行头菜单;
         Worksheet o已挂载WS;
+        int i右键行 = -1, i右键列 = -1;
+        bool b自适应计算中 = false;
 
         readonly List<Dp表格信息> l表 = new List<Dp表格信息>();
         Dp表格清单 o清单 = new Dp表格清单();
@@ -150,10 +152,15 @@ namespace DpCostSw
                 if (!b初始化中 && !b加载中)
                     设页脚("表格操作失败：" + ex.Exception.Message, true);
             };
-            // ReoGrid 的 WPF 控件会按区域选择 CellsContextMenu / RowHeaderContextMenu 等菜单，
-            // 直接把菜单赋给 FrameworkElement.ContextMenu 会被控件在右键时清掉，导致 ContextMenuOpening 里空引用。
+            // ReoGrid 的 WPF 控件会按区域选择 CellsContextMenu / RowHeaderContextMenu / ColumnHeaderContextMenu。
             右键菜单 = 创建右键菜单();
+            列头菜单 = 创建表头右键菜单(true);
+            行头菜单 = 创建表头右键菜单(false);
             ReoGrid.CellsContextMenu = 右键菜单;
+            ReoGrid.ColumnHeaderContextMenu = 列头菜单;
+            ReoGrid.RowHeaderContextMenu = 行头菜单;
+            ReoGrid.PreviewMouseRightButtonDown += ReoGrid_PreviewMouseRightButtonDown;
+            ReoGrid.PreviewMouseLeftButtonDown += ReoGrid_PreviewMouseLeftButtonDown;
             ReoGrid.ContextMenuOpening += delegate(object o发送者, ContextMenuEventArgs e)
             {
                 bool b编 = o原始数据 != null && !b执行中 && !b初始化中 && b表可编辑;
@@ -168,6 +175,7 @@ namespace DpCostSw
                     else if (s标 == "撤销") 项.IsEnabled = b编 && i撤销数 > 0;
                     else if (s标 == "重做") 项.IsEnabled = b编 && i重做数 > 0;
                 }
+                刷新菜单图标按钮(右键菜单, b编);
             };
             DpWpfWindowChrome.启用圆角(窗);
             DpCostWindowIcon.应用(窗, 根, "read");
@@ -584,6 +592,8 @@ namespace DpCostSw
             {
                 ReoGrid.Reset();
                 if (ReoGrid.CellsContextMenu == null) ReoGrid.CellsContextMenu = 右键菜单;
+                if (ReoGrid.ColumnHeaderContextMenu == null) ReoGrid.ColumnHeaderContextMenu = 列头菜单;
+                if (ReoGrid.RowHeaderContextMenu == null) ReoGrid.RowHeaderContextMenu = 行头菜单;
                 Worksheet ws = ReoGrid.CurrentWorksheet;
                 if (ws == null) throw new InvalidOperationException("ReoGrid 工作表未初始化。");
                 if (!ReferenceEquals(ws, o已挂载WS))
@@ -593,6 +603,8 @@ namespace DpCostSw
                 }
                 ws.DisableSettings(WorksheetSettings.Edit_AutoFormatCell);
                 ws.DisableSettings(WorksheetSettings.Edit_FriendlyPercentInput);
+                ws.DisableSettings(WorksheetSettings.Behavior_DoubleClickToFitColumnWidth);
+                ws.DisableSettings(WorksheetSettings.Behavior_DoubleClickToFitRowHeight);
                 ws.EnableSettings(WorksheetSettings.Edit_DragSelectionToFillSerial);
                 ws.EnableSettings(WorksheetSettings.Edit_AllowAdjustRowHeight);
                 ws.EnableSettings(WorksheetSettings.Edit_AllowAdjustColumnWidth);
@@ -848,12 +860,12 @@ namespace DpCostSw
             ws.ColumnsDeleted += delegate(object s, ColumnsDeletedEventArgs e) { 记录结构变化(true, true, e.Index, e.Count); };
             ws.RowsHeightChanged += delegate(object s, RowsHeightChangedEventArgs e)
             {
-                if (b加载中 || b初始化中) return;
+                if (b加载中 || b初始化中 || b自适应计算中) return;
                 try { 更新状态提示(); } catch { }
             };
             ws.ColumnsWidthChanged += delegate(object s, ColumnsWidthChangedEventArgs e)
             {
-                if (b加载中 || b初始化中) return;
+                if (b加载中 || b初始化中 || b自适应计算中) return;
                 try { 更新状态提示(); } catch { }
             };
             ws.CellMouseDown += delegate(object s, CellMouseEventArgs e)
@@ -870,40 +882,952 @@ namespace DpCostSw
             };
         }
 
-        ContextMenu 创建右键菜单()
+        ContextMenu 新建Wps菜单(bool b表头)
         {
             ContextMenu m = new ContextMenu();
-            m.Items.Add(创建菜单项("剪切 (Ctrl+X)", "编辑", delegate { 剪切选区(); }));
-            m.Items.Add(创建菜单项("复制 (Ctrl+C)", "复制", delegate { 复制选区(); }));
-            m.Items.Add(创建菜单项("粘贴 (Ctrl+V)", "粘贴", delegate { 粘贴剪贴板(); }));
-            m.Items.Add(创建菜单项("清除内容 (Delete)", "编辑", delegate { 清除选区内容(); }));
-            m.Items.Add(new Separator());
-            m.Items.Add(创建菜单项("上方插入行", "编辑", delegate { 插入行(false); }));
-            m.Items.Add(创建菜单项("下方插入行", "编辑", delegate { 插入行(true); }));
-            m.Items.Add(创建菜单项("左侧插入列", "编辑", delegate { 插入列(false); }));
-            m.Items.Add(创建菜单项("右侧插入列", "编辑", delegate { 插入列(true); }));
-            m.Items.Add(创建菜单项("删除选中行", "编辑", delegate { 删除选中行(); }));
-            m.Items.Add(创建菜单项("删除选中列", "编辑", delegate { 删除选中列(); }));
-            m.Items.Add(new Separator());
-            m.Items.Add(创建菜单项("合并单元格", "编辑", delegate { 合并选中单元格(); }));
-            m.Items.Add(创建菜单项("取消合并", "编辑", delegate { 取消合并单元格(); }));
-            m.Items.Add(new Separator());
-            m.Items.Add(创建菜单项("向下填充 (Ctrl+D)", "编辑", delegate { 向下填充(); }));
-            m.Items.Add(创建菜单项("向右填充 (Ctrl+R)", "编辑", delegate { 向右填充(); }));
-            m.Items.Add(new Separator());
-            m.Items.Add(创建菜单项("撤销 (Ctrl+Z)", "撤销", delegate { 执行撤销(); }));
-            m.Items.Add(创建菜单项("重做 (Ctrl+Y)", "重做", delegate { 执行重做(); }));
-            m.Items.Add(创建菜单项("还原初始", "编辑", delegate { 重新载入当前表(true); }));
+            Style st = 根.Resources["WpsContextMenuStyle"] as Style;
+            if (st != null) m.Style = st;
+            if (b表头) m.Opened += delegate { 刷新表头菜单状态(m); };
             return m;
         }
 
-        MenuItem 创建菜单项(string s标题, string s标, Action 动作)
+        Geometry 取图标几何(string s键)
+        {
+            if (string.IsNullOrEmpty(s键)) return null;
+            return 根.Resources[s键] as Geometry;
+        }
+
+        System.Windows.Shapes.Path 创建菜单图标(string s键, double n尺寸)
+        {
+            Geometry g = 取图标几何(s键);
+            if (g == null) return null;
+            System.Windows.Shapes.Path p = new System.Windows.Shapes.Path();
+            p.Data = g;
+            p.Width = n尺寸;
+            p.Height = n尺寸;
+            p.Stretch = Stretch.Uniform;
+            p.Stroke = new SolidColorBrush(Color.FromRgb(0x52, 0x6B, 0x88));
+            p.StrokeThickness = 1.5;
+            p.StrokeStartLineCap = PenLineCap.Round;
+            p.StrokeEndLineCap = PenLineCap.Round;
+            p.StrokeLineJoin = PenLineJoin.Round;
+            p.VerticalAlignment = VerticalAlignment.Center;
+            return p;
+        }
+
+        Separator 创建菜单分隔()
+        {
+            Separator s = new Separator();
+            Style st = 根.Resources["WpsMenuSeparatorStyle"] as Style;
+            if (st != null) s.Style = st;
+            return s;
+        }
+
+        FrameworkElement 创建菜单内容(string s图标键, string s标题, string s快捷, FrameworkElement 右侧, double n宽)
+        {
+            Grid g = new Grid();
+            g.Width = n宽;
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            if (!string.IsNullOrEmpty(s图标键))
+            {
+                System.Windows.Shapes.Path p = 创建菜单图标(s图标键, 16);
+                if (p != null) { Grid.SetColumn(p, 0); g.Children.Add(p); }
+            }
+            TextBlock t = new TextBlock();
+            t.Text = s标题;
+            t.FontSize = 12;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(t, 1);
+            g.Children.Add(t);
+            if (右侧 != null)
+            {
+                右侧.VerticalAlignment = VerticalAlignment.Center;
+                右侧.Margin = new Thickness(10, 0, 0, 0);
+                Grid.SetColumn(右侧, 2);
+                g.Children.Add(右侧);
+            }
+            else if (!string.IsNullOrEmpty(s快捷))
+            {
+                TextBlock k = new TextBlock();
+                k.Text = s快捷;
+                k.FontSize = 11;
+                k.Foreground = new SolidColorBrush(Color.FromRgb(0x8B, 0x99, 0xAA));
+                k.VerticalAlignment = VerticalAlignment.Center;
+                k.Margin = new Thickness(14, 0, 0, 0);
+                Grid.SetColumn(k, 2);
+                g.Children.Add(k);
+            }
+            return g;
+        }
+
+        MenuItem 创建菜单项(ContextMenu m, string s标题, string s标, Action 动作, string s图标键, string s快捷)
         {
             MenuItem 项 = new MenuItem();
-            项.Header = s标题;
+            Style st = 根.Resources["WpsMenuItemStyle"] as Style;
+            if (st != null) 项.Style = st;
+            项.Header = 创建菜单内容(s图标键, s标题, s快捷, null, 248);
             项.Tag = s标;
-            项.Click += delegate { try { 动作(); } catch (Exception ex) { 设页脚("操作失败：" + ex.Message, true); } };
+            项.Click += delegate
+            {
+                if (m != null) m.IsOpen = false;
+                try { 动作(); }
+                catch (Exception ex) { 设页脚("操作失败：" + ex.Message, true); }
+            };
             return 项;
+        }
+
+        Button 创建菜单图标按钮(ContextMenu m, string s图标键, string s提示, string s标, Action 动作)
+        {
+            Button b = new Button();
+            Style st = 根.Resources["WpsMenuIconButtonStyle"] as Style;
+            if (st != null) b.Style = st;
+            b.Content = 创建菜单图标(s图标键, 19);
+            b.ToolTip = s提示;
+            b.Tag = s标;
+            b.Click += delegate(object s, RoutedEventArgs e)
+            {
+                if (m != null) m.IsOpen = false;
+                try { 动作(); }
+                catch (Exception ex) { 设页脚("操作失败：" + ex.Message, true); }
+            };
+            return b;
+        }
+
+        MenuItem 创建菜单图标行(ContextMenu m)
+        {
+            MenuItem 行 = new MenuItem();
+            Style st = 根.Resources["WpsMenuIconRowItemStyle"] as Style;
+            if (st != null) 行.Style = st;
+            StackPanel sp = new StackPanel();
+            sp.Orientation = Orientation.Horizontal;
+            sp.Margin = new Thickness(6, 3, 6, 4);
+            sp.Children.Add(创建菜单图标按钮(m, "IcCopy", "复制", "复制", delegate { 复制选区(); }));
+            sp.Children.Add(创建菜单图标按钮(m, "IcCut", "剪切", "编辑", delegate { 剪切选区(); }));
+            sp.Children.Add(创建菜单图标按钮(m, "IcPaste", "粘贴", "编辑", delegate { 粘贴剪贴板(); }));
+            行.Header = sp;
+            行.Tag = "图标行";
+            return 行;
+        }
+
+        MenuItem 创建数量插入项(ContextMenu m, bool b列, bool b之后)
+        {
+            MenuItem 项 = new MenuItem();
+            Style st = 根.Resources["WpsMenuItemStyle"] as Style;
+            if (st != null) 项.Style = st;
+            项.Tag = "编辑";
+            Grid g = new Grid();
+            g.Width = 248;
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            System.Windows.Shapes.Path icon = 创建菜单图标(b列 ? "IcColInsert" : "IcRowInsert", 16);
+            if (icon != null) { Grid.SetColumn(icon, 0); g.Children.Add(icon); }
+            TextBlock title = new TextBlock();
+            title.FontSize = 12;
+            title.VerticalAlignment = VerticalAlignment.Center;
+            if (b列) title.Text = (b之后 ? "在右侧插入列 (R)" : "在左侧插入列 (I)");
+            else title.Text = (b之后 ? "在下方插入行 (R)" : "在上方插入行 (I)");
+            Grid.SetColumn(title, 1);
+            g.Children.Add(title);
+
+            Border box = new Border();
+            box.Width = 64;
+            box.Height = 23;
+            box.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD5, 0xDF, 0xEC));
+            box.BorderThickness = new Thickness(1);
+            box.CornerRadius = new CornerRadius(4);
+            box.Background = Brushes.White;
+            box.Margin = new Thickness(6, 0, 0, 0);
+            Grid inner = new Grid();
+            inner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            inner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(17) });
+            TextBox tb = new TextBox();
+            tb.Text = "1";
+            tb.BorderThickness = new Thickness(0);
+            tb.Background = Brushes.Transparent;
+            tb.HorizontalContentAlignment = HorizontalAlignment.Center;
+            tb.VerticalContentAlignment = VerticalAlignment.Center;
+            tb.FontSize = 11.5;
+            tb.Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0x54, 0x70));
+            tb.Padding = new Thickness(0);
+            Grid.SetColumn(tb, 0);
+            inner.Children.Add(tb);
+            StackPanel spin = new StackPanel();
+            spin.VerticalAlignment = VerticalAlignment.Center;
+            TextBlock up = new TextBlock();
+            up.Text = "▴";
+            up.FontSize = 8;
+            up.Foreground = new SolidColorBrush(Color.FromRgb(0x89, 0x98, 0xAA));
+            up.HorizontalAlignment = HorizontalAlignment.Center;
+            up.Cursor = Cursors.Hand;
+            up.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; 调整插入数量(tb, 1); };
+            TextBlock down = new TextBlock();
+            down.Text = "▾";
+            down.FontSize = 8;
+            down.Foreground = new SolidColorBrush(Color.FromRgb(0x89, 0x98, 0xAA));
+            down.HorizontalAlignment = HorizontalAlignment.Center;
+            down.Cursor = Cursors.Hand;
+            down.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; 调整插入数量(tb, -1); };
+            spin.Children.Add(up);
+            spin.Children.Add(down);
+            Grid.SetColumn(spin, 1);
+            inner.Children.Add(spin);
+            box.Child = inner;
+            Grid.SetColumn(box, 2);
+            g.Children.Add(box);
+
+            Border ok = new Border();
+            ok.Width = 20;
+            ok.Height = 20;
+            ok.CornerRadius = new CornerRadius(4);
+            ok.Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF));
+            ok.Cursor = Cursors.Hand;
+            ok.Margin = new Thickness(6, 0, 0, 0);
+            ok.ToolTip = "插入";
+            TextBlock okText = new TextBlock();
+            okText.Text = "✓";
+            okText.FontSize = 13;
+            okText.FontWeight = FontWeights.SemiBold;
+            okText.Foreground = new SolidColorBrush(Color.FromRgb(0x26, 0x6F, 0xD3));
+            okText.HorizontalAlignment = HorizontalAlignment.Center;
+            okText.VerticalAlignment = VerticalAlignment.Center;
+            ok.Child = okText;
+            ok.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                e.Handled = true;
+                int i数量 = 解析插入数量(tb.Text);
+                if (m != null) m.IsOpen = false;
+                if (b列) 插入列数量(b之后, i数量);
+                else 插入行数量(b之后, i数量);
+            };
+            Grid.SetColumn(ok, 3);
+            g.Children.Add(ok);
+
+            项.Header = g;
+            return 项;
+        }
+
+        static int 解析插入数量(string s)
+        {
+            int n = 1;
+            int.TryParse((s ?? "").Trim(), out n);
+            if (n < 1) n = 1;
+            if (n > 50) n = 50;
+            return n;
+        }
+
+        static void 调整插入数量(TextBox tb, int i增量)
+        {
+            int n = 解析插入数量(tb == null ? "" : tb.Text) + i增量;
+            if (n < 1) n = 1;
+            if (n > 50) n = 50;
+            if (tb != null) tb.Text = n.ToString();
+        }
+
+        void 刷新菜单图标按钮(ContextMenu m, bool b编)
+        {
+            if (m == null) return;
+            foreach (object o in m.Items)
+            {
+                MenuItem mi = o as MenuItem;
+                if (mi == null || !string.Equals(mi.Tag as string, "图标行", StringComparison.Ordinal)) continue;
+                StackPanel sp = mi.Header as StackPanel;
+                if (sp == null) continue;
+                foreach (object c in sp.Children)
+                {
+                    Button b = c as Button;
+                    if (b == null) continue;
+                    string tag = b.Tag as string;
+                    if (tag == "复制") b.IsEnabled = o原始数据 != null && !b执行中;
+                    else b.IsEnabled = b编;
+                }
+            }
+        }
+
+        void 刷新表头菜单状态(ContextMenu m)
+        {
+            if (m == null) return;
+            bool b编 = o原始数据 != null && !b执行中 && b表可编辑;
+            bool b尺寸 = o原始数据 != null && !b执行中 && (b表可编辑 || 表可整理格式(o原始数据.信息));
+            foreach (object o in m.Items)
+            {
+                MenuItem 项 = o as MenuItem;
+                if (项 == null) continue;
+                string tag = 项.Tag as string;
+                if (tag == "编辑" || tag == "清除") 项.IsEnabled = b编;
+                else if (tag == "尺寸" || tag == "格式") 项.IsEnabled = b尺寸;
+            }
+            刷新菜单图标按钮(m, b编);
+        }
+
+        ContextMenu 创建右键菜单()
+        {
+            ContextMenu m = 新建Wps菜单(false);
+            m.Items.Add(创建菜单图标行(m));
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建菜单项(m, "剪切 (Ctrl+X)", "编辑", delegate { 剪切选区(); }, "IcCut", null));
+            m.Items.Add(创建菜单项(m, "复制 (Ctrl+C)", "复制", delegate { 复制选区(); }, "IcCopy", null));
+            m.Items.Add(创建菜单项(m, "粘贴 (Ctrl+V)", "粘贴", delegate { 粘贴剪贴板(); }, "IcPaste", null));
+            m.Items.Add(创建菜单项(m, "清除内容 (Delete)", "编辑", delegate { 清除选区内容(); }, "IcClear", null));
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建菜单项(m, "上方插入行", "编辑", delegate { 插入行(false); }, "IcRowInsert", null));
+            m.Items.Add(创建菜单项(m, "下方插入行", "编辑", delegate { 插入行(true); }, "IcRowInsert", null));
+            m.Items.Add(创建菜单项(m, "左侧插入列", "编辑", delegate { 插入列(false); }, "IcColInsert", null));
+            m.Items.Add(创建菜单项(m, "右侧插入列", "编辑", delegate { 插入列(true); }, "IcColInsert", null));
+            m.Items.Add(创建菜单项(m, "删除选中行", "编辑", delegate { 删除选中行(); }, "IcDelete", null));
+            m.Items.Add(创建菜单项(m, "删除选中列", "编辑", delegate { 删除选中列(); }, "IcDelete", null));
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建菜单项(m, "合并单元格", "编辑", delegate { 合并选中单元格(); }, "IcMerge", null));
+            m.Items.Add(创建菜单项(m, "取消合并", "编辑", delegate { 取消合并单元格(); }, "IcUnmerge", null));
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建菜单项(m, "向下填充 (Ctrl+D)", "编辑", delegate { 向下填充(); }, "IcFillDown", null));
+            m.Items.Add(创建菜单项(m, "向右填充 (Ctrl+R)", "编辑", delegate { 向右填充(); }, "IcFillRight", null));
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建菜单项(m, "撤销 (Ctrl+Z)", "撤销", delegate { 执行撤销(); }, "IcUndo", null));
+            m.Items.Add(创建菜单项(m, "重做 (Ctrl+Y)", "重做", delegate { 执行重做(); }, "IcRedo", null));
+            m.Items.Add(创建菜单项(m, "还原初始", "编辑", delegate { 重新载入当前表(true); }, "IcRevert", null));
+            return m;
+        }
+
+        ContextMenu 创建表头右键菜单(bool b列)
+        {
+            ContextMenu m = 新建Wps菜单(true);
+            m.Items.Add(创建菜单图标行(m));
+            m.Items.Add(创建菜单分隔());
+            MenuItem 删除项 = 创建菜单项(m, b列 ? "删除列 (D)" : "删除行 (D)", "编辑",
+                delegate { if (b列) 删除选中列(); else 删除选中行(); }, "IcDelete", null);
+            m.Items.Add(删除项);
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建数量插入项(m, b列, false));
+            m.Items.Add(创建数量插入项(m, b列, true));
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建菜单项(m, b列 ? "列宽(W)..." : "行高(H)...", "尺寸",
+                delegate { 询问并设置选中尺寸(b列); }, b列 ? "IcWidth" : "IcHeight", null));
+            m.Items.Add(创建菜单项(m, b列 ? "最适合的列宽" : "最适合的行高", "尺寸",
+                delegate { 自动适应选中表头(b列); }, "IcFit", null));
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建菜单项(m, "清除内容 (N)", "清除", delegate { 清除选区内容(); }, "IcClear", null));
+            m.Items.Add(创建菜单分隔());
+            m.Items.Add(创建菜单项(m, "设置单元格格式(F)...", "格式",
+                delegate { 聚焦格式面板(b列); }, "IcFormat", "Ctrl+1"));
+            m.Tag = b列 ? "列头" : "行头";
+            return m;
+        }
+
+        // ===== WPS 风格表头命中、右键选区与双击自适应 =====
+
+        static double 取反射数值(object o, string s属性)
+        {
+            if (o == null) return 0;
+            try
+            {
+                PropertyInfo p = o.GetType().GetProperty(s属性, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                if (p == null) return 0;
+                object v = p.GetValue(o, null);
+                return v == null ? 0 : Convert.ToDouble(v);
+            }
+            catch { return 0; }
+        }
+
+        static object 取主视口对象(Worksheet ws)
+        {
+            if (ws == null) return null;
+            try
+            {
+                FieldInfo fv = typeof(Worksheet).GetField("viewportController", BindingFlags.NonPublic | BindingFlags.Instance);
+                object vc = fv == null ? null : fv.GetValue(ws);
+                if (vc == null) return null;
+                FieldInfo fm = vc.GetType().GetField("mainViewport", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                return fm == null ? null : fm.GetValue(vc);
+            }
+            catch { return null; }
+        }
+
+        bool 取主视口信息(Worksheet ws, out double n左, out double n上, out double n右, out double n下, out double n比例, out double n滚X, out double n滚Y)
+        {
+            n左 = n上 = n右 = n下 = 0;
+            n比例 = 1; n滚X = n滚Y = 0;
+            if (ws == null) return false;
+            try { if (ws.ScaleFactor > 0.01) n比例 = ws.ScaleFactor; } catch { }
+            n滚X = 0; n滚Y = 0;
+            try
+            {
+                object mp = 取主视口对象(ws);
+                if (mp != null)
+                {
+                    PropertyInfo pb = mp.GetType().GetProperty("Bounds", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                    object b = pb == null ? null : pb.GetValue(mp, null);
+                    if (b != null)
+                    {
+                        n左 = 取反射数值(b, "Left");
+                        n上 = 取反射数值(b, "Top");
+                        n右 = 取反射数值(b, "Right");
+                        n下 = 取反射数值(b, "Bottom");
+                    }
+                    double sx = 取反射数值(mp, "ScrollViewLeft");
+                    double sy = 取反射数值(mp, "ScrollViewTop");
+                    if (Math.Abs(sx) < 0.001) sx = 取反射数值(mp, "ScrollX");
+                    if (Math.Abs(sy) < 0.001) sy = 取反射数值(mp, "ScrollY");
+                    n滚X = sx; n滚Y = sy;
+                }
+            }
+            catch { }
+            if (n右 <= n左 || n下 <= n上)
+            {
+                n左 = Math.Max(1, ws.RowHeaderWidth) * n比例;
+                n上 = 18 * n比例;
+                n右 = n左 + 100; n下 = n上 + 100;
+            }
+            return true;
+        }
+
+        // b需分隔线=true 用于双击（必须落在列/行头分隔线附近）；false 用于右键（定位点击的整列/整行）。
+        bool 命中表头项目(Worksheet ws, Point pt, bool b需分隔线, out bool b列头, out bool b行头, out int i索引)
+        {
+            b列头 = false; b行头 = false; i索引 = -1;
+            if (ws == null) return false;
+            double n左, n上, n右, n下, n比例, n滚X, n滚Y;
+            if (!取主视口信息(ws, out n左, out n上, out n右, out n下, out n比例, out n滚X, out n滚Y)) return false;
+            if (n比例 <= 0.01) n比例 = 1;
+            double n列边界容差 = 6.0 / n比例;
+            double n行边界容差 = 6.0 / n比例;
+            if (pt.Y >= 0 && pt.Y <= n上 + 1 && pt.X >= n左 - 2)
+            {
+                double n基X = (pt.X - n左) / n比例 + n滚X;
+                double n累计 = 0;
+                int i列 = ws.ColumnCount;
+                for (int c = 0; c < i列; c++)
+                {
+                    double w = 0;
+                    try { w = ws.GetColumnWidth(c); } catch { }
+                    double n右沿 = n累计 + w;
+                    if (b需分隔线)
+                    {
+                        if (Math.Abs(n基X - n右沿) <= n列边界容差) { b列头 = true; i索引 = c; return true; }
+                    }
+                    else if (n基X >= n累计 - 0.5 && n基X < n右沿 + 0.5)
+                    {
+                        b列头 = true; i索引 = c; return true;
+                    }
+                    n累计 = n右沿;
+                }
+                if (!b需分隔线 && i列 > 0 && n基X >= n累计 - 0.5)
+                {
+                    b列头 = true; i索引 = i列 - 1; return true;
+                }
+                return false;
+            }
+            if (pt.X >= 0 && pt.X <= n左 + 1 && pt.Y >= n上 - 2)
+            {
+                double n基Y = (pt.Y - n上) / n比例 + n滚Y;
+                double n累计 = 0;
+                int i行 = ws.RowCount;
+                for (int r = 0; r < i行; r++)
+                {
+                    double h = 0;
+                    try { h = ws.GetRowHeight(r); } catch { }
+                    double n下沿 = n累计 + h;
+                    if (b需分隔线)
+                    {
+                        if (Math.Abs(n基Y - n下沿) <= n行边界容差) { b行头 = true; i索引 = r; return true; }
+                    }
+                    else if (n基Y >= n累计 - 0.5 && n基Y < n下沿 + 0.5)
+                    {
+                        b行头 = true; i索引 = r; return true;
+                    }
+                    n累计 = n下沿;
+                }
+                if (!b需分隔线 && i行 > 0 && n基Y >= n累计 - 0.5)
+                {
+                    b行头 = true; i索引 = i行 - 1; return true;
+                }
+            }
+            return false;
+        }
+
+        void ReoGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (b执行中 || b初始化中 || b加载中 || o原始数据 == null) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            Point pt = e.GetPosition(ReoGrid);
+            bool b列头, b行头; int i索引;
+            if (!命中表头项目(ws, pt, false, out b列头, out b行头, out i索引) || i索引 < 0) return;
+            RangePosition 选 = ws.SelectionRange;
+            if (b列头)
+            {
+                bool b已选 = !选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount
+                    && i索引 >= 选.Col && i索引 <= 选.EndCol;
+                if (!b已选)
+                {
+                    try
+                    {
+                        ws.SelectRange(0, i索引, ws.RowCount, 1);
+                        ws.FocusPos = new CellPosition(0, i索引);
+                    }
+                    catch { }
+                }
+                i右键列 = i索引;
+            }
+            else if (b行头)
+            {
+                bool b已选 = !选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount
+                    && i索引 >= 选.Row && i索引 <= 选.EndRow;
+                if (!b已选)
+                {
+                    try
+                    {
+                        ws.SelectRange(i索引, 0, 1, ws.ColumnCount);
+                        ws.FocusPos = new CellPosition(i索引, 0);
+                    }
+                    catch { }
+                }
+                i右键行 = i索引;
+            }
+        }
+
+        void 选中表头列(int i列, bool b保留多选)
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null || i列 < 0 || i列 >= ws.ColumnCount) return;
+            RangePosition 选 = ws.SelectionRange;
+            bool b已选 = b保留多选 && !选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount
+                && i列 >= 选.Col && i列 <= 选.EndCol;
+            if (!b已选)
+            {
+                try
+                {
+                    ws.SelectRange(0, i列, ws.RowCount, 1);
+                    ws.FocusPos = new CellPosition(0, i列);
+                }
+                catch { }
+            }
+            i右键列 = i列;
+        }
+
+        void 选中表头行(int i行, bool b保留多选)
+        {
+            Worksheet ws = 当前WS();
+            if (ws == null || i行 < 0 || i行 >= ws.RowCount) return;
+            RangePosition 选 = ws.SelectionRange;
+            bool b已选 = b保留多选 && !选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount
+                && i行 >= 选.Row && i行 <= 选.EndRow;
+            if (!b已选)
+            {
+                try
+                {
+                    ws.SelectRange(i行, 0, 1, ws.ColumnCount);
+                    ws.FocusPos = new CellPosition(i行, 0);
+                }
+                catch { }
+            }
+            i右键行 = i行;
+        }
+
+        List<int> 取表头选中列()
+        {
+            List<int> l = new List<int>();
+            Worksheet ws = 当前WS();
+            if (ws == null) return l;
+            RangePosition 选 = ws.SelectionRange;
+            if (!选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount && 选.Cols > 0)
+            {
+                for (int c = 选.Col; c <= 选.EndCol && c < ws.ColumnCount; c++) l.Add(c);
+            }
+            if (l.Count == 0 && i右键列 >= 0 && i右键列 < ws.ColumnCount) l.Add(i右键列);
+            if (l.Count == 0 && ws.FocusPos.Col >= 0 && ws.FocusPos.Col < ws.ColumnCount) l.Add(ws.FocusPos.Col);
+            return l;
+        }
+
+        List<int> 取表头选中行()
+        {
+            List<int> l = new List<int>();
+            Worksheet ws = 当前WS();
+            if (ws == null) return l;
+            RangePosition 选 = ws.SelectionRange;
+            if (!选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount && 选.Rows > 0)
+            {
+                for (int r = 选.Row; r <= 选.EndRow && r < ws.RowCount; r++) l.Add(r);
+            }
+            if (l.Count == 0 && i右键行 >= 0 && i右键行 < ws.RowCount) l.Add(i右键行);
+            if (l.Count == 0 && ws.FocusPos.Row >= 0 && ws.FocusPos.Row < ws.RowCount) l.Add(ws.FocusPos.Row);
+            return l;
+        }
+
+        List<int> 取整列选区列()
+        {
+            List<int> l = new List<int>();
+            Worksheet ws = 当前WS();
+            if (ws == null) return l;
+            RangePosition 选 = ws.SelectionRange;
+            if (!选.IsEmpty && 选.Row <= 0 && 选.Row + 选.Rows >= ws.RowCount && 选.Cols > 0)
+                for (int c = 选.Col; c <= 选.EndCol && c < ws.ColumnCount; c++) l.Add(c);
+            return l;
+        }
+
+        List<int> 取整行选区行()
+        {
+            List<int> l = new List<int>();
+            Worksheet ws = 当前WS();
+            if (ws == null) return l;
+            RangePosition 选 = ws.SelectionRange;
+            if (!选.IsEmpty && 选.Col <= 0 && 选.Col + 选.Cols >= ws.ColumnCount && 选.Rows > 0)
+                for (int r = 选.Row; r <= 选.EndRow && r < ws.RowCount; r++) l.Add(r);
+            return l;
+        }
+
+        void ReoGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount != 2) return;
+            if (b执行中 || b初始化中 || b加载中 || o原始数据 == null) return;
+            if (!b表可编辑 && !表可整理格式(o原始数据.信息)) return;
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            Point pt = e.GetPosition(ReoGrid);
+            bool b列头, b行头; int i索引;
+            if (!命中表头项目(ws, pt, true, out b列头, out b行头, out i索引) || i索引 < 0) return;
+            if (b列头)
+            {
+                List<int> l选区 = 取整列选区列();
+                if (l选区.Count > 1 && i索引 >= l选区[0] && i索引 <= l选区[l选区.Count - 1]) 自动适应列宽(l选区);
+                else { List<int> l一列 = new List<int>(); l一列.Add(i索引); 自动适应列宽(l一列); }
+                e.Handled = true;
+            }
+            else if (b行头)
+            {
+                List<int> l选区 = 取整行选区行();
+                if (l选区.Count > 1 && i索引 >= l选区[0] && i索引 <= l选区[l选区.Count - 1]) 自动适应行高(l选区);
+                else { List<int> l一行 = new List<int>(); l一行.Add(i索引); 自动适应行高(l一行); }
+                e.Handled = true;
+            }
+        }
+
+        void 自动适应选中表头(bool b列)
+        {
+            if (b列) 自动适应列宽(取表头选中列());
+            else 自动适应行高(取表头选中行());
+        }
+
+        void 自动适应列宽(IList<int> l列)
+        {
+            if (b执行中 || b加载中 || b初始化中 || o原始数据 == null) return;
+            if (!b表可编辑 && !表可整理格式(o原始数据.信息))
+            {
+                设页脚("当前表格为只读，不能调整列宽。", true);
+                return;
+            }
+            Worksheet ws = 当前WS();
+            if (ws == null || l列 == null || l列.Count == 0) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            List<int> l实际 = new List<int>();
+            for (int i = 0; i < l列.Count; i++)
+            {
+                int c = l列[i];
+                if (c >= 0 && c < ws.ColumnCount && !l实际.Contains(c)) l实际.Add(c);
+            }
+            if (l实际.Count == 0) return;
+            List<int> l改动列 = new List<int>();
+            List<ushort> l目标宽 = new List<ushort>();
+            b自适应计算中 = true;
+            try
+            {
+                for (int i = 0; i < l实际.Count; i++)
+                {
+                    int c = l实际[i];
+                    ushort n原 = ws.GetColumnWidth(c);
+                    bool b成 = false;
+                    try { b成 = ws.AutoFitColumnWidth(c, false); } catch { }
+                    ushort n新 = ws.GetColumnWidth(c);
+                    try { ws.SetColumnsWidth(c, 1, n原); } catch { }
+                    if (b成 && n新 > 0 && n新 != n原)
+                    {
+                        l改动列.Add(c);
+                        l目标宽.Add(n新);
+                    }
+                }
+            }
+            finally { b自适应计算中 = false; }
+            if (l改动列.Count == 0)
+            {
+                更新状态提示();
+                设页脚("所选列宽已适合内容，无需调整。", false);
+                return;
+            }
+            try
+            {
+                if (l改动列.Count == 1)
+                    ReoGrid.DoAction(ws, new SetColumnsWidthAction(l改动列[0], 1, l目标宽[0]));
+                else
+                {
+                    WorksheetActionGroup 组 = new WorksheetActionGroup();
+                    for (int i = 0; i < l改动列.Count; i++)
+                        组.Actions.Add(new SetColumnsWidthAction(l改动列[i], 1, l目标宽[i]));
+                    ReoGrid.DoAction(ws, 组);
+                }
+                更新状态提示();
+                设页脚("已自动适应 " + l改动列.Count + " 列列宽（未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("自动适应列宽失败：" + ex.Message, true); }
+        }
+
+        void 自动适应行高(IList<int> l行)
+        {
+            if (b执行中 || b加载中 || b初始化中 || o原始数据 == null) return;
+            if (!b表可编辑 && !表可整理格式(o原始数据.信息))
+            {
+                设页脚("当前表格为只读，不能调整行高。", true);
+                return;
+            }
+            Worksheet ws = 当前WS();
+            if (ws == null || l行 == null || l行.Count == 0) return;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            List<int> l实际 = new List<int>();
+            for (int i = 0; i < l行.Count; i++)
+            {
+                int r = l行[i];
+                if (r >= 0 && r < ws.RowCount && !l实际.Contains(r)) l实际.Add(r);
+            }
+            if (l实际.Count == 0) return;
+            List<int> l改动行 = new List<int>();
+            List<ushort> l目标高 = new List<ushort>();
+            b自适应计算中 = true;
+            try
+            {
+                for (int i = 0; i < l实际.Count; i++)
+                {
+                    int r = l实际[i];
+                    ushort n原 = ws.GetRowHeight(r);
+                    bool b成 = false;
+                    try { b成 = ws.AutoFitRowHeight(r, false); } catch { }
+                    ushort n新 = ws.GetRowHeight(r);
+                    try { ws.SetRowsHeight(r, 1, n原); } catch { }
+                    // 工程图表格行高只允许因内容超出而增高，不压缩模板原行高。
+                    if (b成 && n新 > n原)
+                    {
+                        l改动行.Add(r);
+                        l目标高.Add(n新);
+                    }
+                }
+            }
+            finally { b自适应计算中 = false; }
+            if (l改动行.Count == 0)
+            {
+                更新状态提示();
+                设页脚("所选行内容未超出当前行高，行高保持不变（只增不减）。", false);
+                return;
+            }
+            try
+            {
+                if (l改动行.Count == 1)
+                    ReoGrid.DoAction(ws, new SetRowsHeightAction(l改动行[0], 1, l目标高[0]));
+                else
+                {
+                    WorksheetActionGroup 组 = new WorksheetActionGroup();
+                    for (int i = 0; i < l改动行.Count; i++)
+                        组.Actions.Add(new SetRowsHeightAction(l改动行[i], 1, l目标高[i]));
+                    ReoGrid.DoAction(ws, 组);
+                }
+                更新状态提示();
+                设页脚("已自动适应行高：增高 " + l改动行.Count + " 行（不压缩原行高；未应用，点击「应用到表格」后一次性写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("自动适应行高失败：" + ex.Message, true); }
+        }
+
+        void 询问并设置选中尺寸(bool b列)
+        {
+            if (b执行中 || b加载中 || b初始化中 || o原始数据 == null) return;
+            if (!b表可编辑 && !表可整理格式(o原始数据.信息))
+            {
+                设页脚("当前表格为只读，不能调整行列尺寸。", true);
+                return;
+            }
+            Worksheet ws = 当前WS();
+            if (ws == null) return;
+            List<int> l选中 = b列 ? 取表头选中列() : 取表头选中行();
+            if (l选中.Count == 0)
+            {
+                设页脚(b列 ? "请先选中要设置列宽的列。" : "请先选中要设置行高的行。", true);
+                return;
+            }
+            double n当前 = b列 ? (ws.GetColumnWidth(l选中[0]) / 毫米到像素) : (ws.GetRowHeight(l选中[0]) / 毫米到像素);
+            double n结果 = n当前;
+            double n最小 = 0.1, n最大 = b列 ? 2000 : 500;
+            string s标题 = b列 ? "列宽" : "行高";
+            if (!询问尺寸值(s标题, b列 ? "列宽 (mm)：" : "行高 (mm)：", n当前, n最小, n最大, out n结果)) return;
+            if (b列) 设置列宽mm(l选中, n结果);
+            else 设置行高mm(l选中, n结果);
+        }
+
+        void 设置列宽mm(IList<int> l列, double n毫米)
+        {
+            if (b执行中 || b加载中 || b初始化中 || o原始数据 == null) return;
+            if (!b表可编辑 && !表可整理格式(o原始数据.信息)) { 设页脚("当前表格为只读，不能调整列宽。", true); return; }
+            Worksheet ws = 当前WS();
+            if (ws == null || l列 == null || l列.Count == 0) return;
+            List<int> l实际 = new List<int>();
+            for (int i = 0; i < l列.Count; i++)
+                if (l列[i] >= 0 && l列[i] < ws.ColumnCount && !l实际.Contains(l列[i])) l实际.Add(l列[i]);
+            if (l实际.Count == 0) return;
+            try
+            {
+                ushort px = 毫米转像素宽(n毫米);
+                if (l实际.Count == 1) ReoGrid.DoAction(ws, new SetColumnsWidthAction(l实际[0], 1, px));
+                else
+                {
+                    WorksheetActionGroup 组 = new WorksheetActionGroup();
+                    for (int i = 0; i < l实际.Count; i++) 组.Actions.Add(new SetColumnsWidthAction(l实际[i], 1, px));
+                    ReoGrid.DoAction(ws, 组);
+                }
+                更新状态提示();
+                设页脚("已将 " + l实际.Count + " 列列宽设为 " + 尺寸文本(n毫米) + " mm（未应用，点击「应用到表格」后写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("设置列宽失败：" + ex.Message, true); }
+        }
+
+        void 设置行高mm(IList<int> l行, double n毫米)
+        {
+            if (b执行中 || b加载中 || b初始化中 || o原始数据 == null) return;
+            if (!b表可编辑 && !表可整理格式(o原始数据.信息)) { 设页脚("当前表格为只读，不能调整行高。", true); return; }
+            Worksheet ws = 当前WS();
+            if (ws == null || l行 == null || l行.Count == 0) return;
+            List<int> l实际 = new List<int>();
+            for (int i = 0; i < l行.Count; i++)
+                if (l行[i] >= 0 && l行[i] < ws.RowCount && !l实际.Contains(l行[i])) l实际.Add(l行[i]);
+            if (l实际.Count == 0) return;
+            try
+            {
+                ushort px = 毫米转像素高(n毫米);
+                if (l实际.Count == 1) ReoGrid.DoAction(ws, new SetRowsHeightAction(l实际[0], 1, px));
+                else
+                {
+                    WorksheetActionGroup 组 = new WorksheetActionGroup();
+                    for (int i = 0; i < l实际.Count; i++) 组.Actions.Add(new SetRowsHeightAction(l实际[i], 1, px));
+                    ReoGrid.DoAction(ws, 组);
+                }
+                更新状态提示();
+                设页脚("已将 " + l实际.Count + " 行行高设为 " + 尺寸文本(n毫米) + " mm（未应用，点击「应用到表格」后写回）。", false);
+            }
+            catch (Exception ex) { 设页脚("设置行高失败：" + ex.Message, true); }
+        }
+
+        bool 询问尺寸值(string s标题, string s标签, double n初值, double n最小, double n最大, out double n结果)
+        {
+            n结果 = 0;
+            double n局部结果 = 0;
+            Window dlg = new Window();
+            dlg.Title = s标题;
+            dlg.Width = 300;
+            dlg.SizeToContent = SizeToContent.Height;
+            dlg.ResizeMode = ResizeMode.NoResize;
+            dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            dlg.Owner = 窗;
+            dlg.ShowInTaskbar = false;
+            dlg.Background = Brushes.White;
+            dlg.FontFamily = new FontFamily("Microsoft YaHei UI");
+            dlg.FontSize = 12;
+            Grid root = new Grid();
+            root.Margin = new Thickness(16, 14, 16, 14);
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            TextBlock lab = new TextBlock();
+            lab.Text = s标签;
+            lab.Foreground = new SolidColorBrush(Color.FromRgb(0x5B, 0x6F, 0x87));
+            lab.Margin = new Thickness(0, 0, 0, 6);
+            Grid.SetRow(lab, 0);
+            root.Children.Add(lab);
+            TextBox box = new TextBox();
+            box.Text = 尺寸文本(n初值);
+            box.Height = 28;
+            box.FontSize = 12.5;
+            box.Padding = new Thickness(7, 0, 7, 0);
+            box.VerticalContentAlignment = VerticalAlignment.Center;
+            box.BorderBrush = new SolidColorBrush(Color.FromRgb(0xCB, 0xD9, 0xE8));
+            box.BorderThickness = new Thickness(1);
+            Grid.SetRow(box, 1);
+            root.Children.Add(box);
+            TextBlock err = new TextBlock();
+            err.Foreground = 刷错误;
+            err.FontSize = 10.5;
+            err.Margin = new Thickness(0, 5, 0, 0);
+            err.Text = "";
+            Grid.SetRow(err, 2);
+            root.Children.Add(err);
+            StackPanel buttons = new StackPanel();
+            buttons.Orientation = Orientation.Horizontal;
+            buttons.HorizontalAlignment = HorizontalAlignment.Right;
+            buttons.Margin = new Thickness(0, 12, 0, 0);
+            Button 取消 = new Button();
+            取消.Content = "取消";
+            取消.Width = 74;
+            取消.Height = 28;
+            取消.Margin = new Thickness(0, 0, 8, 0);
+            Style st次 = 根.Resources["SecondaryButton"] as Style;
+            if (st次 != null) 取消.Style = st次;
+            Button 确定 = new Button();
+            确定.Content = "确定";
+            确定.Width = 74;
+            确定.Height = 28;
+            Style st主 = 根.Resources["PrimaryButton"] as Style;
+            if (st主 != null) 确定.Style = st主;
+            bool b确定 = false;
+            Action 提交 = delegate
+            {
+                string s = (box.Text ?? "").Trim().Replace(',', '.');
+                double v = 0;
+                if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v)
+                    || double.IsNaN(v) || double.IsInfinity(v) || v < n最小 || v > n最大)
+                {
+                    err.Text = "请输入 " + 尺寸文本(n最小) + "～" + 尺寸文本(n最大) + " 之间的数值。";
+                    box.Focus();
+                    box.SelectAll();
+                    return;
+                }
+                n局部结果 = v;
+                b确定 = true;
+                dlg.Close();
+            };
+            确定.Click += delegate { 提交(); };
+            取消.Click += delegate { dlg.Close(); };
+            box.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter) { e.Handled = true; 提交(); }
+                else if (e.Key == Key.Escape) { e.Handled = true; dlg.Close(); }
+            };
+            buttons.Children.Add(取消);
+            buttons.Children.Add(确定);
+            Grid.SetRow(buttons, 3);
+            root.Children.Add(buttons);
+            dlg.Content = root;
+            dlg.Loaded += delegate { box.Focus(); box.SelectAll(); };
+            dlg.ShowDialog();
+            n结果 = n局部结果;
+            return b确定;
+        }
+
+        void 聚焦格式面板(bool b列)
+        {
+            if (o原始数据 == null || !表可整理格式(o原始数据.信息))
+            {
+                设页脚("当前表格类型不支持设置格式（仅普通表格与材料明细表）。", true);
+                return;
+            }
+            if (b列)
+            {
+                ColWidthBox.Focus();
+                ColWidthBox.SelectAll();
+                设页脚("在右侧「一键整理格式」中填写列宽后点击「一键整理格式」，再点「应用到表格」写回。", false);
+            }
+            else
+            {
+                RowHeightBox.Focus();
+                RowHeightBox.SelectAll();
+                设页脚("在右侧「一键整理格式」中填写行高后点击「一键整理格式」，再点「应用到表格」写回。", false);
+            }
         }
 
         void 清除选区内容()
@@ -916,9 +1840,40 @@ namespace DpCostSw
             if (选.IsEmpty) { 设页脚("请先选中要清除内容的单元格区域。", true); return; }
             try
             {
-                ReoGrid.DoAction(ws, new RemoveRangeDataAction(选));
+                List<BaseWorksheetAction> l动作 = new List<BaseWorksheetAction>();
+                int i跳过只读 = 0;
+                for (int r = 选.Row; r <= 选.EndRow && r < ws.RowCount; r++)
+                {
+                    for (int c = 选.Col; c <= 选.EndCol && c < ws.ColumnCount; c++)
+                    {
+                        if (取只读(ws, r, c)) { i跳过只读++; continue; }
+                        try
+                        {
+                            RangePosition 合 = ws.GetRangeIfMergedCell(new CellPosition(r, c));
+                            if ((合.Rows > 1 || 合.Cols > 1) && (r != 合.Row || c != 合.Col)) continue;
+                        }
+                        catch { }
+                        object v = null;
+                        try { v = ws.GetCellData(r, c); } catch { }
+                        string sv = v as string;
+                        if (v == null || (sv != null && sv.Length == 0)) continue;
+                        l动作.Add(new SetCellDataAction(r, c, ""));
+                    }
+                }
+                if (l动作.Count == 0)
+                {
+                    设页脚(i跳过只读 > 0 ? "选中区域只有只读单元格或空单元格，没有可清除的内容。" : "选中区域都是空单元格，没有可清除的内容。", i跳过只读 > 0);
+                    return;
+                }
+                if (l动作.Count == 1) ReoGrid.DoAction(ws, l动作[0]);
+                else
+                {
+                    WorksheetActionGroup 组 = new WorksheetActionGroup();
+                    for (int i = 0; i < l动作.Count; i++) 组.Actions.Add(l动作[i]);
+                    ReoGrid.DoAction(ws, 组);
+                }
                 更新状态提示();
-                设页脚("已清除选中区域内容（未应用，点击「应用到表格」后写回）。", false, true);
+                设页脚("已清除选中区域内容" + (i跳过只读 > 0 ? "（已跳过只读表头）" : "") + "（未应用，点击「应用到表格」后写回）。", false, true);
             }
             catch (Exception ex) { 设页脚("清除内容失败：" + ex.Message, true); }
         }
@@ -971,6 +1926,113 @@ namespace DpCostSw
         internal bool 测试表可编辑 { get { return b表可编辑; } }
         internal Dp表格数据 测试原始数据 { get { return o原始数据; } }
         internal List<Dp表格插入操作> 测试结构镜像 { get { return l结构镜像; } }
+        internal ContextMenu 测试列头菜单 { get { return 列头菜单; } }
+        internal ContextMenu 测试行头菜单 { get { return 行头菜单; } }
+        internal void 测试选中表头列(int i列, bool b保留多选) { 选中表头列(i列, b保留多选); }
+        internal void 测试选中表头行(int i行, bool b保留多选) { 选中表头行(i行, b保留多选); }
+        internal List<int> 测试取表头选中列() { return 取表头选中列(); }
+        internal List<int> 测试取表头选中行() { return 取表头选中行(); }
+        internal void 测试自动适应列(int[] l列)
+        {
+            List<int> l = new List<int>();
+            if (l列 != null) for (int i = 0; i < l列.Length; i++) l.Add(l列[i]);
+            自动适应列宽(l);
+        }
+        internal void 测试自动适应行(int[] l行)
+        {
+            List<int> l = new List<int>();
+            if (l行 != null) for (int i = 0; i < l行.Length; i++) l.Add(l行[i]);
+            自动适应行高(l);
+        }
+        internal void 测试自动适应选中表头(bool b列) { 自动适应选中表头(b列); }
+        internal void 测试设置列宽mm(int[] l列, double n毫米)
+        {
+            List<int> l = new List<int>();
+            if (l列 != null) for (int i = 0; i < l列.Length; i++) l.Add(l列[i]);
+            设置列宽mm(l, n毫米);
+        }
+        internal void 测试设置行高mm(int[] l行, double n毫米)
+        {
+            List<int> l = new List<int>();
+            if (l行 != null) for (int i = 0; i < l行.Length; i++) l.Add(l行[i]);
+            设置行高mm(l, n毫米);
+        }
+        internal void 测试插入行数量(bool b之后, int i数量) { 插入行数量(b之后, i数量); }
+        internal void 测试清除选区内容() { 清除选区内容(); }
+        internal void 测试插入列数量(bool b之后, int i数量) { 插入列数量(b之后, i数量); }
+        internal static int 测试解析插入数量(string s) { return 解析插入数量(s); }
+        internal bool 测试命中表头点(double x, double y, bool b需分隔线, out bool b列头, out bool b行头, out int i索引)
+        {
+            return 命中表头项目(当前WS(), new Point(x, y), b需分隔线, out b列头, out b行头, out i索引);
+        }
+        internal void 测试取视口参数(out double n左, out double n上, out double n比例, out double n滚X, out double n滚Y)
+        {
+            double n右, n下;
+            取主视口信息(当前WS(), out n左, out n上, out n右, out n下, out n比例, out n滚X, out n滚Y);
+        }
+        internal void 测试打开表头菜单(bool b列)
+        {
+            ContextMenu m = b列 ? 列头菜单 : 行头菜单;
+            if (m == null) return;
+            m.PlacementTarget = ReoGrid;
+            m.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            m.IsOpen = true;
+        }
+        internal void 测试关闭表头菜单(bool b列)
+        {
+            ContextMenu m = b列 ? 列头菜单 : 行头菜单;
+            if (m != null) m.IsOpen = false;
+        }
+
+        static string 收集菜单文本(object o)
+        {
+            if (o == null) return "";
+            string s = o as string;
+            if (s != null) return s;
+            TextBlock t = o as TextBlock;
+            if (t != null) return t.Text ?? "";
+            Border b = o as Border;
+            if (b != null) return 收集菜单文本(b.Child);
+            ContentControl cc = o as ContentControl;
+            if (cc != null) return 收集菜单文本(cc.Content);
+            Panel p = o as Panel;
+            if (p != null)
+            {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < p.Children.Count; i++) sb.Append(收集菜单文本(p.Children[i])).Append(" ");
+                return sb.ToString();
+            }
+            return "";
+        }
+
+        internal string 测试表头菜单全文(bool b列)
+        {
+            ContextMenu m = b列 ? 列头菜单 : 行头菜单;
+            if (m == null) return "";
+            StringBuilder sb = new StringBuilder();
+            foreach (object o in m.Items)
+            {
+                MenuItem mi = o as MenuItem;
+                if (mi != null) sb.Append(收集菜单文本(mi.Header)).Append("|");
+            }
+            return sb.ToString();
+        }
+
+        internal string 测试表头菜单项状态(bool b列, string s包含)
+        {
+            ContextMenu m = b列 ? 列头菜单 : 行头菜单;
+            if (m == null) return "";
+            刷新表头菜单状态(m);
+            foreach (object o in m.Items)
+            {
+                MenuItem mi = o as MenuItem;
+                if (mi == null) continue;
+                if (string.Equals(mi.Tag as string, "图标行", StringComparison.Ordinal)) continue;
+                string s = 收集菜单文本(mi.Header);
+                if (s != null && s.Contains(s包含)) return mi.IsEnabled ? "可用" : "禁用";
+            }
+            return "";
+        }
 
         static string 取单元文本(Worksheet ws, int r, int c)
         {
@@ -1429,7 +2491,14 @@ namespace DpCostSw
 
         void 插入行(bool b之后)
         {
+            插入行数量(b之后, 1);
+        }
+
+        void 插入行数量(bool b之后, int i数量)
+        {
             if (!检查可编辑()) return;
+            if (i数量 < 1) i数量 = 1;
+            if (i数量 > 50) i数量 = 50;
             Worksheet ws = 当前WS();
             if (ws == null) return;
             try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
@@ -1439,37 +2508,47 @@ namespace DpCostSw
             i位置 = Math.Max(0, Math.Min(ws.RowCount, i位置));
             try
             {
-                ReoGrid.DoAction(ws, new InsertRowsAction(i位置, 1));
+                ReoGrid.DoAction(ws, new InsertRowsAction(i位置, i数量));
                 // 新插入行保持可编辑，并对齐到相邻行样式
-                int i对齐行 = i位置 > 0 ? Math.Min(i位置 - 1, ws.RowCount - 1) : Math.Min(i位置 + 1, ws.RowCount - 1);
-                for (int c = 0; c < ws.ColumnCount; c++)
+                int i对齐行 = i位置 > 0 ? Math.Min(i位置 - 1, ws.RowCount - 1) : Math.Min(i位置 + i数量, ws.RowCount - 1);
+                for (int r = i位置; r < i位置 + i数量 && r < ws.RowCount; r++)
                 {
-                    try
+                    for (int c = 0; c < ws.ColumnCount; c++)
                     {
-                        Cell 新格 = 创建取格(ws, i位置, c); if (新格 != null) 新格.IsReadOnly = false;
-                        if (i对齐行 >= 0 && i对齐行 != i位置)
+                        try
                         {
-                            WorksheetRangeStyle st = ws.GetCellStyles(i对齐行, c);
-                            WorksheetRangeStyle 新 = new WorksheetRangeStyle();
-                            新.Flag = PlainStyleFlag.AlignAll | PlainStyleFlag.FontAll;
-                            新.HAlign = st.HAlign; 新.VAlign = st.VAlign;
-                            新.FontName = st.FontName; 新.FontSize = st.FontSize;
-                            新.Bold = st.Bold; 新.Italic = st.Italic;
-                            新.Underline = st.Underline; 新.Strikethrough = st.Strikethrough;
-                            ws.SetRangeStyles(i位置, c, 1, 1, 新);
+                            Cell 新格 = 创建取格(ws, r, c); if (新格 != null) 新格.IsReadOnly = false;
+                            if (i对齐行 >= 0 && i对齐行 != r)
+                            {
+                                WorksheetRangeStyle st = ws.GetCellStyles(i对齐行, c);
+                                WorksheetRangeStyle 新 = new WorksheetRangeStyle();
+                                新.Flag = PlainStyleFlag.AlignAll | PlainStyleFlag.FontAll;
+                                新.HAlign = st.HAlign; 新.VAlign = st.VAlign;
+                                新.FontName = st.FontName; 新.FontSize = st.FontSize;
+                                新.Bold = st.Bold; 新.Italic = st.Italic;
+                                新.Underline = st.Underline; 新.Strikethrough = st.Strikethrough;
+                                ws.SetRangeStyles(r, c, 1, 1, 新);
+                            }
                         }
+                        catch { }
                     }
-                    catch { }
                 }
                 更新状态提示();
-                设页脚("已在本地插入 1 行（未应用，点击「应用到表格」后一次性写回）。", false);
+                设页脚("已在本地插入 " + i数量 + " 行（未应用，点击「应用到表格」后一次性写回）。", false);
             }
             catch (Exception ex) { 设页脚("插入行失败：" + ex.Message, true); }
         }
 
         void 插入列(bool b之后)
         {
+            插入列数量(b之后, 1);
+        }
+
+        void 插入列数量(bool b之后, int i数量)
+        {
             if (!检查可编辑()) return;
+            if (i数量 < 1) i数量 = 1;
+            if (i数量 > 50) i数量 = 50;
             Worksheet ws = 当前WS();
             if (ws == null) return;
             try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
@@ -1479,29 +2558,32 @@ namespace DpCostSw
             i位置 = Math.Max(0, Math.Min(ws.ColumnCount, i位置));
             try
             {
-                ReoGrid.DoAction(ws, new InsertColumnsAction(i位置, 1));
-                int i对齐列 = i位置 > 0 ? Math.Min(i位置 - 1, ws.ColumnCount - 1) : Math.Min(i位置 + 1, ws.ColumnCount - 1);
-                for (int r = 0; r < ws.RowCount; r++)
+                ReoGrid.DoAction(ws, new InsertColumnsAction(i位置, i数量));
+                int i对齐列 = i位置 > 0 ? Math.Min(i位置 - 1, ws.ColumnCount - 1) : Math.Min(i位置 + i数量, ws.ColumnCount - 1);
+                for (int c = i位置; c < i位置 + i数量 && c < ws.ColumnCount; c++)
                 {
-                    try
+                    for (int r = 0; r < ws.RowCount; r++)
                     {
-                        Cell 新格 = 创建取格(ws, r, i位置); if (新格 != null) 新格.IsReadOnly = false;
-                        if (i对齐列 >= 0 && i对齐列 != i位置)
+                        try
                         {
-                            WorksheetRangeStyle st = ws.GetCellStyles(r, i对齐列);
-                            WorksheetRangeStyle 新 = new WorksheetRangeStyle();
-                            新.Flag = PlainStyleFlag.AlignAll | PlainStyleFlag.FontAll;
-                            新.HAlign = st.HAlign; 新.VAlign = st.VAlign;
-                            新.FontName = st.FontName; 新.FontSize = st.FontSize;
-                            新.Bold = st.Bold; 新.Italic = st.Italic;
-                            新.Underline = st.Underline; 新.Strikethrough = st.Strikethrough;
-                            ws.SetRangeStyles(r, i位置, 1, 1, 新);
+                            Cell 新格 = 创建取格(ws, r, c); if (新格 != null) 新格.IsReadOnly = false;
+                            if (i对齐列 >= 0 && i对齐列 != c)
+                            {
+                                WorksheetRangeStyle st = ws.GetCellStyles(r, i对齐列);
+                                WorksheetRangeStyle 新 = new WorksheetRangeStyle();
+                                新.Flag = PlainStyleFlag.AlignAll | PlainStyleFlag.FontAll;
+                                新.HAlign = st.HAlign; 新.VAlign = st.VAlign;
+                                新.FontName = st.FontName; 新.FontSize = st.FontSize;
+                                新.Bold = st.Bold; 新.Italic = st.Italic;
+                                新.Underline = st.Underline; 新.Strikethrough = st.Strikethrough;
+                                ws.SetRangeStyles(r, c, 1, 1, 新);
+                            }
                         }
+                        catch { }
                     }
-                    catch { }
                 }
                 更新状态提示();
-                设页脚("已在本地插入 1 列（未应用，点击「应用到表格」后一次性写回）。", false);
+                设页脚("已在本地插入 " + i数量 + " 列（未应用，点击「应用到表格」后一次性写回）。", false);
             }
             catch (Exception ex) { 设页脚("插入列失败：" + ex.Message, true); }
         }
