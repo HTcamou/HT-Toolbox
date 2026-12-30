@@ -1624,6 +1624,32 @@ namespace DpCostSw
             return (int)Math.Ceiling(n首行 + (i总行 - 1) * n行步);
         }
 
+        // 手动双击行边界/「最适合的行高」：该行按内容适配（可增大也可减小）；遇到跨多行合并返回 -1 不调整。
+        int 计算单行适合高度px(Worksheet ws, int r, Dictionary<string, double> o字宽缓存)
+        {
+            if (ws == null) return 0;
+            int i列 = ws.ColumnCount;
+            int i最高 = 0;
+            for (int c = 0; c < i列; c++)
+            {
+                RangePosition 区 = RangePosition.Empty;
+                bool b合并 = false;
+                try
+                {
+                    区 = ws.GetRangeIfMergedCell(new CellPosition(r, c));
+                    b合并 = 区.Rows > 0 || 区.Cols > 0;
+                    if (b合并 && 区.Rows > 1 && r >= 区.Row && r < 区.Row + 区.Rows) return -1;
+                }
+                catch { }
+                if (b合并 && (r != 区.Row || c != 区.Col)) continue;
+                int i列起 = b合并 ? 区.Col : c;
+                int i列止 = b合并 ? Math.Min(i列 - 1, 区.Col + 区.Cols - 1) : c;
+                int i需 = 估算单元格文字高度px(ws, r, c, i列起, i列止, o字宽缓存);
+                if (i需 > i最高) i最高 = i需;
+            }
+            return i最高;
+        }
+
         // 在当前列宽下按 SW 口径逐行估算换行后的行高；只收集需要「增高」的行，不压缩原行高。
         void 收集增高行高(Worksheet ws, List<int> l行, List<ushort> l高)
         {
@@ -1863,23 +1889,24 @@ namespace DpCostSw
             if (l实际.Count == 0) return;
             List<int> l改动行 = new List<int>();
             List<ushort> l目标高 = new List<ushort>();
-            List<int> l全部增高行 = new List<int>();
-            List<ushort> l全部增高值 = new List<ushort>();
-            收集增高行高(ws, l全部增高行, l全部增高值);
+            Dictionary<string, double> o字宽缓存 = new Dictionary<string, double>();
             for (int i = 0; i < l实际.Count; i++)
             {
                 int r = l实际[i];
-                int i位 = l全部增高行.IndexOf(r);
-                if (i位 >= 0)
-                {
-                    l改动行.Add(r);
-                    l目标高.Add(l全部增高值[i位]);
-                }
+                int i当前 = 0;
+                try { i当前 = ws.GetRowHeight(r); } catch { }
+                int i适合 = 计算单行适合高度px(ws, r, o字宽缓存);
+                if (i适合 <= 0) continue; // 空行或跨多行合并单元格，保持当前行高
+                if (i适合 < 10) i适合 = 10;
+                if (i适合 > 600) i适合 = 600;
+                if (Math.Abs(i适合 - i当前) < 1) continue;
+                l改动行.Add(r);
+                l目标高.Add((ushort)i适合);
             }
             if (l改动行.Count == 0)
             {
                 更新状态提示();
-                设页脚("所选行内容未超出当前行高，行高保持不变（只增不减）。", false);
+                设页脚("所选行内容已适合当前行高，无需调整。", false);
                 return;
             }
             try
@@ -1894,7 +1921,7 @@ namespace DpCostSw
                     ReoGrid.DoAction(ws, 组);
                 }
                 更新状态提示();
-                设页脚("已自动适应行高：增高 " + l改动行.Count + " 行（不压缩原行高；未应用，点击「应用到表格」后一次性写回）。", false);
+                设页脚("已自动适应行高：调整 " + l改动行.Count + " 行（按内容适配；未应用，点击「应用到表格」后一次性写回）。", false);
             }
             catch (Exception ex) { 设页脚("自动适应行高失败：" + ex.Message, true); }
         }

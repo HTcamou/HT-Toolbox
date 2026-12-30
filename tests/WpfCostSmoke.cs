@@ -2148,16 +2148,26 @@ namespace DpCostSw
             ws = 窗.测试工作表;
             控件 = 窗.测试控件;
 
-            // 行高自适应只增不减：原行高大于内容适配高度时不压缩，小于时自动增高
+            // 行高自适应按内容调整：行高大于内容适配高度时压缩，小于时增高（与 WPS 双击行边界一致）
+            控件.DoAction(ws, new SetCellDataAction(0, 0, "序号"));
+            刷新Reo调度(根);
             double 原行高0 = ws.GetRowHeight(0);
-            控件.DoAction(ws, new SetRowsHeightAction(1, 1, 8));
+            窗.测试自动适应行(new int[] { 0 });
             刷新Reo调度(根);
-            窗.测试自动适应行(new int[] { 0, 1 });
-            刷新Reo调度(根);
-            double 新行高0 = ws.GetRowHeight(0), 新行高1 = ws.GetRowHeight(1);
-            真("Reo 行高自适应只增不减", Math.Abs(新行高0 - 原行高0) <= 1 && 新行高1 > 8);
-            真("Reo 行高自适应提示", 取文本(根, "FooterStatusText").Contains("自动适应")
+            double 新行高0 = ws.GetRowHeight(0);
+            真("Reo 行高自适应按内容压缩", 新行高0 < 原行高0
+                && 取文本(根, "FooterStatusText").Contains("自动适应")
                 && 取文本(根, "GridHintText").Contains("行高"));
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            控件.DoAction(ws, new SetCellDataAction(0, 0, "序号"));
+            控件.DoAction(ws, new SetRowsHeightAction(0, 1, 8));
+            刷新Reo调度(根);
+            窗.测试自动适应行(new int[] { 0 });
+            刷新Reo调度(根);
+            真("Reo 行高自适应随内容增高", ws.GetRowHeight(0) > 8);
             点按钮(根, "RevertButton");
             刷新Reo调度(根);
             ws = 窗.测试工作表;
