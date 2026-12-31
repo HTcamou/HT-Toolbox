@@ -2031,8 +2031,9 @@ namespace DpCostSw
                 && Math.Abs(ws.GetColumnWidth(3) - 151) <= 1);
             真("Reo 初始行高按SW实际值", Math.Abs(ws.GetRowHeight(0) - 23) <= 1);
             真("Reo 初始按窗口等比适配", ws.ScaleFactor >= 0.8 && ws.ScaleFactor <= 1.25);
-            真("Reo 原表尺寸提示", 取文本(根, "TableSizeHintText").Contains("100 × 18")
-                && 取文本(根, "TableSizeHintText").Contains("10 / 30 / 20 / 40"));
+            真("Reo 右侧整理格式面板已移除", 根.FindName("TableSizeHintText") == null
+                && 根.FindName("FormatButton") == null && 根.FindName("RowHeightBox") == null
+                && 根.FindName("FormatSummaryText") == null);
             真("Reo 初始文本正确", 取Reo文本(ws, 0, 0) == "序号" && 取Reo文本(ws, 1, 1) == "M6螺母"
                 && 取Reo文本(ws, 2, 3) == "alpha-2");
             // Esc 只取消当前单元格编辑并还原原值，且非编辑态不会清掉选区内容
@@ -2066,9 +2067,8 @@ namespace DpCostSw
             Button 撤销钮 = 根.FindName("UndoButton") as Button;
             Button 重做钮 = 根.FindName("RedoButton") as Button;
             Button 应用钮 = 根.FindName("ApplyButton") as Button;
-            Button 整理钮 = 根.FindName("FormatButton") as Button;
             真("Reo 初始撤销重做禁用", 撤销钮 != null && !撤销钮.IsEnabled && 重做钮 != null && !重做钮.IsEnabled);
-            真("Reo 初始应用整理可用", 应用钮 != null && 应用钮.IsEnabled && 整理钮 != null && 整理钮.IsEnabled);
+            真("Reo 初始应用可用", 应用钮 != null && 应用钮.IsEnabled);
 
             // WPS 风格字体组：字体名/字号/粗体/斜体/下划线/删除线，支持撤销和待应用提示
             真("Reo 字体栏控件齐全且可用", 窗.测试字体控件可用
@@ -2117,6 +2117,49 @@ namespace DpCostSw
                 && !ws.GetCellStyles(1, 1).Bold && ws.GetCellStyles(0, 0).FontName == "黑体"
                 && 取文本(根, "GridHintText").Contains("未修改"));
 
+            // 直接输入首字符进入编辑；编辑中按方向键确认当前输入并切到相邻单元格
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            ws.SelectRange(0, 0, 1, 1);
+            ws.FocusPos = new CellPosition(0, 0);
+            bool b表头首字 = 窗.测试输入字符("A");
+            真("Reo 只读表头直接输入不进入编辑", !b表头首字 && !ws.IsEditing && 取Reo文本(ws, 0, 0) == "序号");
+            ws.SelectRange(1, 1, 1, 1);
+            ws.FocusPos = new CellPosition(1, 1);
+            刷新Reo调度(根);
+            bool b首字 = 窗.测试输入字符("Q");
+            刷新Reo调度(根);
+            真("Reo 单元格直接输入首字符进入编辑", b首字 && ws.IsEditing && ws.CellEditText == "Q");
+            bool b右移 = 窗.测试编辑中按方向键(Key.Right);
+            刷新Reo调度(根);
+            真("Reo 编辑中右方向键确认并右移", b右移 && !ws.IsEditing && 取Reo文本(ws, 1, 1) == "Q"
+                && ws.SelectionRange.Row == 1 && ws.SelectionRange.Col == 2
+                && ws.FocusPos.Row == 1 && ws.FocusPos.Col == 2);
+            bool b下字 = 窗.测试输入字符("W");
+            bool b下移 = 窗.测试编辑中按方向键(Key.Down);
+            刷新Reo调度(根);
+            真("Reo 编辑中下方向键确认并下移", b下字 && b下移 && !ws.IsEditing && 取Reo文本(ws, 1, 2) == "W"
+                && ws.SelectionRange.Row == 2 && ws.SelectionRange.Col == 2
+                && ws.FocusPos.Row == 2 && ws.FocusPos.Col == 2);
+            bool b上字 = 窗.测试输入字符("E");
+            bool b上移 = 窗.测试编辑中按方向键(Key.Up);
+            刷新Reo调度(根);
+            真("Reo 编辑中上方向键确认并上移", b上字 && b上移 && !ws.IsEditing && 取Reo文本(ws, 2, 2) == "E"
+                && ws.SelectionRange.Row == 1 && ws.SelectionRange.Col == 2
+                && ws.FocusPos.Row == 1 && ws.FocusPos.Col == 2);
+            bool b左字 = 窗.测试输入字符("R");
+            bool b左移 = 窗.测试编辑中按方向键(Key.Left);
+            刷新Reo调度(根);
+            真("Reo 编辑中左方向键确认并左移", b左字 && b左移 && !ws.IsEditing && 取Reo文本(ws, 1, 2) == "R"
+                && ws.SelectionRange.Row == 1 && ws.SelectionRange.Col == 1
+                && ws.FocusPos.Row == 1 && ws.FocusPos.Col == 1);
+            点按钮(根, "RevertButton");
+            刷新Reo调度(根);
+            ws = 窗.测试工作表;
+            控件 = 窗.测试控件;
+            真("Reo 键盘测试后还原原表", 取Reo文本(ws, 1, 1) == "M6螺母" && 取Reo文本(ws, 1, 2) == "M6"
+                && 取Reo文本(ws, 2, 2) == "M8" && 取文本(根, "GridHintText").Contains("未修改"));
+
             真("Reo 右键菜单齐全", 控件.CellsContextMenu != null && 控件.CellsContextMenu.Items.Count >= 15);
             真("Reo WPS 功能区样式资源齐全", 根.TryFindResource("RibbonBigButton") is Style
                 && 根.TryFindResource("WpsContextMenuStyle") is Style
@@ -2128,11 +2171,11 @@ namespace DpCostSw
             真("Reo 列头菜单含 WPS 常用操作", s列头全文.Contains("删除列") && s列头全文.Contains("在左侧插入列")
                 && s列头全文.Contains("在右侧插入列") && s列头全文.Contains("列宽")
                 && s列头全文.Contains("最适合的列宽") && s列头全文.Contains("清除内容")
-                && s列头全文.Contains("设置单元格格式"));
+                && !s列头全文.Contains("设置单元格格式"));
             真("Reo 行头菜单含 WPS 常用操作", s行头全文.Contains("删除行") && s行头全文.Contains("在上方插入行")
                 && s行头全文.Contains("在下方插入行") && s行头全文.Contains("行高")
                 && s行头全文.Contains("最适合的行高") && s行头全文.Contains("清除内容")
-                && s行头全文.Contains("设置单元格格式"));
+                && !s行头全文.Contains("设置单元格格式"));
             真("Reo 插入数量解析限制 1-50", DpReoTableWindow.测试解析插入数量("3") == 3
                 && DpReoTableWindow.测试解析插入数量("0") == 1 && DpReoTableWindow.测试解析插入数量("99") == 50
                 && DpReoTableWindow.测试解析插入数量("abc") == 1);
@@ -2305,23 +2348,6 @@ namespace DpCostSw
             控件 = 窗.测试控件;
             真("Reo 拖拽应用后预览尺寸一致", Math.Abs(ws.GetColumnWidth(0) - 150) <= 1
                 && Math.Abs(ws.GetRowHeight(1) - 40) <= 1 && Math.Abs(ws.GetRowHeight(0) - 23) <= 1);
-
-            // 一键整理格式不改行高列宽时不应覆盖手动拖拽的尺寸
-            ((TextBox)根.FindName("RowHeightBox")).Text = "";
-            ((TextBox)根.FindName("ColWidthBox")).Text = "";
-            ((TextBox)根.FindName("LastColWidthBox")).Text = "";
-            ((CheckBox)根.FindName("LockRowCheck")).IsChecked = false;
-            ((CheckBox)根.FindName("LockColCheck")).IsChecked = false;
-            ((CheckBox)根.FindName("CenterHCheck")).IsChecked = true;
-            ((CheckBox)根.FindName("CenterVCheck")).IsChecked = true;
-            点按钮(根, "FormatButton");
-            刷新Reo调度(根);
-            真("Reo 格式整理保留手动列宽行高", Math.Abs(ws.GetColumnWidth(0) - 150) <= 1
-                && Math.Abs(ws.GetRowHeight(1) - 40) <= 1);
-            真("Reo 格式整理不把拖拽尺寸误列为待写回", !取文本(根, "GridHintText").Contains("行高 1 行")
-                && !取文本(根, "GridHintText").Contains("列宽 1 列"));
-            点按钮(根, "RevertButton");
-            刷新Reo调度(根);
 
             // WPS 风格表头右键选中、双击自适应与行列尺寸设置
             ws = 窗.测试工作表;
@@ -2596,31 +2622,9 @@ namespace DpCostSw
             try { 控件.DoAction(ws, new SetCellDataAction(0, 0, "不应写入")); } catch { }
             刷新Reo调度(根);
             真("Reo BOM拦截编辑动作", 取Reo文本(ws, 0, 0) == "序号" && 宿主.i写回次数 == i写回前);
-            真("Reo BOM结构按钮禁用", !((Button)根.FindName("DeleteRowButton")).IsEnabled
+            真("Reo BOM结构按钮禁用且无整理格式面板", !((Button)根.FindName("DeleteRowButton")).IsEnabled
                 && !((Button)根.FindName("MergeCellsButton")).IsEnabled
-                && ((Button)根.FindName("FormatButton")).IsEnabled);
-            ((TextBox)根.FindName("RowHeightBox")).Text = "";
-            ((TextBox)根.FindName("ColWidthBox")).Text = "18";
-            ((TextBox)根.FindName("LastColWidthBox")).Text = "";
-            点按钮(根, "FormatButton");
-            刷新Reo调度(根);
-            真("Reo BOM格式暂存", 取文本(根, "FormatSummaryText").Contains("待应用：")
-                && 取文本(根, "FormatSummaryText").Contains("列宽 18 mm")
-                && 应用钮.IsEnabled);
-            真("Reo 格式预览列宽", Math.Abs(ws.GetColumnWidth(0) - 68) <= 1
-                && Math.Abs(ws.GetColumnWidth(1) - 68) <= 1
-                && Math.Abs(ws.GetColumnWidth(2) - 68) <= 1);
-            真("Reo 格式预览后比例有效", ws.ScaleFactor >= 0.8 && ws.ScaleFactor <= 1.25);
-            点按钮(根, "ApplyButton");
-            刷新Reo调度(根);
-            真("Reo BOM格式应用", 宿主.i整理次数 == 1 && 宿主.i最后格式索引 == 1
-                && 宿主.o最后格式 != null && 宿主.o最后格式.b设置列宽
-                && Math.Abs(宿主.o最后格式.n列宽mm - 18) < 1e-9);
-            真("Reo BOM应用摘要", 取文本(根, "FooterStatusText").Contains("已应用：")
-                && 取文本(根, "FooterStatusText").Contains("列宽 18 mm"));
-            真("Reo 应用后原表尺寸提示刷新", 取文本(根, "TableSizeHintText").Contains("54 × 18"));
-
-            // 只读材料明细表也支持直接拖动列宽，只写回尺寸
+                && 根.FindName("FormatButton") == null && 根.FindName("RowHeightBox") == null);
             ws = 窗.测试工作表;
             控件 = 窗.测试控件;
             int i明细尺寸前 = 宿主.i行列尺寸次数;
@@ -2633,8 +2637,8 @@ namespace DpCostSw
                 && 宿主.o最后行列尺寸 != null && 宿主.o最后行列尺寸.改列宽数量 == 1
                 && 宿主.o最后行列尺寸.l改列宽[1] && !宿主.o最后行列尺寸.l改列宽[0]
                 && Math.Abs(宿主.l表[1].l列宽mm[1] - 150.0 / (96.0 / 25.4)) < 0.02
-                && Math.Abs(宿主.l表[1].l列宽mm[0] - 18) < 1e-9
-                && Math.Abs(宿主.l表[1].l列宽mm[2] - 18) < 1e-9);
+                && Math.Abs(宿主.l表[1].l列宽mm[0] - 20) < 1e-9
+                && Math.Abs(宿主.l表[1].l列宽mm[2] - 20) < 1e-9);
             真("Reo BOM拖拽列宽摘要且文本未改", 取文本(根, "FooterStatusText").Contains("行列尺寸：列宽 1 列")
                 && 宿主.l表[1].文本(0, 0) == "序号");
             真("Reo BOM表头菜单只开放尺寸类操作", 窗.测试表头菜单项状态(true, "删除列") == "禁用"

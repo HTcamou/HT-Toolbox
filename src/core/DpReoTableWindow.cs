@@ -41,15 +41,15 @@ namespace DpCostSw
         readonly Dp表格宿主 o宿主;
         readonly Window 窗;
         readonly Grid 根, ReoHost;
-        readonly TextBlock DocTitleText, TableInfoText, GridHintText, TableSizeHintText, FooterStatusText, FormatSummaryText;
+        readonly TextBlock DocTitleText, TableInfoText, GridHintText, FooterStatusText;
         readonly ComboBox TableCombo;
-        readonly Button RefreshButton, ReplaceButton, PasteButton, RevertButton, FormatButton, ApplyButton, CloseButton,
+        readonly Button RefreshButton, ReplaceButton, PasteButton, RevertButton, ApplyButton, CloseButton,
             MinButton, WinCloseButton;
         readonly Button InsertRowAboveButton, InsertRowBelowButton, InsertColLeftButton, InsertColRightButton,
             MergeCellsButton, UnmergeCellsButton, CopyButton, CutButton, DeleteRowButton, DeleteColButton,
             FillDownButton, FillRightButton, UndoButton, RedoButton;
-        readonly TextBox FindBox, ReplaceBox, RowHeightBox, ColWidthBox, LastColWidthBox;
-        readonly CheckBox CaseCheckBox, LockRowCheck, LockColCheck, CenterHCheck, CenterVCheck;
+        readonly TextBox FindBox, ReplaceBox;
+        readonly CheckBox CaseCheckBox;
         readonly ComboBox FontNameCombo, FontSizeCombo;
         readonly ToggleButton BoldToggle, ItalicToggle, UnderlineToggle, StrikeToggle;
         bool b同步字体栏 = false;
@@ -97,15 +97,12 @@ namespace DpCostSw
             DocTitleText = 查找<TextBlock>("DocTitleText");
             TableInfoText = 查找<TextBlock>("TableInfoText");
             GridHintText = 查找<TextBlock>("GridHintText");
-            TableSizeHintText = 查找<TextBlock>("TableSizeHintText");
             FooterStatusText = 查找<TextBlock>("FooterStatusText");
-            FormatSummaryText = 查找<TextBlock>("FormatSummaryText");
             TableCombo = 查找<ComboBox>("TableCombo");
             RefreshButton = 查找<Button>("RefreshButton");
             ReplaceButton = 查找<Button>("ReplaceButton");
             PasteButton = 查找<Button>("PasteButton");
             RevertButton = 查找<Button>("RevertButton");
-            FormatButton = 查找<Button>("FormatButton");
             ApplyButton = 查找<Button>("ApplyButton");
             CloseButton = 查找<Button>("CloseButton");
             MinButton = 查找<Button>("MinButton");
@@ -126,14 +123,7 @@ namespace DpCostSw
             RedoButton = 查找<Button>("RedoButton");
             FindBox = 查找<TextBox>("FindBox");
             ReplaceBox = 查找<TextBox>("ReplaceBox");
-            RowHeightBox = 查找<TextBox>("RowHeightBox");
-            ColWidthBox = 查找<TextBox>("ColWidthBox");
-            LastColWidthBox = 查找<TextBox>("LastColWidthBox");
             CaseCheckBox = 查找<CheckBox>("CaseCheckBox");
-            LockRowCheck = 查找<CheckBox>("LockRowCheck");
-            LockColCheck = 查找<CheckBox>("LockColCheck");
-            CenterHCheck = 查找<CheckBox>("CenterHCheck");
-            CenterVCheck = 查找<CheckBox>("CenterVCheck");
             FontNameCombo = 查找<ComboBox>("FontNameCombo");
             FontSizeCombo = 查找<ComboBox>("FontSizeCombo");
             BoldToggle = 查找<ToggleButton>("BoldToggle");
@@ -190,6 +180,7 @@ namespace DpCostSw
             ReoGrid.PreviewMouseLeftButtonUp += ReoGrid_PreviewMouseLeftButtonUp;
             // Esc 在表格内只取消当前单元格编辑，不能交给 ReoGrid 做默认处理（实测会清掉单元格内容）。
             窗.PreviewKeyDown += 窗口_PreviewKeyDown;
+            窗.PreviewTextInput += 窗口_PreviewTextInput;
             ReoGrid.ContextMenuOpening += delegate(object o发送者, ContextMenuEventArgs e)
             {
                 bool b编 = o原始数据 != null && !b执行中 && !b初始化中 && b表可编辑;
@@ -224,7 +215,6 @@ namespace DpCostSw
             ReplaceButton.Click += delegate { 执行查找替换(); };
             PasteButton.Click += delegate { 粘贴剪贴板(); };
             RevertButton.Click += delegate { 重新载入当前表(true); };
-            FormatButton.Click += delegate { 执行整理格式(); };
             ApplyButton.Click += delegate { 应用修改(); };
             InsertRowAboveButton.Click += delegate { 插入行(false); };
             InsertRowBelowButton.Click += delegate { 插入行(true); };
@@ -266,6 +256,14 @@ namespace DpCostSw
 
         void 窗口_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            Worksheet ws = 当前WS();
+            // 编辑单元格时按方向键：先确认当前输入，再把选区移到相邻单元格（WPS/Excel 习惯）。
+            if (ws != null && ws.IsEditing && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0
+                && 处理编辑方向键(ws, e.Key))
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Escape)
             {
                 if (处理Esc按键()) e.Handled = true;
@@ -274,7 +272,6 @@ namespace DpCostSw
             bool bCtrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
             bool b无修饰 = (Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Shift)) == 0;
             if (!bCtrl || !b无修饰) return;
-            Worksheet ws = 当前WS();
             if (ws == null || !ReoGrid.IsKeyboardFocusWithin || ws.IsEditing) return;
             if (e.Key == Key.C) { 复制选区(); e.Handled = true; }
             else if (e.Key == Key.X) { 剪切选区(); e.Handled = true; }
@@ -282,6 +279,56 @@ namespace DpCostSw
             else if (e.Key == Key.B) { 切换字体样式(PlainStyleFlag.FontStyleBold, "加粗"); e.Handled = true; }
             else if (e.Key == Key.I) { 切换字体样式(PlainStyleFlag.FontStyleItalic, "斜体"); e.Handled = true; }
             else if (e.Key == Key.U) { 切换字体样式(PlainStyleFlag.FontStyleUnderline, "下划线"); e.Handled = true; }
+        }
+
+        void 窗口_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            if (e.Handled) return;
+            if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
+            Worksheet ws = 当前WS();
+            if (ws == null || b加载中 || b初始化中 || b执行中 || !b表可编辑) return;
+            if (!ReoGrid.IsKeyboardFocusWithin || ws.IsEditing) return;
+            // WPF 下 ReoGrid 未编辑时不会自动把首字符送进单元格，这里先接管并带首字符进入编辑态。
+            if (尝试开始文本输入(ws, e.Text)) e.Handled = true;
+        }
+
+        bool 尝试开始文本输入(Worksheet ws, string s文本)
+        {
+            if (ws == null || string.IsNullOrEmpty(s文本) || ws.IsEditing) return false;
+            for (int i = 0; i < s文本.Length; i++)
+            {
+                char ch = s文本[i];
+                if (ch < ' ' || ch == '\x7f') return false;
+            }
+            RangePosition 选 = ws.SelectionRange;
+            CellPosition p = 选.IsEmpty ? ws.FocusPos : new CellPosition(选.Row, 选.Col);
+            if (p.Row < 0 || p.Col < 0 || p.Row >= ws.RowCount || p.Col >= ws.ColumnCount) return false;
+            try
+            {
+                RangePosition 合 = ws.GetRangeIfMergedCell(p);
+                if (合.Rows > 1 || 合.Cols > 1) p = new CellPosition(合.Row, 合.Col);
+            }
+            catch { }
+            if (取只读(ws, p.Row, p.Col)) return false;
+            try { return ws.StartEdit(p.Row, p.Col, s文本); }
+            catch { return false; }
+        }
+
+        bool 处理编辑方向键(Worksheet ws, Key 键)
+        {
+            if (ws == null || !ws.IsEditing) return false;
+            bool b方向 = 键 == Key.Left || 键 == Key.Right || 键 == Key.Up || 键 == Key.Down;
+            if (!b方向) return false;
+            try { ws.EndEdit(EndEditReason.NormalFinish); } catch { }
+            try
+            {
+                if (键 == Key.Left) ws.MoveSelectionLeft(false);
+                else if (键 == Key.Right) ws.MoveSelectionRight(false);
+                else if (键 == Key.Up) ws.MoveSelectionUp(false);
+                else ws.MoveSelectionDown(false);
+            }
+            catch { }
+            return true;
         }
 
         bool 处理Esc按键()
@@ -631,7 +678,6 @@ namespace DpCostSw
             l结构镜像.Clear();
             o待应用格式 = null;
             i撤销数 = 0; i重做数 = 0;
-            FormatSummaryText.Text = "";
         }
 
         void 清空工作表()
@@ -674,7 +720,6 @@ namespace DpCostSw
                     GridHintText.Text = "";
                     TableCombo.IsEnabled = false;
                     禁用全部操作();
-                    SetFormatInputsEnabled(false);
                     设页脚(string.IsNullOrEmpty(o清单.s错误) ? "未能读取当前工程图。" : o清单.s错误, true);
                     return;
                 }
@@ -689,7 +734,6 @@ namespace DpCostSw
                     GridHintText.Text = "";
                     TableCombo.IsEnabled = false;
                     禁用全部操作();
-                    SetFormatInputsEnabled(false);
                     设页脚("当前工程图里没有找到表格。", true);
                     return;
                 }
@@ -765,7 +809,6 @@ namespace DpCostSw
                 重置待应用();
                 清空工作表();
                 禁用全部操作();
-                SetFormatInputsEnabled(false);
                 设页脚(s, true);
                 return;
             }
@@ -773,7 +816,7 @@ namespace DpCostSw
             if (显示状态)
                 设页脚("已读取「" + 信息.s名称 + "」；" + (表可编辑(信息)
                     ? "ReoGrid 类 Excel 编辑，所有修改先暂存在本窗口，点击「应用到表格」后一次性写回 SolidWorks。"
-                    : "自动生成表格只读，仅支持「一键整理格式」。"), false);
+                    : "自动生成表格只读，仅支持拖拽调整行列尺寸后应用。"), false);
         }
 
         void 装入数据(Dp表格数据 数据)
@@ -873,41 +916,6 @@ namespace DpCostSw
 
         void 更新尺寸提示()
         {
-            if (TableSizeHintText == null) return;
-            if (o原始数据 == null || o原始数据.行数 <= 0 || o原始数据.列数 <= 0)
-            {
-                TableSizeHintText.Text = "";
-                TableSizeHintText.ToolTip = null;
-                return;
-            }
-            double n默认宽 = 平均有效尺寸(o原始数据.l列宽mm, 20);
-            double n默认高 = 平均有效尺寸(o原始数据.l行高mm, 6);
-            List<string> l宽 = new List<string>(), l高 = new List<string>();
-            double n总宽 = 0, n总高 = 0;
-            bool b高全同 = true; string s首高 = "";
-            for (int c = 0; c < o原始数据.列数; c++)
-            {
-                double v = 取有效尺寸(o原始数据.l列宽mm, c, n默认宽);
-                n总宽 += v; l宽.Add(尺寸文本(v));
-            }
-            for (int r = 0; r < o原始数据.行数; r++)
-            {
-                double v = 取有效尺寸(o原始数据.l行高mm, r, n默认高);
-                n总高 += v; string s = 尺寸文本(v); l高.Add(s);
-                if (r == 0) s首高 = s; else if (s != s首高) b高全同 = false;
-            }
-            string s宽;
-            if (l宽.Count <= 8) s宽 = "列宽 " + string.Join(" / ", l宽.ToArray()) + " mm";
-            else s宽 = "列宽 " + l宽[0] + " / " + l宽[1] + " / … / " + l宽[l宽.Count - 1] + " mm（" + l宽.Count + " 列）";
-            string s高;
-            if (b高全同) s高 = "行高 " + s首高 + " mm";
-            else if (l高.Count <= 5) s高 = "行高 " + string.Join(" / ", l高.ToArray()) + " mm";
-            else s高 = "行高 " + l高[0] + " / … / " + l高[l高.Count - 1] + " mm（" + l高.Count + " 行）";
-            double n比例 = 1; Worksheet ws = 当前WS(); if (ws != null) { try { n比例 = ws.ScaleFactor; } catch { } }
-            TableSizeHintText.Text = "SW 原表：总尺寸 " + 尺寸文本(n总宽) + " × " + 尺寸文本(n总高) + " mm\n"
-                + s宽 + "\n" + s高 + " · 显示比例 " + Math.Round(n比例 * 100) + "%";
-            TableSizeHintText.ToolTip = "列宽（mm）：" + string.Join("、", l宽.ToArray())
-                + "\n行高（mm）：" + string.Join("、", l高.ToArray());
         }
 
         static ReoGridHorAlign 转水平枚举(int i)
@@ -1073,7 +1081,6 @@ namespace DpCostSw
             ReplaceButton.IsEnabled = false;
             PasteButton.IsEnabled = false;
             RevertButton.IsEnabled = false;
-            FormatButton.IsEnabled = false;
             ApplyButton.IsEnabled = false;
             CopyButton.IsEnabled = false;
             CutButton.IsEnabled = false;
@@ -1118,20 +1125,7 @@ namespace DpCostSw
             UndoButton.IsEnabled = b编 && i撤销数 > 0;
             RedoButton.IsEnabled = b编 && i重做数 > 0;
             SetFontControlsEnabled(b编);
-            SetFormatInputsEnabled(o原始数据 != null && 表可整理格式(o原始数据.信息));
             ApplyButton.IsEnabled = b有 && (b编 || (表可整理格式(o原始数据 != null ? o原始数据.信息 : null) && 有待应用修改()));
-        }
-
-        void SetFormatInputsEnabled(bool b可用)
-        {
-            RowHeightBox.IsEnabled = b可用;
-            ColWidthBox.IsEnabled = b可用;
-            LastColWidthBox.IsEnabled = b可用;
-            LockRowCheck.IsEnabled = b可用;
-            LockColCheck.IsEnabled = b可用;
-            CenterHCheck.IsEnabled = b可用;
-            CenterVCheck.IsEnabled = b可用;
-            FormatButton.IsEnabled = b可用 && !b执行中;
         }
 
         void 开始执行态(string s提示)
@@ -1616,9 +1610,6 @@ namespace DpCostSw
                 delegate { 自动适应选中表头(b列); }, "IcFit", null));
             m.Items.Add(创建菜单分隔());
             m.Items.Add(创建菜单项(m, "清除内容 (N)", "清除", delegate { 清除选区内容(); }, "IcClear", null));
-            m.Items.Add(创建菜单分隔());
-            m.Items.Add(创建菜单项(m, "设置单元格格式(F)...", "格式",
-                delegate { 聚焦格式面板(b列); }, "IcFormat", "Ctrl+1"));
             m.Tag = b列 ? "列头" : "行头";
             return m;
         }
@@ -2718,27 +2709,6 @@ namespace DpCostSw
             return b确定;
         }
 
-        void 聚焦格式面板(bool b列)
-        {
-            if (o原始数据 == null || !表可整理格式(o原始数据.信息))
-            {
-                设页脚("当前表格类型不支持设置格式（仅普通表格与材料明细表）。", true);
-                return;
-            }
-            if (b列)
-            {
-                ColWidthBox.Focus();
-                ColWidthBox.SelectAll();
-                设页脚("在右侧「一键整理格式」中填写列宽后点击「一键整理格式」，再点「应用到表格」写回。", false);
-            }
-            else
-            {
-                RowHeightBox.Focus();
-                RowHeightBox.SelectAll();
-                设页脚("在右侧「一键整理格式」中填写行高后点击「一键整理格式」，再点「应用到表格」写回。", false);
-            }
-        }
-
         void 清除选区内容()
         {
             if (!检查可编辑()) return;
@@ -2869,6 +2839,8 @@ namespace DpCostSw
         }
         internal void 测试自动适应选中表头(bool b列) { 自动适应选中表头(b列); }
         internal bool 测试按Esc() { return 处理Esc按键(); }
+        internal bool 测试输入字符(string s文本) { return 尝试开始文本输入(当前WS(), s文本); }
+        internal bool 测试编辑中按方向键(Key 键) { return 处理编辑方向键(当前WS(), 键); }
         internal void 测试设置列宽mm(int[] l列, double n毫米)
         {
             List<int> l = new List<int>();
@@ -4100,159 +4072,6 @@ namespace DpCostSw
             catch (Exception ex) { 设页脚("向右填充失败：" + ex.Message, true); }
         }
 
-        // ===== 格式整理 =====
-        bool 解析尺寸(TextBox 框, string 名称, out bool b已设, out double n毫米, out string s错误)
-        {
-            b已设 = false;
-            n毫米 = 0;
-            s错误 = "";
-            string s = (框.Text ?? "").Trim();
-            if (s.Length == 0) return true;
-            double n;
-            if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out n)
-                && !double.TryParse(s, NumberStyles.Float, CultureInfo.CurrentCulture, out n))
-            {
-                s错误 = 名称 + "需要填写数字（单位 mm）。";
-                return false;
-            }
-            b已设 = true;
-            n毫米 = n;
-            return true;
-        }
-
-        Dp表格格式选项 读取格式选项(out string s错误)
-        {
-            s错误 = "";
-            Dp表格格式选项 o = new Dp表格格式选项();
-            o.b锁定行高 = LockRowCheck.IsChecked == true;
-            o.b锁定列宽 = LockColCheck.IsChecked == true;
-            o.b水平居中 = CenterHCheck.IsChecked == true;
-            o.b垂直居中 = CenterVCheck.IsChecked == true;
-            if (!解析尺寸(RowHeightBox, "行高", out o.b设置行高, out o.n行高mm, out s错误)) return null;
-            if (!解析尺寸(ColWidthBox, "列宽", out o.b设置列宽, out o.n列宽mm, out s错误)) return null;
-            if (!解析尺寸(LastColWidthBox, "末列宽", out o.b设置末列宽, out o.n末列宽mm, out s错误)) return null;
-            if (!DpTableCore.校验格式选项(o, out s错误)) return null;
-            return o;
-        }
-
-        void 应用格式对齐预览(Dp表格格式选项 旧格式)
-        {
-            Worksheet ws = 当前WS();
-            if (ws == null || o待应用格式 == null) return;
-            bool b预居中 = o待应用格式.b水平居中, b预垂中 = o待应用格式.b垂直居中;
-            for (int r = 0; r < ws.RowCount; r++)
-            {
-                for (int c = 0; c < ws.ColumnCount; c++)
-                {
-                    try
-                    {
-                        WorksheetRangeStyle 原 = ws.GetCellStyles(r, c);
-                        WorksheetRangeStyle st = new WorksheetRangeStyle();
-                        st.Flag = PlainStyleFlag.AlignAll;
-                        st.HAlign = b预居中 ? ReoGridHorAlign.Center : 原.HAlign;
-                        st.VAlign = b预垂中 ? ReoGridVerAlign.Middle : 原.VAlign;
-                        ws.SetRangeStyles(r, c, 1, 1, st);
-                    }
-                    catch { }
-                }
-            }
-            // 行列尺寸预览：本次格式选了行高/列宽就用格式值；没选的维度保留当前预览（含用户拖拽）；
-            // 若上一次「一键整理格式」曾改过该维度而本次不再改，则把未手动拖拽过的行列恢复到原表尺寸。
-            int i行 = ws.RowCount, i列 = ws.ColumnCount;
-            List<int> l行映射 = o原始数据 == null ? new List<int>() : 构造原始映射(l结构镜像, false, o原始数据.行数, i行);
-            List<int> l列映射 = o原始数据 == null ? new List<int>() : 构造原始映射(l结构镜像, true, o原始数据.列数, i列);
-            double n默认宽 = o原始数据 != null ? 平均有效尺寸(o原始数据.l列宽mm, 20) : 20;
-            double n默认高 = o原始数据 != null ? 平均有效尺寸(o原始数据.l行高mm, 6) : 6;
-            bool b旧设行高 = 旧格式 != null && 旧格式.b设置行高;
-            for (int r = 0; r < i行; r++)
-            {
-                if (o待应用格式.b设置行高)
-                {
-                    try { ws.SetRowsHeight(r, 1, 毫米转像素高(o待应用格式.n行高mm)); } catch { }
-                    continue;
-                }
-                if (!b旧设行高) continue;
-                double n当前 = 0;
-                try { n当前 = ws.GetRowHeight(r); } catch { }
-                double n旧px = 毫米转像素高(旧格式.n行高mm);
-                if (Math.Abs(n当前 - n旧px) > 0.01) continue; // 用户在旧格式预览后又手动拖过这一行
-                int i源 = r < l行映射.Count ? l行映射[r] : -1;
-                if (o原始数据 != null && i源 >= 0 && i源 < o原始数据.行数)
-                {
-                    double n原高 = 取有效尺寸(o原始数据.l行高mm, i源, n默认高);
-                    try { ws.SetRowsHeight(r, 1, 毫米转像素高(n原高)); } catch { }
-                }
-            }
-            for (int c = 0; c < i列; c++)
-            {
-                double? n新宽 = null;
-                if (o待应用格式.b设置列宽) n新宽 = o待应用格式.n列宽mm;
-                if (c == i列 - 1 && o待应用格式.b设置末列宽) n新宽 = o待应用格式.n末列宽mm;
-                if (n新宽.HasValue)
-                {
-                    try { ws.SetColumnsWidth(c, 1, 毫米转像素宽(n新宽.Value)); } catch { }
-                    continue;
-                }
-                if (旧格式 == null) continue;
-                double? n旧宽 = null;
-                if (旧格式.b设置列宽) n旧宽 = 旧格式.n列宽mm;
-                if (c == i列 - 1 && 旧格式.b设置末列宽) n旧宽 = 旧格式.n末列宽mm;
-                if (!n旧宽.HasValue) continue;
-                double n当前 = 0;
-                try { n当前 = ws.GetColumnWidth(c); } catch { }
-                if (Math.Abs(n当前 - 毫米转像素宽(n旧宽.Value)) > 0.01) continue; // 用户在旧格式预览后又手动拖过这一列
-                int i源 = c < l列映射.Count ? l列映射[c] : -1;
-                if (o原始数据 != null && i源 >= 0 && i源 < o原始数据.列数)
-                {
-                    double n原宽 = 取有效尺寸(o原始数据.l列宽mm, i源, n默认宽);
-                    try { ws.SetColumnsWidth(c, 1, 毫米转像素宽(n原宽)); } catch { }
-                }
-            }
-            // 格式预览改了列宽/行高后，按 SW 口径同步检查并增高因换行需要变高的行，预览即最终结果。
-            try
-            {
-                bool b原计算 = b自适应计算中;
-                b自适应计算中 = true;
-                try
-                {
-                    List<int> l增高行 = new List<int>();
-                    List<ushort> l增高值 = new List<ushort>();
-                    收集增高行高(ws, l增高行, l增高值);
-                    for (int i = 0; i < l增高行.Count; i++)
-                        try { ws.SetRowsHeight(l增高行[i], 1, l增高值[i]); } catch { }
-                }
-                finally { b自适应计算中 = b原计算; }
-            }
-            catch { }
-            更新显示比例();
-        }
-
-        void 执行整理格式()
-        {
-            if (b执行中 || o原始数据 == null) return;
-            if (!表可整理格式(o原始数据.信息))
-            {
-                设页脚("当前表格类型不支持一键整理格式（仅普通表格与材料明细表）。", true);
-                return;
-            }
-            string s错误;
-            Dp表格格式选项 选项 = 读取格式选项(out s错误);
-            if (选项 == null)
-            {
-                FormatSummaryText.Text = s错误 ?? "";
-                设页脚(string.IsNullOrEmpty(s错误) ? "格式参数无效。" : s错误, true);
-                return;
-            }
-            Dp表格格式选项 旧格式 = o待应用格式;
-            o待应用格式 = 选项;
-            string s摘 = DpTableCore.格式摘要(选项);
-            FormatSummaryText.Text = "待应用：" + s摘;
-            应用格式对齐预览(旧格式);
-            更新操作按钮();
-            更新状态提示();
-            设页脚("格式整理已加入待应用：" + s摘 + "；点击「应用到表格」后与其他修改一次性写回，不自动保存。", false);
-        }
-
         // ===== 应用修改 =====
         List<Dp表格插入操作> 克隆结构(List<Dp表格插入操作> l源)
         {
@@ -4281,11 +4100,10 @@ namespace DpCostSw
             bool b有尺寸调整 = 尺寸调整 != null && 尺寸调整.有修改;
             if (!b表可编辑)
             {
-                bool b允许格式 = b可整理格式 && o待应用格式 != null;
                 bool b允许尺寸 = b可整理格式 && b有尺寸调整;
-                if (!b允许格式 && !b允许尺寸)
+                if (!b允许尺寸)
                 {
-                    设页脚("当前表格为只读（自动生成），仅支持调整行列尺寸和「一键整理格式」后应用。", true);
+                    设页脚("当前表格为只读（自动生成），仅支持拖拽调整行列尺寸后应用。", true);
                     return;
                 }
             }
@@ -4368,12 +4186,6 @@ namespace DpCostSw
                     if (字.i修改数 > 0) l摘要.Add("字体 " + 字.i修改数 + " 格");
                 }
 
-                if (o待应用格式 != null)
-                {
-                    Dp表格写回结果 格 = o宿主.整理格式(i索引, o待应用格式);
-                    if (格 == null || !格.b成功) throw new Exception(格 == null ? "整理格式宿主没有返回结果。" : 格.s错误);
-                    l摘要.Add("格式：" + DpTableCore.格式摘要(o待应用格式));
-                }
                 if (b有尺寸调整)
                 {
                     Dp表格写回结果 尺 = o宿主.设置行列尺寸(i索引, 尺寸调整);

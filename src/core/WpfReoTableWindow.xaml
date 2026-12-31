@@ -536,7 +536,7 @@
                 </StackPanel>
                 <Button x:Name="HelpButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
                         Content="ⓘ 操作说明" Style="{StaticResource WpsLinkButton}"
-                        ToolTip="鼠标拖选、Shift/Ctrl 扩展、点行列头选整行整列（Ctrl+单击可多选不连续列/行）、双击列头/行头分隔线自动适应内容（行高只自动增高不压缩）、字体组可改字体/字号（整数磅）/加粗/斜体/下划线/删除线，Ctrl+B/I/U 快捷切换；拖拽填充柄、直接输入/双击编辑、Enter/Tab/方向键导航、Ctrl+C/X/V、Delete 清除、Ctrl+Z/Y 撤销重做、行列宽高拖拽、合并/取消合并、插入/删除行列、右键菜单提供剪切复制/插入/删除/行高列宽/最适合尺寸/清除内容/设置单元格格式。插入行/列、删除行/列与合并/取消合并以当前选区为准；仅普通表格可批量编辑并修改字体，材料明细表等只读（可调行列尺寸与一键整理格式）；所有修改仍暂存在窗口，点击「应用到表格」才一次性写回 SolidWorks，不自动保存。"/>
+                        ToolTip="鼠标拖选、Shift/Ctrl 扩展、点行列头选整行整列（Ctrl+单击可多选不连续列/行）、双击列头/行头分隔线自动适应内容（行高只自动增高不压缩）、字体组可改字体/字号（整数磅）/加粗/斜体/下划线/删除线，Ctrl+B/I/U 快捷切换；拖拽填充柄、直接输入/双击编辑、Enter/Tab/方向键导航、Ctrl+C/X/V、Delete 清除、Ctrl+Z/Y 撤销重做、行列宽高拖拽、合并/取消合并、插入/删除行列、右键菜单提供剪切复制/插入/删除/行高列宽/最适合尺寸/清除内容。插入行/列、删除行/列与合并/取消合并以当前选区为准；仅普通表格可批量编辑并修改字体，材料明细表等只读（仅可调行列尺寸）；所有修改仍暂存在窗口，点击「应用到表格」才一次性写回 SolidWorks，不自动保存。"/>
               </Grid>
             </Border>
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Height="84">
@@ -656,12 +656,7 @@
         </Border>
 
         <Grid Grid.Row="2">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="270"/>
-          </Grid.ColumnDefinitions>
-
-          <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,6,0">
+          <Border Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,6,0">
             <Grid>
               <Grid.RowDefinitions>
                 <RowDefinition Height="34"/>
@@ -676,59 +671,6 @@
               </Border>
               <Grid x:Name="ReoHost" Grid.Row="1" Background="White" ClipToBounds="True"/>
             </Grid>
-          </Border>
-
-          <Border Grid.Column="1" Style="{StaticResource CardBorder}" Margin="0,0,6,0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
-              <TextBlock Text="一键整理格式" FontSize="13" FontWeight="SemiBold" Foreground="#26354A" Margin="0,0,0,4"/>
-              <TextBlock Text="留空表示保持当前尺寸；原表行高/列宽按 SolidWorks 实际毫米尺寸等比例显示，直接拖拽行列边界调整后点击「应用到表格」也会写回 SolidWorks。" Style="{StaticResource HintText}"
-                         TextWrapping="Wrap" Margin="0,0,0,6"/>
-              <TextBlock x:Name="TableSizeHintText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="86"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="行高 (mm)" Style="{StaticResource LabelText}"/>
-                <TextBox x:Name="RowHeightBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
-              </Grid>
-              <CheckBox x:Name="LockRowCheck" Content="锁定所有行高" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,10"/>
-
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="86"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="列宽 (mm)" Style="{StaticResource LabelText}"/>
-                <TextBox x:Name="ColWidthBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
-              </Grid>
-              <CheckBox x:Name="LockColCheck" Content="锁定所有列宽（含最后一列）" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,10"/>
-
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="86"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="末列宽 (mm)" Style="{StaticResource LabelText}"/>
-                <TextBox x:Name="LastColWidthBox" Grid.Column="1" Style="{StaticResource FieldBox}"/>
-              </Grid>
-              <TextBlock Text="只改最后一列宽度，可留空；用于单独校正模板末列宽度。" Style="{StaticResource HintText}"
-                         TextWrapping="Wrap" Margin="0,0,0,10"/>
-
-              <CheckBox x:Name="CenterHCheck" Content="文字水平居中" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,6"/>
-              <CheckBox x:Name="CenterVCheck" Content="文字垂直居中" Style="{StaticResource CheckText}" IsChecked="True" Margin="0,0,0,10"/>
-
-              <Border Background="#F4F8FD" CornerRadius="6" Padding="8,7" Margin="0,0,0,10">
-                <TextBlock x:Name="FormatHintText" Style="{StaticResource HintText}" TextWrapping="Wrap"
-                           Text="模板最后一列偶发锁不住时：填「末列宽」并勾选「锁定所有列宽」，应用一键整理后逐列显式锁定到末列。"/>
-              </Border>
-              <Button x:Name="FormatButton" Content="一键整理格式" Style="{StaticResource SecondaryButton}"
-                      Height="32"/>
-              <TextBlock x:Name="FormatSummaryText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-            </StackPanel>
-            </ScrollViewer>
           </Border>
         </Grid>
       </Grid>
