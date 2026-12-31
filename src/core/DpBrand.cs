@@ -16,7 +16,7 @@ namespace DpCostSw
             return string.IsNullOrEmpty(s页面) ? 产品名 : 产品名 + " / " + s页面;
         }
 
-        // 程序版本统一按三段式 ×.×.× 展示；程序集/文件版本仍保留四段（构建号 0）供 Windows 资源使用。
+        // 程序版本统一按三段式 ×.×.×；程序集/文件版本也直接写三段式（兼容读取到旧四段版本号时仍裁成三段展示）。
         public static string 三段版本(System.Version 版本)
         {
             if (版本 == null) return "";
